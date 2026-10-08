@@ -10,7 +10,6 @@ import {
   MapPin,
   PackageCheck,
   ShieldCheck,
-  SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -78,12 +77,6 @@ const proof: Array<[string, string, LucideIcon]> = [
     "Naira values, local payment flows, branches, warehouses, and practical exports.",
     MapPin,
   ],
-];
-
-const pilotItems = [
-  ["Best fit", "Multi-branch operators"],
-  ["First setup", "Inventory, sales, approvals"],
-  ["Focus", "Control before scale"],
 ];
 
 function reveal(index = 0, reduced: boolean) {
@@ -389,87 +382,114 @@ export function LandingPage() {
             for access without feeling like they are filling a long enterprise form.
           </p>
         </div>
-        <div className="grid gap-5 rounded-[28px] border border-[var(--ink)] bg-[var(--deep)] p-5 text-[var(--ivory)] shadow-[0_28px_80px_rgb(45_35_18_/_14%)]">
-          <OrdraLogo tone="ivory" className="h-10 w-auto" />
-          <div className="grid gap-3">
-            {pilotItems.map(([label, value]) => (
-              <div
-                className="grid grid-cols-[44px_1fr] items-center gap-3 rounded-[18px] border border-[rgb(255_246_223_/_17%)] bg-[rgb(255_246_223_/_4%)] p-3.5"
-                key={label}
-              >
-                <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-[rgb(216_255_82_/_12%)] text-[var(--acid)]">
-                  <SlidersHorizontal size={20} aria-hidden="true" />
+        <div className="rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_42%)] p-5 shadow-[0_28px_90px_rgb(45_35_18_/_12%)] backdrop-blur-xl">
+          <form className="grid gap-4">
+            <div className="grid gap-2">
+              <p className={`${displayFont} m-0 text-[1.35rem] font-[420] text-[var(--ink)]`}>
+                Request pilot access
+              </p>
+              <p className="m-0 max-w-[34rem] text-sm leading-[1.6] text-[var(--muted)]">
+                Tell us where control is slipping first. Ordra can start with a
+                focused workflow instead of a heavy rollout.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+              <label className="grid gap-2">
+                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                  Name
                 </span>
-                <div>
-                  <span className="m-0 text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
-                    {label}
-                  </span>
-                  <strong className="mt-1 block [overflow-wrap:anywhere] font-['Cascadia_Mono','JetBrains_Mono',ui-monospace,monospace] text-[0.95rem]">
-                    {value}
-                  </strong>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="grid gap-3 rounded-[22px] border border-[rgb(255_246_223_/_14%)] bg-[rgb(255_246_223_/_6%)] p-4">
+                <input
+                  className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
+                  placeholder="Your name"
+                  type="text"
+                />
+              </label>
+              <label className="grid gap-2">
+                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                  Work email
+                </span>
+                <input
+                  className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
+                  placeholder="owner@company.com"
+                  type="email"
+                />
+              </label>
+            </div>
             <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
-                Work email
+              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                Company
               </span>
               <input
-                className="min-h-12 rounded-full border border-[rgb(255_246_223_/_18%)] bg-[rgb(255_246_223_/_9%)] px-4 text-sm text-[var(--ivory)] outline-none placeholder:text-[rgb(255_246_223_/_42%)] focus:border-[var(--acid)]"
-                placeholder="owner@company.com"
-                type="email"
+                className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
+                placeholder="Business or branch name"
+                type="text"
               />
             </label>
             <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
+              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
                 Priority workflow
               </span>
-              <select className="min-h-12 rounded-full border border-[rgb(255_246_223_/_18%)] bg-[rgb(255_246_223_/_9%)] px-4 text-sm text-[var(--ivory)] outline-none focus:border-[var(--acid)]">
+              <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
                 <option>Inventory and sales control</option>
                 <option>Purchasing and approvals</option>
                 <option>Finance and cash visibility</option>
+                <option>Branch operations</option>
               </select>
             </label>
-          </div>
+            <label className="grid gap-2">
+              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                What should Ordra control first?
+              </span>
+              <textarea
+                className="min-h-28 resize-none rounded-[22px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 py-3 text-sm leading-[1.55] text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
+                placeholder="Stock reservations, approvals, dispatch, payments..."
+              />
+            </label>
           <button
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--acid)] text-[var(--ink)] font-black"
-            type="button"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
+            type="submit"
           >
             <LockKeyhole size={16} aria-hidden="true" />
             Request pilot invite
           </button>
+          </form>
         </div>
       </section>
 
-      <footer className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-end gap-8 border-t border-[rgb(255_246_223_/_16%)] bg-[var(--deep)] px-[clamp(1.5rem,5vw,6.5rem)] py-12 text-[var(--ivory)] max-[860px]:grid-cols-1">
-        <div>
-          <OrdraLogo tone="ivory" className="h-12 w-auto" />
-          <p className="mt-4 mb-0 max-w-[620px] leading-[1.62] text-[rgb(255_246_223_/_68%)]">
-            ERP for Nigerian businesses that need stock, sales, purchasing,
-            approvals, and cash visibility in one accountable operating surface.
-          </p>
-        </div>
-        <nav
-          className="flex flex-wrap justify-end gap-3 max-[860px]:justify-start"
-          aria-label="Footer navigation"
-        >
-          {[
-            ["#rail", "Operating flow"],
-            ["#modules", "Modules"],
-            ["#proof", "Controls"],
-            ["#pilot", "Pilot access"],
-          ].map(([href, label]) => (
-            <a
-              className="font-extrabold text-[rgb(255_246_223_/_76%)] no-underline hover:text-[var(--acid)]"
-              href={href}
-              key={href}
+      <footer className="w-full border-t border-[rgb(255_246_223_/_16%)] bg-[var(--deep)] px-[clamp(1.5rem,5vw,6.5rem)] py-14 text-[var(--ivory)]">
+        <div className="mx-auto grid w-[min(1480px,100%)] grid-cols-[minmax(0,1fr)_auto] items-end gap-10 max-[860px]:grid-cols-1">
+          <div>
+            <OrdraLogo tone="ivory" className="h-20 w-auto max-[560px]:h-16" />
+            <p className="mt-5 mb-0 max-w-[650px] text-[1.02rem] leading-[1.68] text-[rgb(255_246_223_/_68%)]">
+              ERP for Nigerian businesses that need stock, sales, purchasing,
+              approvals, and cash visibility in one accountable operating surface.
+            </p>
+          </div>
+          <div className="grid gap-5 justify-items-end max-[860px]:justify-items-start">
+            <nav
+              className="flex flex-wrap justify-end gap-x-5 gap-y-3 max-[860px]:justify-start"
+              aria-label="Footer navigation"
             >
-              {label}
-            </a>
-          ))}
-        </nav>
+              {[
+                ["#rail", "Operating flow"],
+                ["#modules", "Modules"],
+                ["#proof", "Controls"],
+                ["#pilot", "Pilot access"],
+              ].map(([href, label]) => (
+                <a
+                  className="font-extrabold text-[rgb(255_246_223_/_76%)] no-underline hover:text-[var(--acid)]"
+                  href={href}
+                  key={href}
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+            <p className="m-0 text-sm text-[rgb(255_246_223_/_46%)]">
+              Built for branches, warehouses, approvals, and cash decisions.
+            </p>
+          </div>
+        </div>
       </footer>
     </main>
   );

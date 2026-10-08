@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Building2,
   ClipboardCheck,
+  ExternalLink,
   LockKeyhole,
   MapPin,
   PackageCheck,
@@ -139,7 +140,7 @@ export function LandingPage() {
               ["#rail", "Handoff rail"],
               ["#modules", "Modules"],
               ["#proof", "Proof"],
-              ["#pilot", "Pilot"],
+              ["#pilot", "Access"],
             ].map(([href, label]) => (
               <a
                 key={href}
@@ -150,13 +151,22 @@ export function LandingPage() {
               </a>
             ))}
           </nav>
-          <a
-            className={`${actionBase} bg-[rgb(255_250_240_/_58%)] max-[560px]:hidden`}
-            href="#pilot"
-          >
-            Join pilot
-            <ArrowRight size={16} aria-hidden="true" />
-          </a>
+          <div className="inline-flex items-center justify-end gap-2 max-[560px]:hidden">
+            <a
+              className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)]`}
+              href="/login"
+            >
+              Login
+              <ExternalLink size={15} aria-hidden="true" />
+            </a>
+            <a
+              className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`}
+              href="#pilot"
+            >
+              Request access
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+          </div>
         </header>
 
         <div
@@ -288,7 +298,10 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="w-full bg-[var(--deep)] py-24 text-[var(--ivory)] max-[860px]:py-16" id="proof">
+      <section
+        className="w-full bg-[var(--deep)] py-24 text-[var(--ivory)] max-[860px]:py-16"
+        id="proof"
+      >
         <div
           className={`${pageShell} grid grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] items-center gap-16 max-[1180px]:grid-cols-1 max-[1180px]:gap-8`}
         >
@@ -329,14 +342,14 @@ export function LandingPage() {
               Designed for accountable teams
             </p>
             <h2
-              className={`${displayFont} mt-3 max-w-[12ch] text-[3.25rem] font-[390] leading-[1.08] tracking-0 text-[var(--ivory)] max-[1180px]:text-[2.85rem] max-[860px]:text-[2.35rem] max-[560px]:text-[2rem]`}
+              className={`${displayFont} mt-3 max-w-[20ch] text-[3.25rem] font-[390] leading-[1.1] tracking-0 text-[var(--ivory)] max-[1180px]:text-[2.85rem] max-[860px]:text-[2.35rem] max-[560px]:text-[2rem]`}
             >
               Owners see the day. Staff see the next move.
             </h2>
             <p className="max-w-[630px] text-[1.05rem] leading-[1.7] text-[rgb(255_246_223_/_72%)]">
               Ordra is shaped for teams that need accountable work, not another
-              spreadsheet to chase. Stock, invoices, approvals, branches, and cash
-              pressure stay connected.
+              spreadsheet to chase. Stock, invoices, approvals, branches, and
+              cash pressure stay connected.
             </p>
             <div className="mt-8 grid gap-4">
               {proof.map(([title, detail, Icon]) => (
@@ -371,31 +384,31 @@ export function LandingPage() {
             <MapPin size={16} aria-hidden="true" />
             Pilot access
           </p>
-          <h2
-            className={sectionHeadingClass}
-          >
-            Bring one branch, one warehouse, and one finance workflow into the pilot.
+          <h2 className={sectionHeadingClass}>
+            Request a controlled Ordra workspace for your first operating team.
           </h2>
           <p className="mt-5 max-w-[620px] text-[1.05rem] leading-[1.7] text-[var(--muted)]">
-            This section is the conversion point: a buyer should understand who
-            the pilot is for, what Ordra will configure first, and how to ask
-            for access without feeling like they are filling a long enterprise form.
+            Ordra works best when the first tenant is configured with a real
+            owner, branch scope, warehouse reality, and one workflow worth
+            proving before the whole business moves in.
           </p>
         </div>
         <div className="rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_42%)] p-5 shadow-[0_28px_90px_rgb(45_35_18_/_12%)] backdrop-blur-xl">
           <form className="grid gap-4">
             <div className="grid gap-2">
-              <p className={`${displayFont} m-0 text-[1.35rem] font-[420] text-[var(--ink)]`}>
-                Choose the first control lane
+              <p
+                className={`${displayFont} m-0 text-[1.35rem] font-[420] text-[var(--ink)]`}
+              >
+                Tenant setup request
               </p>
               <p className="m-0 max-w-[34rem] text-sm leading-[1.6] text-[var(--muted)]">
-                Start with the workflow that is costing the team the most time,
-                then attach the pilot to one accountable owner.
+                No open signup. We provision the workspace, attach the first
+                owner, and invite the branch team when the pilot lane is clear.
               </p>
             </div>
             <label className="grid gap-2">
               <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                First control lane
+                First workflow to control
               </span>
               <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
                 <option>Stock promise to dispatch</option>
@@ -407,17 +420,17 @@ export function LandingPage() {
             <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
               <label className="grid gap-2">
                 <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  Branches
+                  First branch scope
                 </span>
                 <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                  <option>1 branch</option>
-                  <option>2-5 branches</option>
-                  <option>6+ branches</option>
+                  <option>Main branch only</option>
+                  <option>Two to five branches</option>
+                  <option>Multi-state branches</option>
                 </select>
               </label>
               <label className="grid gap-2">
                 <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  Warehouse
+                  Stock reality
                 </span>
                 <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
                   <option>Single warehouse</option>
@@ -428,7 +441,7 @@ export function LandingPage() {
             </div>
             <label className="grid gap-2">
               <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Pilot owner email
+                First workspace owner
               </span>
               <input
                 className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
@@ -438,20 +451,20 @@ export function LandingPage() {
             </label>
             <div className="rounded-[22px] border border-[rgb(0_123_95_/_18%)] bg-[rgb(255_250_240_/_30%)] p-4">
               <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Pilot promise
+                What happens next
               </span>
               <p className="mt-2 mb-0 text-sm leading-[1.6] text-[var(--muted)]">
-                Ordra starts with one lane, one branch team, one finance view,
-                and clear ownership before expanding.
+                We create the tenant, confirm the first owner, prepare branch
+                and warehouse access, then send controlled invites to the team.
               </p>
             </div>
-          <button
+            <button
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
-            type="submit"
-          >
-            <LockKeyhole size={16} aria-hidden="true" />
-            Request pilot invite
-          </button>
+              type="submit"
+            >
+              <LockKeyhole size={16} aria-hidden="true" />
+              Request workspace invite
+            </button>
           </form>
         </div>
       </section>
@@ -462,7 +475,8 @@ export function LandingPage() {
             <OrdraLogo tone="ivory" className="h-20 w-auto max-[560px]:h-16" />
             <p className="mt-5 mb-0 max-w-[650px] text-[1.02rem] leading-[1.68] text-[rgb(255_246_223_/_68%)]">
               ERP for Nigerian businesses that need stock, sales, purchasing,
-              approvals, and cash visibility in one accountable operating surface.
+              approvals, and cash visibility in one accountable operating
+              surface.
             </p>
           </div>
           <div className="grid gap-5 justify-items-end max-[860px]:justify-items-start">

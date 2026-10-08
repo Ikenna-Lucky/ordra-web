@@ -386,65 +386,65 @@ export function LandingPage() {
           <form className="grid gap-4">
             <div className="grid gap-2">
               <p className={`${displayFont} m-0 text-[1.35rem] font-[420] text-[var(--ink)]`}>
-                Request pilot access
+                Choose the first control lane
               </p>
               <p className="m-0 max-w-[34rem] text-sm leading-[1.6] text-[var(--muted)]">
-                Tell us where control is slipping first. Ordra can start with a
-                focused workflow instead of a heavy rollout.
+                Start with the workflow that is costing the team the most time,
+                then attach the pilot to one accountable owner.
               </p>
             </div>
+            <label className="grid gap-2">
+              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                First control lane
+              </span>
+              <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
+                <option>Stock promise to dispatch</option>
+                <option>Purchase approval to supplier payment</option>
+                <option>Invoice to bank reconciliation</option>
+                <option>Branch transfers and stock counts</option>
+              </select>
+            </label>
             <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
               <label className="grid gap-2">
                 <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  Name
+                  Branches
                 </span>
-                <input
-                  className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
-                  placeholder="Your name"
-                  type="text"
-                />
+                <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
+                  <option>1 branch</option>
+                  <option>2-5 branches</option>
+                  <option>6+ branches</option>
+                </select>
               </label>
               <label className="grid gap-2">
                 <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  Work email
+                  Warehouse
                 </span>
-                <input
-                  className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
-                  placeholder="owner@company.com"
-                  type="email"
-                />
+                <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
+                  <option>Single warehouse</option>
+                  <option>Multiple warehouses</option>
+                  <option>Warehouse + shop floors</option>
+                </select>
               </label>
             </div>
             <label className="grid gap-2">
               <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Company
+                Pilot owner email
               </span>
               <input
                 className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
-                placeholder="Business or branch name"
-                type="text"
+                placeholder="owner@company.com"
+                type="email"
               />
             </label>
-            <label className="grid gap-2">
+            <div className="rounded-[22px] border border-[rgb(0_123_95_/_18%)] bg-[rgb(255_250_240_/_30%)] p-4">
               <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Priority workflow
+                Pilot promise
               </span>
-              <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                <option>Inventory and sales control</option>
-                <option>Purchasing and approvals</option>
-                <option>Finance and cash visibility</option>
-                <option>Branch operations</option>
-              </select>
-            </label>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                What should Ordra control first?
-              </span>
-              <textarea
-                className="min-h-28 resize-none rounded-[22px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 py-3 text-sm leading-[1.55] text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
-                placeholder="Stock reservations, approvals, dispatch, payments..."
-              />
-            </label>
+              <p className="mt-2 mb-0 text-sm leading-[1.6] text-[var(--muted)]">
+                Ordra starts with one lane, one branch team, one finance view,
+                and clear ownership before expanding.
+              </p>
+            </div>
           <button
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
             type="submit"

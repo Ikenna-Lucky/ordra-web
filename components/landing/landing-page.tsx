@@ -28,13 +28,6 @@ const rail = [
   { label: "Dispatch", value: "3 routes", status: "Ikeja first", icon: Truck }
 ];
 
-const queue = [
-  ["Stock risk", "Golden Penny 50kg", "Main Warehouse", "Ada", "12 bags short"],
-  ["Invoice gap", "Balogun Retail Hub", "Lagos Branch", "Ife", "Create INV-811"],
-  ["Supplier bill", "GZ Foods Ltd", "Abuja Branch", "Musa", "Approve today"],
-  ["Return review", "Route PH-04", "Port Harcourt", "Teni", "Inspect 4 cartons"]
-];
-
 const modules = [
   {
     title: "Inventory",
@@ -84,6 +77,18 @@ export function LandingPage() {
   return (
     <main className="landing-shell">
       <section className="hero-section" id="top">
+        <video
+          className="hero-video"
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster="/landing/ordra-operations-hero.png"
+          aria-hidden="true"
+        >
+          <source src="/landing/warehouse-operations-hero.mp4" type="video/mp4" />
+        </video>
+        <div className="hero-video-wash" />
         <header className="site-nav" aria-label="Site header">
           <a href="#top" className="brand-link" aria-label="Ordra home">
             <OrdraLogo tone="primary" priority className="brand-logo" />
@@ -117,49 +122,12 @@ export function LandingPage() {
               </a>
               <a className="secondary-action" href="#rail">Trace the handoff</a>
             </div>
-          </motion.div>
-
-          <motion.div className="hero-visual" {...reveal(1, reduceMotion)}>
-            <Image
-              src="/landing/ordra-operations-hero.png"
-              alt="A Nigerian wholesale operations office using ERP dashboards beside warehouse activity"
-              fill
-              priority
-              sizes="(max-width: 980px) 100vw, 56vw"
-              className="hero-image"
-            />
-            <div className="image-wash" />
-            <div className="product-console" aria-label="Ordra product preview">
-              <div className="console-top">
-                <div>
-                  <span>Control desk</span>
-                  <strong>Main Branch, Lagos</strong>
-                </div>
-                <p>7 actions</p>
-              </div>
-              <div className="rail-strip">
-                {rail.map((item, index) => (
-                  <motion.article key={item.label} {...reveal(index + 2, reduceMotion)}>
-                    <item.icon size={16} aria-hidden="true" />
-                    <span>{item.label}</span>
-                    <strong>{item.value}</strong>
-                    <small>{item.status}</small>
-                  </motion.article>
-                ))}
-              </div>
-              <div className="queue-table">
-                {queue.map(([type, item, location, owner, action]) => (
-                  <div className="queue-row" key={`${type}-${item}`}>
-                    <div>
-                      <span>{type}</span>
-                      <strong>{item}</strong>
-                    </div>
-                    <p>{location}</p>
-                    <em>{owner}</em>
-                    <b>{action}</b>
-                  </div>
-                ))}
-              </div>
+            <div className="hero-proof-line" aria-label="Ordra hero proof points">
+              <span>Stock</span>
+              <span>Sales</span>
+              <span>Purchasing</span>
+              <span>Finance</span>
+              <span>Approvals</span>
             </div>
           </motion.div>
         </div>

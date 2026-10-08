@@ -5,12 +5,15 @@ import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   Building2,
+  ClipboardCheck,
   LockKeyhole,
   MapPin,
   PackageCheck,
   ShieldCheck,
+  SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
 
 type ModuleKind = "inventory" | "sales" | "purchasing" | "finance";
@@ -59,28 +62,28 @@ const modules = [
   iconSrc: string;
 }>;
 
-const proof = [
+const proof: Array<[string, string, LucideIcon]> = [
   [
     "Tenant-safe",
     "Roles, permissions, branch scopes, and subscription state shape every action.",
-    "/landing/proof-tenant-safe.png",
+    ShieldCheck,
   ],
   [
     "Audit-ready",
     "High-risk work shows state, owner, timestamp, next action, and business risk.",
-    "/landing/proof-audit-ready.png",
+    ClipboardCheck,
   ],
   [
     "Nigeria-ready",
     "Naira values, local payment flows, branches, warehouses, and practical exports.",
-    "/landing/proof-nigeria-ready.png",
+    MapPin,
   ],
 ];
 
 const pilotItems = [
-  ["Best fit", "Multi-branch operators", "/landing/proof-tenant-safe.png"],
-  ["First setup", "Inventory, sales, approvals", "/landing/module-purchasing.png"],
-  ["Focus", "Control before scale", "/landing/module-finance.png"],
+  ["Best fit", "Multi-branch operators"],
+  ["First setup", "Inventory, sales, approvals"],
+  ["Focus", "Control before scale"],
 ];
 
 function reveal(index = 0, reduced: boolean) {
@@ -292,77 +295,74 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section
-        className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] items-center gap-16 bg-[var(--deep)] px-[max(1rem,calc((100vw-1480px)/2))] py-24 text-[var(--ivory)] max-[1180px]:grid-cols-1 max-[1180px]:gap-8 max-[860px]:py-16 max-[860px]:px-2"
-        id="proof"
-      >
-        <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px]">
-          <Image
-            src="/landing/ordra-operations-hero.png"
-            alt="Operations manager checking ERP information in a Nigerian wholesale workspace"
-            fill
-            sizes="(max-width: 980px) 100vw, 46vw"
-            className="object-cover opacity-75 saturate-[0.78] contrast-[0.92]"
-          />
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(16_21_15_/_48%),rgb(16_21_15_/_10%)_46%,rgb(216_255_82_/_8%)),linear-gradient(0deg,rgb(16_21_15_/_70%),transparent_55%)]" />
-          <div className="absolute right-5 bottom-5 left-5 grid grid-cols-3 gap-3 max-[720px]:grid-cols-1">
-            {[
-              ["Stock", "82% reserved"],
-              ["Cash", "NGN trail"],
-              ["Owner", "Ada next"],
-            ].map(([label, value]) => (
-              <div
-                className="rounded-2xl border border-[rgb(255_246_223_/_16%)] bg-[rgb(16_21_15_/_72%)] p-3 backdrop-blur-md"
-                key={label}
-              >
-                <span className="text-[0.68rem] font-black uppercase tracking-[0.1em] text-[var(--acid)]">
-                  {label}
-                </span>
-                <strong className="mt-1 block text-sm text-[var(--ivory)]">
-                  {value}
-                </strong>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <p
-            className={`${eyebrowClass} text-[var(--acid)] max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
-          >
-            <UsersRound size={16} aria-hidden="true" />
-            Designed for accountable teams
-          </p>
-          <h2
-            className={`${displayFont} mt-3 max-w-[11ch] text-[4.5rem] font-[850] leading-[0.93] tracking-0 max-[1180px]:text-6xl max-[860px]:text-5xl max-[560px]:text-[2.8rem] max-[560px]:leading-none`}
-          >
-            Owners see the day. Staff see the next move.
-          </h2>
-          <p className="max-w-[630px] text-[1.05rem] leading-[1.7] text-[rgb(255_246_223_/_72%)]">
-            Ordra is shaped for teams that need accountable work, not another
-            spreadsheet to chase. Stock, invoices, approvals, branches, and cash
-            pressure stay connected.
-          </p>
-          <div className="mt-8 grid gap-4">
-            {proof.map(([title, detail, iconSrc]) => (
-              <article
-                className="grid grid-cols-[82px_1fr] items-center gap-4 border-t border-[rgb(255_246_223_/_14%)] pt-4 max-[560px]:grid-cols-1"
-                key={title}
-              >
-                <Image
-                  className="h-[78px] w-[82px] rounded-2xl object-cover"
-                  src={iconSrc}
-                  alt={`${title} illustrated icon`}
-                  width={220}
-                  height={214}
-                />
-                <div>
-                  <h3 className="m-0 text-base">{title}</h3>
-                  <p className="mt-1 mb-0 leading-[1.55] text-[rgb(255_246_223_/_66%)]">
-                    {detail}
-                  </p>
+      <section className="w-full bg-[var(--deep)] py-24 text-[var(--ivory)] max-[860px]:py-16" id="proof">
+        <div
+          className={`${pageShell} grid grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] items-center gap-16 max-[1180px]:grid-cols-1 max-[1180px]:gap-8`}
+        >
+          <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px]">
+            <Image
+              src="/landing/ordra-operations-hero.png"
+              alt="Operations manager checking ERP information in a Nigerian wholesale workspace"
+              fill
+              sizes="(max-width: 980px) 100vw, 46vw"
+              className="object-cover opacity-70 saturate-[0.72] contrast-[0.88]"
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(16_21_15_/_58%),rgb(16_21_15_/_18%)_48%,rgb(216_255_82_/_8%)),linear-gradient(0deg,rgb(16_21_15_/_76%),transparent_54%)]" />
+            <div className="absolute right-5 bottom-5 left-5 grid grid-cols-3 gap-3 max-[720px]:grid-cols-1">
+              {[
+                ["Stock", "82% reserved"],
+                ["Cash", "NGN trail"],
+                ["Owner", "Ada next"],
+              ].map(([label, value]) => (
+                <div
+                  className="rounded-2xl border border-[rgb(255_246_223_/_16%)] bg-[rgb(16_21_15_/_72%)] p-3 backdrop-blur-md"
+                  key={label}
+                >
+                  <span className="text-[0.68rem] font-black uppercase tracking-[0.1em] text-[var(--acid)]">
+                    {label}
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-[var(--ivory)]">
+                    {value}
+                  </strong>
                 </div>
-              </article>
-            ))}
+              ))}
+            </div>
+          </div>
+          <div>
+            <p
+              className={`${eyebrowClass} text-[var(--acid)] max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
+            >
+              <UsersRound size={16} aria-hidden="true" />
+              Designed for accountable teams
+            </p>
+            <h2
+              className={`${displayFont} mt-3 max-w-[12ch] text-[3.25rem] font-[390] leading-[1.08] tracking-0 text-[var(--ivory)] max-[1180px]:text-[2.85rem] max-[860px]:text-[2.35rem] max-[560px]:text-[2rem]`}
+            >
+              Owners see the day. Staff see the next move.
+            </h2>
+            <p className="max-w-[630px] text-[1.05rem] leading-[1.7] text-[rgb(255_246_223_/_72%)]">
+              Ordra is shaped for teams that need accountable work, not another
+              spreadsheet to chase. Stock, invoices, approvals, branches, and cash
+              pressure stay connected.
+            </p>
+            <div className="mt-8 grid gap-4">
+              {proof.map(([title, detail, Icon]) => (
+                <article
+                  className="grid grid-cols-[52px_1fr] items-start gap-4 border-t border-[rgb(255_246_223_/_14%)] pt-4"
+                  key={title}
+                >
+                  <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-[rgb(216_255_82_/_28%)] bg-[rgb(216_255_82_/_9%)] text-[var(--acid)]">
+                    <Icon size={21} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="m-0 text-base font-semibold">{title}</h3>
+                    <p className="mt-1 mb-0 leading-[1.55] text-[rgb(255_246_223_/_66%)]">
+                      {detail}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -379,35 +379,59 @@ export function LandingPage() {
             Pilot access
           </p>
           <h2
-            className={`${displayFont} mt-3 max-w-[13ch] text-[4.5rem] font-[850] leading-[0.93] tracking-0 max-[1180px]:text-6xl max-[860px]:text-5xl max-[560px]:text-[2.8rem] max-[560px]:leading-none`}
+            className={sectionHeadingClass}
           >
-            Bring one branch, one warehouse, and one finance workflow into the
-            pilot.
+            Bring one branch, one warehouse, and one finance workflow into the pilot.
           </h2>
+          <p className="mt-5 max-w-[620px] text-[1.05rem] leading-[1.7] text-[var(--muted)]">
+            This section is the conversion point: a buyer should understand who
+            the pilot is for, what Ordra will configure first, and how to ask
+            for access without feeling like they are filling a long enterprise form.
+          </p>
         </div>
-        <div className="grid gap-4 rounded-[28px] border border-[var(--ink)] bg-[var(--deep)] p-4 text-[var(--ivory)]">
+        <div className="grid gap-5 rounded-[28px] border border-[var(--ink)] bg-[var(--deep)] p-5 text-[var(--ivory)] shadow-[0_28px_80px_rgb(45_35_18_/_14%)]">
           <OrdraLogo tone="ivory" className="h-10 w-auto" />
-          <div className="grid grid-cols-[0.75fr_1.3fr_0.75fr] gap-3 max-[860px]:grid-cols-1">
-            {pilotItems.map(([label, value, iconSrc]) => (
+          <div className="grid gap-3">
+            {pilotItems.map(([label, value]) => (
               <div
-                className="rounded-[18px] border border-[rgb(255_246_223_/_17%)] bg-[rgb(255_246_223_/_4%)] p-3.5"
+                className="grid grid-cols-[44px_1fr] items-center gap-3 rounded-[18px] border border-[rgb(255_246_223_/_17%)] bg-[rgb(255_246_223_/_4%)] p-3.5"
                 key={label}
               >
-                <Image
-                  className="mb-3 h-20 w-full rounded-2xl object-cover"
-                  src={iconSrc}
-                  alt={`${label} illustrated icon`}
-                  width={220}
-                  height={214}
-                />
-                <span className="m-0 text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
-                  {label}
+                <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-[rgb(216_255_82_/_12%)] text-[var(--acid)]">
+                  <SlidersHorizontal size={20} aria-hidden="true" />
                 </span>
-                <strong className="mt-2 block [overflow-wrap:anywhere] font-['Cascadia_Mono','JetBrains_Mono',ui-monospace,monospace] text-[0.95rem]">
-                  {value}
-                </strong>
+                <div>
+                  <span className="m-0 text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
+                    {label}
+                  </span>
+                  <strong className="mt-1 block [overflow-wrap:anywhere] font-['Cascadia_Mono','JetBrains_Mono',ui-monospace,monospace] text-[0.95rem]">
+                    {value}
+                  </strong>
+                </div>
               </div>
             ))}
+          </div>
+          <div className="grid gap-3 rounded-[22px] border border-[rgb(255_246_223_/_14%)] bg-[rgb(255_246_223_/_6%)] p-4">
+            <label className="grid gap-2">
+              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
+                Work email
+              </span>
+              <input
+                className="min-h-12 rounded-full border border-[rgb(255_246_223_/_18%)] bg-[rgb(255_246_223_/_9%)] px-4 text-sm text-[var(--ivory)] outline-none placeholder:text-[rgb(255_246_223_/_42%)] focus:border-[var(--acid)]"
+                placeholder="owner@company.com"
+                type="email"
+              />
+            </label>
+            <label className="grid gap-2">
+              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#b8c3ae]">
+                Priority workflow
+              </span>
+              <select className="min-h-12 rounded-full border border-[rgb(255_246_223_/_18%)] bg-[rgb(255_246_223_/_9%)] px-4 text-sm text-[var(--ivory)] outline-none focus:border-[var(--acid)]">
+                <option>Inventory and sales control</option>
+                <option>Purchasing and approvals</option>
+                <option>Finance and cash visibility</option>
+              </select>
+            </label>
           </div>
           <button
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--acid)] text-[var(--ink)] font-black"

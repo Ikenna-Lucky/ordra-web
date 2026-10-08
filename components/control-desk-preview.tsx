@@ -92,7 +92,7 @@ export function ControlDeskPreview() {
           <Clock3 className="mt-1 h-5 w-5" aria-hidden="true" />
           <div>
             <p className="text-sm font-semibold">Next action: approve 3 purchase bills</p>
-            <p className="mt-1 text-xs text-[#3c412f]">Keeps tomorrow's production and customer promises aligned.</p>
+            <p className="mt-1 text-xs text-[#3c412f]">Keeps tomorrow&apos;s production and customer promises aligned.</p>
           </div>
         </div>
       </div>

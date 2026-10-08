@@ -170,7 +170,7 @@ export function LandingPage() {
         </header>
 
         <div
-          className={`${pageShell} grid min-h-screen grid-cols-[minmax(0,0.68fr)_minmax(260px,0.32fr)] items-end gap-8 pt-40 pb-24 max-[1180px]:min-h-0 max-[1180px]:grid-cols-1 max-[860px]:gap-6 max-[860px]:pt-8 max-[860px]:pb-12`}
+          className={`${pageShell} grid min-h-screen grid-cols-[minmax(0,0.68fr)_minmax(260px,0.32fr)] items-end gap-8 pt-40 pb-35 max-[1180px]:min-h-0 max-[1180px]:grid-cols-1 max-[860px]:gap-6 max-[860px]:pt-8 max-[860px]:pb-12`}
         >
           <motion.div
             className="min-w-0 max-w-[940px]"
@@ -183,14 +183,16 @@ export function LandingPage() {
               Nigeria-first operating system
             </p>
             <h1
-              className={`${displayFont} mt-4 max-w-[1080px] text-[4.65rem] font-[430] leading-[1.02] tracking-0 text-[rgb(255_246_223_/_94%)] max-[1180px]:text-[4rem] max-[860px]:text-[3rem] max-[560px]:max-w-[12ch] max-[560px]:text-[2.32rem] max-[560px]:leading-[1.08]`}
+              className={`${displayFont} mt-4 max-w-[840px] text-[4.65rem] font-[430] leading-[1.02] tracking-0 text-[rgb(255_246_223_/_94%)] max-[1180px]:text-[4rem] max-[860px]:text-[3rem] max-[560px]:max-w-[11ch] max-[560px]:text-[2.34rem] max-[560px]:leading-[1.06]`}
             >
-              ERP for Nigerian teams running stock, sales, purchasing, and cash
-              across branches{" "}
-              <span className="text-[rgb(255_246_223_/_58%)]">
-                on one accountable trail.
-              </span>
+              Run stock, sales, and cash on one accountable trail.
             </h1>
+            <p
+              className={`${displayFont} mt-5 max-w-[850px] text-[1.88rem] font-[360] leading-[1.22] text-[rgb(255_246_223_/_72%)] max-[1180px]:text-[1.62rem] max-[860px]:text-[1.28rem] max-[560px]:max-w-[31ch] max-[560px]:text-[1.08rem] max-[560px]:leading-[1.38]`}
+            >
+              Confirm inventory, approve purchasing, release orders, send
+              invoices, collect payments, and know who owns the next move.
+            </p>
             <div className="mt-10 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:max-w-[330px]">
               <a
                 className={`${actionBase} bg-[var(--green)] text-white max-[860px]:w-full`}

@@ -1,6 +1,6 @@
 import { ArrowRight, Building2, LockKeyhole, Play, ShieldCheck } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
-import { ProductScene } from "@/components/product-scene";
+import { OperatingFilm } from "@/components/operating-film";
 
 export default function Home() {
   return (
@@ -72,7 +72,7 @@ export default function Home() {
             </div>
           </div>
 
-          <ProductScene />
+          <OperatingFilm />
         </div>
       </section>
 

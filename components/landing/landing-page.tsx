@@ -183,16 +183,15 @@ export function LandingPage() {
               Nigeria-first operating system
             </p>
             <h1
-              className={`${displayFont} mt-4 max-w-[13ch] text-[6.45rem] font-[850] leading-[0.93] tracking-0 max-[1180px]:text-6xl max-[860px]:text-5xl max-[560px]:max-w-[9.5ch] max-[560px]:text-[2.8rem] max-[560px]:leading-none`}
+              className={`${displayFont} mt-4 max-w-[1080px] text-[4.65rem] font-[430] leading-[1.02] tracking-0 text-[rgb(255_246_223_/_94%)] max-[1180px]:text-[4rem] max-[860px]:text-[3rem] max-[560px]:max-w-[12ch] max-[560px]:text-[2.32rem] max-[560px]:leading-[1.08]`}
             >
-              Run stock, sales, and cash without losing the day.
+              ERP for Nigerian teams running stock, sales, purchasing, and cash
+              across branches{" "}
+              <span className="text-[rgb(255_246_223_/_58%)]">
+                on one accountable trail.
+              </span>
             </h1>
-            <p className="mt-6 max-w-[740px] text-[1.2rem] leading-[1.62] font-[520] text-[rgb(255_246_223_/_80%)] max-[860px]:text-base max-[560px]:max-w-[32ch] max-[560px]:leading-[1.68]">
-              Ordra gives growing Nigerian businesses one place to confirm
-              inventory, approve work, collect payments, and see who owns the
-              next move before small gaps become expensive mistakes.
-            </p>
-            <div className="mt-9 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:max-w-[330px]">
+            <div className="mt-10 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:max-w-[330px]">
               <a
                 className={`${actionBase} bg-[var(--green)] text-white max-[860px]:w-full`}
                 href="#pilot"

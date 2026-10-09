@@ -237,6 +237,55 @@ export type TenantStructure = {
   }>;
 };
 
+export type MasterDataUnit = {
+  id: string;
+  code: string;
+  name: string;
+  baseDimension: string;
+  isActive: boolean;
+};
+
+export type MasterDataCustomer = {
+  id: string;
+  name: string;
+  code?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  countryCode: string;
+  currencyCode: string;
+  paymentTermsDays: number;
+  isActive: boolean;
+};
+
+export type MasterDataProduct = {
+  id: string;
+  sku: string;
+  name: string;
+  productType: string;
+  sellingPriceMinor?: number | null;
+  currencyCode: string;
+  reorderLevel: string | number;
+  isActive: boolean;
+  baseUnitId: string;
+  baseUnit: MasterDataUnit;
+  category?: {
+    id: string;
+    code?: string | null;
+    name: string;
+  } | null;
+};
+
+export type MasterDataTaxCode = {
+  id: string;
+  code: string;
+  name: string;
+  taxType: string;
+  rateBasisPoints?: number | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  isActive: boolean;
+};
+
 export type InventoryAvailabilityRow = {
   id: string;
   productId: string;
@@ -539,6 +588,24 @@ export type SalesReceivablesAging = {
   }>;
 };
 
+export type CreateSalesOrderRequest = {
+  reference: string;
+  customerId: string;
+  branchId: string;
+  warehouseId: string;
+  orderDate?: string;
+  dueDate?: string;
+  currencyCode?: string;
+  lines: Array<{
+    productId: string;
+    orderedQty: number;
+    unitId?: string;
+    unitPriceMinor: number;
+    discountMinor?: number;
+    taxCodeId?: string;
+  }>;
+};
+
 export type PurchasingControlSummary = {
   period: string;
   orderCount: number;
@@ -616,6 +683,12 @@ export const ordraApi = {
     }),
   tenantStructure: (accessToken: string) =>
     apiFetch<TenantStructure>("/tenants/current/structure", { accessToken }),
+  masterDataCustomers: (accessToken: string) =>
+    apiFetch<MasterDataCustomer[]>("/master-data/customers", { accessToken }),
+  masterDataProducts: (accessToken: string) =>
+    apiFetch<MasterDataProduct[]>("/master-data/products", { accessToken }),
+  masterDataTaxCodes: (accessToken: string) =>
+    apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
   inventoryAvailability: (accessToken: string) =>
     apiFetch<InventoryAvailabilityRow[]>("/inventory/availability", {
       accessToken,
@@ -638,6 +711,12 @@ export const ordraApi = {
     }),
   salesOrders: (accessToken: string) =>
     apiFetch<SalesOrder[]>("/sales/orders", { accessToken }),
+  createSalesOrder: (accessToken: string, body: CreateSalesOrderRequest) =>
+    apiFetch<SalesOrder>("/sales/orders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   salesInvoices: (accessToken: string) =>
     apiFetch<SalesInvoice[]>("/sales/invoices", { accessToken }),
   salesPayments: (accessToken: string) =>

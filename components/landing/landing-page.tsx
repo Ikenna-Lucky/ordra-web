@@ -97,6 +97,50 @@ export function LandingPage() {
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--foreground)]">
+      <header
+        className={`${pageShell} fixed inset-x-0 top-4 z-[100] grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:left-[clamp(1.5rem,5vw,6.5rem)] max-[560px]:right-auto max-[560px]:w-auto max-[560px]:min-h-[58px] max-[560px]:grid-cols-[auto] max-[560px]:px-4`}
+        aria-label="Site header"
+      >
+        <a href="#top" className="inline-flex items-center" aria-label="Ordra home">
+          <OrdraLogo
+            tone="primary"
+            priority
+            className="h-[68px] w-auto max-[860px]:h-[54px] max-[560px]:h-[46px]"
+          />
+        </a>
+        <nav
+          className="inline-flex items-center justify-center gap-6 max-[860px]:hidden"
+          aria-label="Primary navigation"
+        >
+          {[
+            ["#rail", "Handoff rail"],
+            ["#modules", "Modules"],
+            ["#proof", "Proof"],
+            ["#pilot", "Access"],
+          ].map(([href, label]) => (
+            <a
+              key={href}
+              className={`${displayFont} text-[1.05rem] font-medium text-[#596154] no-underline hover:text-[var(--ink)]`}
+              href={href}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="inline-flex items-center justify-end gap-2 max-[560px]:hidden">
+          <a
+            className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)]`}
+            href="/login"
+          >
+            Login
+            <ExternalLink size={15} aria-hidden="true" />
+          </a>
+          <a className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`} href="#pilot">
+            Request access
+            <ArrowRight size={16} aria-hidden="true" />
+          </a>
+        </div>
+      </header>
       <section
         className="relative isolate min-h-screen overflow-hidden bg-[var(--deep)] text-[var(--ivory)]"
         id="top"
@@ -116,58 +160,6 @@ export function LandingPage() {
           />
         </video>
         <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_84%)_0%,rgb(5_12_9_/_62%)_46%,rgb(5_12_9_/_28%)_100%),linear-gradient(0deg,rgb(5_12_9_/_82%)_0%,transparent_42%,rgb(5_12_9_/_42%)_100%)]" />
-
-        <header
-          className={`${pageShell} fixed inset-x-0 top-4 z-20 grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:left-[clamp(1.5rem,5vw,6.5rem)] max-[560px]:right-auto max-[560px]:w-auto max-[560px]:min-h-[58px] max-[560px]:grid-cols-[auto] max-[560px]:px-4`}
-          aria-label="Site header"
-        >
-          <a
-            href="#top"
-            className="inline-flex items-center"
-            aria-label="Ordra home"
-          >
-            <OrdraLogo
-              tone="primary"
-              priority
-              className="h-[68px] w-auto max-[860px]:h-[54px] max-[560px]:h-[46px]"
-            />
-          </a>
-          <nav
-            className="inline-flex items-center justify-center gap-6 max-[860px]:hidden"
-            aria-label="Primary navigation"
-          >
-            {[
-              ["#rail", "Handoff rail"],
-              ["#modules", "Modules"],
-              ["#proof", "Proof"],
-              ["#pilot", "Access"],
-            ].map(([href, label]) => (
-              <a
-                key={href}
-                className={`${displayFont} text-[1.05rem] font-medium text-[#596154] no-underline hover:text-[var(--ink)]`}
-                href={href}
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
-          <div className="inline-flex items-center justify-end gap-2 max-[560px]:hidden">
-            <a
-              className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)]`}
-              href="/login"
-            >
-              Login
-              <ExternalLink size={15} aria-hidden="true" />
-            </a>
-            <a
-              className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`}
-              href="#pilot"
-            >
-              Request access
-              <ArrowRight size={16} aria-hidden="true" />
-            </a>
-          </div>
-        </header>
 
         <div
           className={`${pageShell} grid min-h-screen grid-cols-[minmax(0,0.68fr)_minmax(260px,0.32fr)] items-end gap-8 pt-40 pb-35 max-[1180px]:min-h-0 max-[1180px]:grid-cols-1 max-[860px]:gap-6 max-[860px]:pt-8 max-[860px]:pb-12`}

@@ -301,6 +301,54 @@ export type PurchasingControlSummary = {
   overdueBillCount: number;
 };
 
+export type UsageSummary = {
+  tenantId: string;
+  generatedAt: string;
+  users: {
+    activeMemberships: number;
+    invitedMemberships: number;
+    disabledMemberships: number;
+  };
+  structure: {
+    activeBranches: number;
+    activeWarehouses: number;
+  };
+  masterData: {
+    stockedProducts: number;
+    serviceProducts: number;
+    activeCustomers: number;
+    activeSuppliers: number;
+  };
+  inventory: {
+    stockBalanceRows: number;
+    productsWithStockBalances: number;
+  };
+  operations: {
+    openSalesOrders: number;
+    openPurchaseOrders: number;
+    draftInvoices: number;
+    postedInvoices: number;
+    draftSupplierBills: number;
+    postedSupplierBills: number;
+  };
+  finance: {
+    openAccountingPeriods: number;
+    lockedAccountingPeriods: number;
+    postedJournals: number;
+  };
+  workload: {
+    backgroundJobs: Record<string, number>;
+    exportJobs: number;
+    documentRenders: number;
+    emailDispatches: number;
+    reportSnapshots: number;
+  };
+  storage: {
+    storedFiles: number;
+    storedFileSizeBytes: number;
+  };
+};
+
 export const ordraApi = {
   login: (body: LoginRequest) =>
     apiFetch<LoginResponse>("/auth/login", { method: "POST", body }),
@@ -345,4 +393,6 @@ export const ordraApi = {
         query,
       },
     ),
+  usageSummary: (accessToken: string) =>
+    apiFetch<UsageSummary>("/operations/usage-summary", { accessToken }),
 };

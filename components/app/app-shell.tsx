@@ -46,9 +46,9 @@ const navItems: Array<{
 
 export function AppShell({ active, children }: AppShellProps) {
   return (
-    <main className="min-h-screen bg-[#f3ecde] p-3 text-[var(--ink)]">
-      <div className="grid min-h-[calc(100vh-1.5rem)] grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-[30px] border border-[rgb(16_20_15_/_12%)] bg-[#fbf7ed] shadow-[0_30px_120px_rgb(37_32_20_/_18%)] max-[980px]:grid-cols-1">
-        <aside className="flex flex-col bg-[linear-gradient(180deg,#071d15_0%,#0d2a20_58%,#071712_100%)] px-5 py-6 text-[var(--ivory)] max-[980px]:hidden">
+    <main className="min-h-screen bg-[#fbf7ed] text-[var(--ink)]">
+      <div className="grid min-h-screen grid-cols-[260px_minmax(0,1fr)] max-[980px]:grid-cols-1">
+        <aside className="sticky top-0 flex h-screen flex-col bg-[linear-gradient(180deg,#071d15_0%,#0d2a20_58%,#071712_100%)] px-5 py-6 text-[var(--ivory)] max-[980px]:hidden">
           <Link href="/" aria-label="Ordra home" className="mb-8 inline-flex">
             <OrdraLogo tone="ivory" priority className="h-14 w-auto" />
           </Link>
@@ -85,8 +85,8 @@ export function AppShell({ active, children }: AppShellProps) {
           </div>
         </aside>
 
-        <section className="min-w-0">
-          <header className="sticky top-0 z-20 grid min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-[rgb(16_20_15_/_9%)] bg-[rgb(251_247_237_/_88%)] px-7 backdrop-blur-xl max-[760px]:grid-cols-1 max-[760px]:items-start max-[760px]:py-4">
+        <section className="min-w-0 bg-[#fbf7ed]">
+          <header className="sticky top-0 z-30 grid min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-[rgb(16_20_15_/_9%)] bg-[rgb(251_247_237_/_92%)] px-7 shadow-[0_8px_24px_rgb(37_32_20_/_5%)] backdrop-blur-xl max-[760px]:grid-cols-1 max-[760px]:items-start max-[760px]:py-4">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <button className="inline-flex min-h-11 items-center gap-3 rounded-full border border-[rgb(16_20_15_/_10%)] bg-white px-4 text-sm font-bold text-[var(--ink)] shadow-[0_10px_30px_rgb(37_32_20_/_6%)]">
                 <Building2 size={17} aria-hidden="true" />

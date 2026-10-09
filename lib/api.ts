@@ -472,6 +472,11 @@ export type SalesOrder = {
   grandTotalMinor: number;
   createdAt: string;
   updatedAt: string;
+  createdByUser?: {
+    id: string;
+    email: string;
+    displayName: string | null;
+  } | null;
   customer: SalesPartner;
   branch: SalesBranch;
   warehouse: SalesWarehouse;
@@ -483,6 +488,7 @@ export type SalesOrder = {
     reservedQty: string | number;
     dispatchedQty: string | number;
     cancelledQty: string | number;
+    unitPriceMinor: number;
     lineTotalMinor: number;
     product: {
       id: string;
@@ -494,6 +500,17 @@ export type SalesOrder = {
       code: string;
       name: string;
     };
+  }>;
+  approvalEvents?: Array<{
+    id: string;
+    decision: string;
+    decisionNote?: string | null;
+    createdAt: string;
+    decidedByUser?: {
+      id: string;
+      email: string;
+      displayName: string | null;
+    } | null;
   }>;
 };
 
@@ -711,8 +728,49 @@ export const ordraApi = {
     }),
   salesOrders: (accessToken: string) =>
     apiFetch<SalesOrder[]>("/sales/orders", { accessToken }),
+  salesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}`, { accessToken }),
   createSalesOrder: (accessToken: string, body: CreateSalesOrderRequest) =>
     apiFetch<SalesOrder>("/sales/orders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  submitSalesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  approveSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  reserveSalesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<{
+      order: SalesOrder;
+      reservations: unknown[];
+      shortages: Array<{
+        availableQty: string;
+        productId: string;
+        requiredQty: string;
+        salesOrderLineId: string;
+      }>;
+    }>(`/sales/orders/${orderId}/reserve`, {
+      accessToken,
+      method: "POST",
+    }),
+  dispatchSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { note?: string; reference: string },
+  ) =>
+    apiFetch<unknown>(`/sales/orders/${orderId}/dispatch`, {
       accessToken,
       body,
       method: "POST",

@@ -184,9 +184,12 @@ export default function OrdersPage() {
                       key={order.id}
                     >
                       <td className="py-4 pr-4">
-                        <strong className="block text-[var(--ink)]">
+                        <Link
+                          className="block font-bold text-[var(--ink)] underline-offset-2 hover:underline"
+                          href={`/orders/${order.id}`}
+                        >
                           {order.reference}
-                        </strong>
+                        </Link>
                         <span className="text-[var(--muted)]">
                           {order.statusLabel}
                         </span>

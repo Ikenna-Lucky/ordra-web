@@ -26,7 +26,7 @@ import { ApiError, CurrentUserContext, ordraApi } from "@/lib/api";
 import { clearSession, readSession } from "@/lib/session";
 
 type AppShellProps = {
-  active: "dashboard" | "inventory" | "orders";
+  active: "dashboard" | "inventory" | "orders" | "purchases";
   children: React.ReactNode;
 };
 
@@ -39,7 +39,7 @@ const navItems: Array<{
   { key: "dashboard", label: "Home", href: "/dashboard", icon: Home },
   { key: "orders", label: "Orders", href: "/orders", icon: ShoppingCart },
   { key: "inventory", label: "Inventory", href: "/inventory", icon: Package },
-  { key: "purchases", label: "Purchases", href: "#", icon: FileSpreadsheet },
+  { key: "purchases", label: "Purchases", href: "/purchases", icon: FileSpreadsheet },
   { key: "sales", label: "Sales", href: "#", icon: ChartNoAxesColumn },
   { key: "finance", label: "Finance", href: "#", icon: CreditCard },
   { key: "products", label: "Products", href: "#", icon: Tags },

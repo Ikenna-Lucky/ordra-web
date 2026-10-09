@@ -642,6 +642,196 @@ export type PurchasingControlSummary = {
   overdueBillCount: number;
 };
 
+export type PurchasePartner = {
+  id: string;
+  name: string;
+  code?: string | null;
+  currencyCode?: string;
+};
+
+export type PurchaseWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type PurchaseBranch = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type PurchaseOrder = {
+  id: string;
+  reference: string;
+  supplierId: string;
+  branchId: string;
+  warehouseId: string;
+  status: string;
+  approvalStatus: string;
+  orderDate: string;
+  expectedDate?: string | null;
+  currencyCode: string;
+  subtotalMinor: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  createdAt: string;
+  updatedAt: string;
+  supplier: PurchasePartner;
+  branch: PurchaseBranch;
+  warehouse: PurchaseWarehouse;
+  lines: Array<{
+    id: string;
+    productId: string;
+    descriptionSnapshot: string;
+    orderedQty: string | number;
+    receivedQty: string | number;
+    cancelledQty: string | number;
+    unitCostMinor: number;
+    lineTotalMinor: number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+    unit: {
+      id: string;
+      code: string;
+      name: string;
+    };
+  }>;
+  receipts?: PurchaseReceipt[];
+  approvalEvents?: Array<{
+    id: string;
+    decision: string;
+    decisionNote?: string | null;
+    createdAt: string;
+    decidedByUser?: {
+      id: string;
+      email: string;
+      displayName: string | null;
+    } | null;
+  }>;
+};
+
+export type PurchaseReceipt = {
+  id: string;
+  reference: string;
+  status: string;
+  receivedAt: string;
+  note?: string | null;
+  warehouse: PurchaseWarehouse;
+  supplierBill?: SupplierBill | null;
+  lines?: Array<{
+    id: string;
+    productId: string;
+    quantity: string | number;
+    billedQty: string | number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type SupplierBill = {
+  id: string;
+  reference: string;
+  supplierInvoiceReference?: string | null;
+  status: string;
+  paymentStatus: string;
+  billDate: string;
+  dueDate: string;
+  currencyCode: string;
+  grandTotalMinor: number;
+  outstandingMinor: number;
+  supplier: PurchasePartner;
+  purchaseOrder: {
+    id: string;
+    reference: string;
+    branch?: PurchaseBranch;
+    warehouse?: PurchaseWarehouse;
+  };
+  purchaseReceipt: {
+    id: string;
+    reference: string;
+    warehouse?: PurchaseWarehouse;
+  };
+};
+
+export type SupplierPayment = {
+  id: string;
+  reference: string;
+  paymentDate: string;
+  method: string;
+  status: string;
+  currencyCode: string;
+  amountMinor: number;
+  unappliedMinor: number;
+  supplier: PurchasePartner;
+};
+
+export type PurchasingExceptions = {
+  period: string;
+  approvalQueue: Array<{
+    purchaseOrderId: string;
+    reference: string;
+    supplierName: string;
+    warehouseName: string;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  receivingQueue: Array<{
+    purchaseOrderId: string;
+    reference: string;
+    supplierName: string;
+    warehouseName: string;
+    status: string;
+    expectedDate?: string | null;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  receivedNotBilled: Array<{
+    purchaseReceiptId: string;
+    reference: string;
+    purchaseOrderReference: string;
+    supplierName: string;
+    warehouseName: string;
+    receivedAt: string;
+  }>;
+  overduePayables: Array<{
+    supplierBillId: string;
+    reference: string;
+    supplierName: string;
+    dueDate: string;
+    outstandingMinor: number;
+    daysOverdue: number;
+  }>;
+};
+
+export type PayablesAging = {
+  asOfDate: string;
+  currentMinor: number;
+  days1To30Minor: number;
+  days31To60Minor: number;
+  days61To90Minor: number;
+  over90Minor: number;
+  totalOutstandingMinor: number;
+  bills: Array<{
+    supplierBillId: string;
+    reference: string;
+    supplierId: string;
+    supplierName: string;
+    billDate: string;
+    dueDate: string;
+    currencyCode: string;
+    outstandingMinor: number;
+    daysOverdue: number;
+    paymentStatus: string;
+  }>;
+};
+
 export type UsageSummary = {
   tenantId: string;
   generatedAt: string;
@@ -848,6 +1038,25 @@ export const ordraApi = {
         query,
       },
     ),
+  purchaseOrders: (accessToken: string) =>
+    apiFetch<PurchaseOrder[]>("/purchasing/orders", { accessToken }),
+  supplierBills: (accessToken: string) =>
+    apiFetch<SupplierBill[]>("/purchasing/supplier-bills", { accessToken }),
+  supplierPayments: (accessToken: string) =>
+    apiFetch<SupplierPayment[]>("/purchasing/payments", { accessToken }),
+  purchasingExceptions: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<PurchasingExceptions>(
+      "/purchasing/reports/purchasing-exceptions",
+      { accessToken, query },
+    ),
+  payablesAging: (accessToken: string, query?: ApiFetchOptions["query"]) =>
+    apiFetch<PayablesAging>("/purchasing/reports/payables-aging", {
+      accessToken,
+      query,
+    }),
   usageSummary: (accessToken: string) =>
     apiFetch<UsageSummary>("/operations/usage-summary", { accessToken }),
 };

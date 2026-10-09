@@ -6,15 +6,26 @@ export function Panel({
   meta,
   children,
   id,
+  tone = "light",
 }: {
   title: string;
   meta?: string;
   children: React.ReactNode;
   id?: string;
+  tone?: "light" | "warm";
 }) {
+  const toneClasses = {
+    light:
+      "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] text-[var(--ink)] shadow-[0_12px_35px_rgb(37_32_20_/_5%)]",
+    warm:
+      "border-[rgb(81_61_30_/_12%)] bg-[#f4ead8] text-[var(--ink)] shadow-[0_14px_38px_rgb(37_32_20_/_5%)]",
+  }[tone];
+
+  const metaClasses = "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]";
+
   return (
     <article
-      className="rounded-[24px] border border-[rgb(16_20_15_/_10%)] bg-white p-5 shadow-[0_16px_45px_rgb(37_32_20_/_6%)]"
+      className={`rounded-[14px] border p-5 ${toneClasses}`}
       id={id}
     >
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -22,7 +33,7 @@ export function Panel({
           {title}
         </h2>
         {meta ? (
-          <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+          <span className={`rounded-full px-3 py-1 text-xs font-bold ${metaClasses}`}>
             {meta}
           </span>
         ) : null}

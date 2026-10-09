@@ -42,9 +42,9 @@ const movements = [
 export default function InventoryPage() {
   return (
     <AppShell active="inventory">
-      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[26px] border border-[rgb(16_20_15_/_10%)] bg-white p-6 shadow-[0_18px_50px_rgb(37_32_20_/_6%)] max-[760px]:grid-cols-1">
+      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
         <div>
-          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
             Inventory control
           </p>
           <h1
@@ -57,7 +57,7 @@ export default function InventoryPage() {
             which products need an owner before sales promises become problems.
           </p>
         </div>
-        <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--green)] px-4 text-sm font-black text-white shadow-[0_14px_35px_rgb(0_87_67_/_20%)]">
+        <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)]">
           <Plus size={16} aria-hidden="true" />
           New count
         </button>
@@ -66,7 +66,11 @@ export default function InventoryPage() {
       <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
         {inventoryMetrics.map(([label, value, note, danger]) => (
           <div
-            className="rounded-[22px] border border-[rgb(16_20_15_/_10%)] bg-white p-5 shadow-[0_14px_40px_rgb(37_32_20_/_5%)]"
+            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
+              label === "Low-stock SKUs"
+                ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8] text-[var(--ink)]"
+                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] text-[var(--ink)]"
+            }`}
             key={label as string}
           >
             <p className="m-0 text-sm font-semibold text-[var(--muted)]">
@@ -187,7 +191,7 @@ export default function InventoryPage() {
             </div>
           </Panel>
 
-          <Panel title="Recent movements" meta="Audit trail">
+          <Panel title="Recent movements" meta="Audit trail" tone="warm">
             <div className="grid gap-4">
               {movements.map(([title, detail, qty, owner]) => (
                 <div
@@ -220,10 +224,20 @@ export default function InventoryPage() {
           [Warehouse, "Transfer lane", "7 open moves across locations"],
         ].map(([Icon, title, detail]) => (
           <div
-            className="grid grid-cols-[48px_1fr] gap-4 rounded-[22px] border border-[rgb(16_20_15_/_10%)] bg-white p-5 shadow-[0_14px_40px_rgb(37_32_20_/_5%)]"
+            className={`grid grid-cols-[48px_1fr] gap-4 rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
+              title === "Reservation policy"
+                ? "border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_7%)] text-[var(--ink)]"
+                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] text-[var(--ink)]"
+            }`}
             key={title as string}
           >
-            <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+            <span
+              className={`inline-flex size-12 items-center justify-center rounded-2xl ${
+                title === "Reservation policy"
+                  ? "bg-[rgb(0_123_95_/_10%)] text-[var(--green)]"
+                  : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
+              }`}
+            >
               <Icon size={22} aria-hidden="true" />
             </span>
             <div>

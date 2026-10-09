@@ -1,16 +1,17 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  Building2,
   Check,
-  ClipboardCheck,
+  CheckCircle2,
   CreditCard,
   FileText,
   Globe2,
+  MapPin,
   Package,
   ReceiptText,
-  Route,
-  ShieldCheck,
   Truck,
+  UserRound,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -26,123 +27,123 @@ const checklist = [
   ["Currency policy", "USD", true],
   ["First warehouse", "Main Warehouse", true],
   ["Owner invite", "Invite your team", false],
-  ["Payment route", "Connect Stripe", false],
+  ["Payment route", "Connect a payment method", false],
 ];
 
-const workflow: Array<[string, string, boolean, LucideIcon]> = [
-  ["Check stock", "Ready", true, Package],
-  ["Create sales order", "Next", true, FileText],
-  ["Pick, pack and dispatch", "Waiting", false, Truck],
-  ["Confirm delivery", "Waiting", false, Check],
+const workflow: Array<[string, boolean, LucideIcon]> = [
+  ["Check stock", true, FileText],
+  ["Create sales order", false, ReceiptText],
+  ["Pick, pack and dispatch", false, Truck],
+  ["Confirm delivery", false, CheckCircle2],
 ];
 
-const activity: Array<[string, string, string, LucideIcon, "green" | "amber"]> =
-  [
-    ["Order created", "SO-1048", "2m ago", FileText, "green"],
-    ["Invoice generated", "INV-2291", "12m ago", ReceiptText, "green"],
-    ["Payment received", "$12,480.00", "28m ago", CreditCard, "green"],
-    ["Stock updated", "128 units - Main Warehouse", "2h ago", Package, "green"],
-    ["Dispatch released", "Route A7 - Dock 4", "3h ago", Truck, "amber"],
-  ];
+const activity: Array<[string, string, string, LucideIcon]> = [
+  ["Order created", "SO-1048", "2m ago", FileText],
+  ["Invoice generated", "INV-2291", "12m ago", ReceiptText],
+  ["Payment received", "$12,480.00", "28m ago", CreditCard],
+  ["Stock updated", "128 units - Main Warehouse", "2h ago", Package],
+];
 
 const metrics = [
-  ["Open orders", "12", "3 this week", "up"],
-  ["Inventory on hand", "1,842", "6% steady", "up"],
-  ["Invoices pending", "3", "$24,600.00", "flat"],
-  ["Payments received", "$128,400", "12% this week", "up"],
-];
-
-const attention = [
-  ["Inventory risk", "18 products below reorder level", "Review stock"],
-  ["Approval queue", "4 purchase requests need an owner", "Open approvals"],
-  ["Cash trail", "3 invoices due before Friday", "Review finance"],
+  ["Open orders", "12", "3 this week", false],
+  ["Inventory on hand", "1,842", "6%", false],
+  ["Invoices pending", "3", "$24,600.00", true],
+  ["Payments received", "$128,400", "12%", false],
 ];
 
 export default function DashboardPage() {
   return (
     <AppShell active="dashboard">
-      <section className="grid grid-cols-[minmax(0,1fr)_minmax(300px,0.45fr)] gap-4 max-[1180px]:grid-cols-1">
-        <div className="rounded-[26px] border border-[rgb(16_20_15_/_10%)] bg-white p-6 shadow-[0_18px_50px_rgb(37_32_20_/_6%)]">
-          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+      <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.48fr)] gap-5 max-[1120px]:grid-cols-1">
+        <div className="px-2 py-4">
+          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
             Welcome to Ordra
           </p>
-          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 max-[720px]:grid-cols-1">
-            <div>
-              <h1
-                className={`${displayFont} m-0 text-[3.05rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.35rem]`}
-              >
-                Workspace ready
-              </h1>
-              <p className="mt-2 mb-0 max-w-[640px] text-[1.02rem] leading-[1.65] text-[var(--muted)]">
-                Your operating desk is configured. Start with the first
-                workflow, then invite the rest of the team when the lane is
-                clean.
-              </p>
-            </div>
-            <Link
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--green)] px-4 text-sm font-black text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_20%)]"
-              href="#workflow"
-            >
-              Start workflow
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-          </div>
+          <h1
+            className={`${displayFont} mt-3 mb-0 text-[3rem] font-[620] leading-[1.02] tracking-0 text-[var(--ink)] max-[760px]:text-[2.35rem]`}
+          >
+            Workspace ready
+          </h1>
+          <p className="mt-2 mb-0 max-w-[640px] text-[1.32rem] leading-[1.35] text-[var(--muted)] max-[760px]:text-[1.08rem]">
+            Your workspace is set up. Here&apos;s what to do next.
+          </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 rounded-[26px] border border-[rgb(16_20_15_/_10%)] bg-white p-5 shadow-[0_18px_50px_rgb(37_32_20_/_6%)] max-[620px]:grid-cols-1">
-          {[
-            [Globe2, "Market", "United States - USD"],
-            [Route, "Locations", "3 active"],
-            [UsersRound, "Your role", "Owner"],
-            [ShieldCheck, "Access", "Tenant-safe"],
-          ].map(([Icon, label, value]) => (
-            <div
-              className="grid grid-cols-[34px_1fr] gap-2"
-              key={label as string}
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-5 flex items-center justify-between gap-4">
+            <h2 className="m-0 text-lg font-semibold">Workspace details</h2>
+            <Link
+              href="#"
+              className="text-sm font-semibold text-[var(--muted)] underline underline-offset-2"
             >
-              <Icon
-                className="mt-1 text-[var(--green-dark)]"
-                size={19}
-                aria-hidden="true"
-              />
-              <div>
-                <span className="block text-xs font-bold text-[var(--muted)]">
-                  {label as string}
-                </span>
-                <strong className="block text-sm text-[var(--ink)]">
-                  {value as string}
-                </strong>
-              </div>
+              Edit
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-5 max-[620px]:grid-cols-1">
+            <div className="grid gap-3">
+              {[
+                [Building2, "Northline Supply Co."],
+                [Globe2, "United States - USD"],
+                [MapPin, "3 locations"],
+              ].map(([Icon, label]) => (
+                <div
+                  className="grid grid-cols-[32px_1fr] items-center gap-3"
+                  key={label as string}
+                >
+                  <Icon size={21} aria-hidden="true" />
+                  <span className="text-sm font-semibold">
+                    {label as string}
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+            <div className="grid gap-3 border-l border-[rgb(16_20_15_/_10%)] pl-5 max-[620px]:border-l-0 max-[620px]:pl-0">
+              {[
+                [UserRound, "Owner"],
+                [UsersRound, "2 team members"],
+              ].map(([Icon, label]) => (
+                <div
+                  className="grid grid-cols-[32px_1fr] items-center gap-3"
+                  key={label as string}
+                >
+                  <Icon size={21} aria-hidden="true" />
+                  <span className="text-sm font-semibold">
+                    {label as string}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </article>
       </section>
 
       <section className="grid grid-cols-[minmax(280px,0.95fr)_minmax(320px,1fr)_minmax(280px,0.95fr)] gap-4 max-[1220px]:grid-cols-2 max-[820px]:grid-cols-1">
         <Panel title="Setup checklist" meta="3 / 5">
-          <div className="grid gap-1">
+          <div className="grid">
             {checklist.map(([title, detail, done]) => (
               <div
-                className="grid min-h-[58px] grid-cols-[36px_1fr_auto] items-center gap-3 border-t border-[rgb(16_20_15_/_8%)] first:border-t-0"
+                className="grid min-h-[67px] grid-cols-[36px_1fr_auto] items-center gap-4 border-t border-[rgb(16_20_15_/_8%)] first:border-t-0"
                 key={title as string}
               >
                 <span
-                  className={`inline-flex size-7 items-center justify-center rounded-full ${
+                  className={`inline-flex size-8 items-center justify-center rounded-full ${
                     done
-                      ? "bg-[rgb(48_173_92_/_14%)] text-[#15934a]"
-                      : "border border-[rgb(16_20_15_/_34%)] text-transparent"
+                      ? "bg-[rgb(48_173_92_/_16%)] text-[#15934a]"
+                      : "border-2 border-[rgb(16_20_15_/_46%)] text-transparent"
                   }`}
                 >
-                  <Check size={16} aria-hidden="true" />
+                  <Check size={18} strokeWidth={3} aria-hidden="true" />
                 </span>
                 <div>
-                  <strong className="block text-sm">{title as string}</strong>
-                  <span className="text-sm text-[var(--muted)]">
+                  <strong className="block text-[0.96rem] leading-tight">
+                    {title as string}
+                  </strong>
+                  <span className="mt-1 block text-sm text-[var(--muted)]">
                     {detail as string}
                   </span>
                 </div>
                 <ArrowRight
-                  size={15}
+                  size={17}
                   className="text-[var(--muted)]"
                   aria-hidden="true"
                 />
@@ -151,14 +152,10 @@ export default function DashboardPage() {
           </div>
         </Panel>
 
-        <Panel
-          title="Start your first workflow"
-          meta="Recommended"
-          id="workflow"
-        >
-          <div className="grid grid-cols-[48px_1fr] gap-4">
-            <span className="inline-flex size-12 items-center justify-center rounded-2xl border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0]">
-              <Package size={24} aria-hidden="true" />
+        <Panel title="Start your first workflow" meta="Recommended">
+          <div className="grid grid-cols-[52px_1fr] gap-4">
+            <span className="inline-flex size-12 items-center justify-center rounded-full border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7]">
+              <Package size={25} aria-hidden="true" />
             </span>
             <div>
               <h2 className="m-0 text-lg font-semibold">
@@ -169,59 +166,76 @@ export default function DashboardPage() {
               </p>
             </div>
           </div>
-          <div className="mt-5 grid gap-3">
-            {workflow.map(([label, status, done, Icon]) => (
+          <div className="mt-6 grid gap-0">
+            {workflow.map(([label, active, Icon], index) => (
               <div
-                className="grid grid-cols-[24px_32px_1fr_auto] items-center gap-3"
+                className="grid min-h-[46px] grid-cols-[26px_34px_1fr] items-center gap-3"
                 key={label}
               >
+                <span className="relative flex h-full items-center justify-center">
+                  {index !== 0 ? (
+                    <span className="absolute top-0 h-1/2 w-px bg-[rgb(16_20_15_/_18%)]" />
+                  ) : null}
+                  {index !== workflow.length - 1 ? (
+                    <span className="absolute bottom-0 h-1/2 w-px bg-[rgb(16_20_15_/_18%)]" />
+                  ) : null}
+                  <span
+                    className={`relative z-10 size-3 rounded-full ${
+                      active
+                        ? "bg-[#10a34a]"
+                        : "border-2 border-[rgb(16_20_15_/_34%)] bg-[#fffaf1]"
+                    }`}
+                  />
+                </span>
                 <span
-                  className={`size-2.5 rounded-full ${
-                    done
-                      ? "bg-[#15934a]"
-                      : "border border-[rgb(16_20_15_/_28%)]"
+                  className={`inline-flex size-8 items-center justify-center rounded-full ${
+                    active
+                      ? "bg-[rgb(216_255_82_/_35%)]"
+                      : "bg-transparent"
                   }`}
-                />
-                <Icon
-                  size={18}
-                  className="text-[var(--ink)]"
-                  aria-hidden="true"
-                />
-                <span className="text-sm font-semibold">{label}</span>
-                <span className="text-xs font-bold text-[var(--muted)]">
-                  {status}
+                >
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <span className="text-sm font-medium text-[var(--ink)]">
+                  {label}
                 </span>
               </div>
             ))}
           </div>
-          <button className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green-dark)] px-4 text-sm font-black text-white">
-            Open workflow
-            <ArrowRight size={15} aria-hidden="true" />
+          <button className="mt-6 inline-flex min-h-11 min-w-[185px] items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_12%)]">
+            Start workflow
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
         </Panel>
 
         <Panel title="Recent activity" meta="View all">
-          <div className="grid gap-4">
-            {activity.map(([title, detail, time, Icon, tone]) => (
+          <div className="grid gap-0">
+            {activity.map(([title, detail, time, Icon], index) => (
               <div
-                className="grid grid-cols-[20px_38px_1fr_auto] items-center gap-3"
+                className="grid min-h-[78px] grid-cols-[18px_48px_1fr_auto] items-center gap-3"
                 key={`${title}-${detail}`}
               >
-                <span
-                  className={`size-2.5 rounded-full ${
-                    tone === "amber" ? "bg-[var(--amber)]" : "bg-[#15934a]"
-                  }`}
-                />
-                <span className="inline-flex size-9 items-center justify-center rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0]">
-                  <Icon size={17} aria-hidden="true" />
+                <span className="relative flex h-full items-center justify-center">
+                  {index !== 0 ? (
+                    <span className="absolute top-0 h-1/2 w-px bg-[rgb(16_20_15_/_12%)]" />
+                  ) : null}
+                  {index !== activity.length - 1 ? (
+                    <span className="absolute bottom-0 h-1/2 w-px bg-[rgb(16_20_15_/_12%)]" />
+                  ) : null}
+                  <span className="relative z-10 size-3 rounded-full bg-[#10a34a]" />
+                </span>
+                <span className="inline-flex size-12 items-center justify-center rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7]">
+                  <Icon size={21} aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <strong className="block truncate text-sm">{title}</strong>
-                  <span className="block truncate text-sm text-[var(--muted)]">
+                  <strong className="block truncate text-[0.96rem]">
+                    {title}
+                  </strong>
+                  <span className="mt-1 block truncate text-sm text-[var(--muted)]">
                     {detail}
                   </span>
                 </div>
-                <span className="text-xs font-semibold text-[var(--muted)]">
+                <span className="text-sm font-medium text-[var(--muted)]">
                   {time}
                 </span>
               </div>
@@ -230,89 +244,31 @@ export default function DashboardPage() {
         </Panel>
       </section>
 
-      <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {metrics.map(([label, value, note, trend]) => (
-          <div
-            className="rounded-[22px] border border-[rgb(16_20_15_/_10%)] bg-white p-5 shadow-[0_14px_40px_rgb(37_32_20_/_5%)]"
-            key={label}
+      <section className="grid grid-cols-4 gap-4 pb-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
+        {metrics.map(([label, value, note, muted]) => (
+          <article
+            className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)]"
+            key={label as string}
           >
-            <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-              {label}
+            <p className="m-0 text-sm font-medium text-[var(--ink)]">
+              {label as string}
             </p>
             <div className="mt-2 flex items-end justify-between gap-4">
-              <strong className="text-[2rem] leading-none">{value}</strong>
-              <SparkBars muted={trend === "flat"} />
+              <strong className="text-[2rem] leading-none">
+                {value as string}
+              </strong>
+              <SparkBars muted={Boolean(muted)} />
             </div>
             <p
-              className={`mt-3 mb-0 text-sm font-semibold ${
-                trend === "flat" ? "text-[var(--muted)]" : "text-[#15934a]"
+              className={`mt-3 mb-0 text-sm font-medium ${
+                muted ? "text-[var(--muted)]" : "text-[#0b8f43]"
               }`}
             >
-              {trend === "up" ? "up " : ""}
-              {note}
+              {muted ? "" : "up "}
+              {note as string}
             </p>
-          </div>
+          </article>
         ))}
-      </section>
-
-      <section className="grid grid-cols-[minmax(0,1fr)_minmax(320px,0.52fr)] gap-4 pb-4 max-[1100px]:grid-cols-1">
-        <Panel title="Today's operating attention" meta="Owner view">
-          <div className="grid gap-3">
-            {attention.map(([title, detail, action]) => (
-              <div
-                className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-2xl border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-4 max-[680px]:grid-cols-1"
-                key={title}
-              >
-                <div>
-                  <strong className="block">{title}</strong>
-                  <span className="mt-1 block text-sm text-[var(--muted)]">
-                    {detail}
-                  </span>
-                </div>
-                <button className="inline-flex min-h-10 items-center justify-center rounded-full border border-[rgb(16_20_15_/_12%)] bg-white px-4 text-sm font-black text-[var(--green)]">
-                  {action}
-                </button>
-              </div>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title="Controls" meta="Active">
-          <div className="grid gap-3">
-            {[
-              [
-                ShieldCheck,
-                "Tenant-safe access",
-                "Branch and warehouse scopes enforced",
-              ],
-              [
-                ClipboardCheck,
-                "Audit trail",
-                "High-risk actions record state and owner",
-              ],
-              [
-                Globe2,
-                "Market settings",
-                "Currency, provider, and document profile ready",
-              ],
-            ].map(([Icon, title, detail]) => (
-              <div
-                className="grid grid-cols-[42px_1fr] gap-3"
-                key={title as string}
-              >
-                <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
-                  <Icon size={19} aria-hidden="true" />
-                </span>
-                <div>
-                  <strong className="block text-sm">{title as string}</strong>
-                  <span className="text-sm leading-[1.45] text-[var(--muted)]">
-                    {detail as string}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
       </section>
     </AppShell>
   );

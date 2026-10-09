@@ -3,18 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   ClipboardCheck,
   FileSpreadsheet,
-  PackageOpen,
   ReceiptText,
-  Search,
-  ShieldCheck,
   Truck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
-import { Panel } from "@/components/app/panel";
 import { SparkBars } from "@/components/app/spark-bars";
 import {
   PayablesAging,
@@ -97,208 +92,200 @@ export default function PurchasesPage() {
         <Notice message="Sign in to load purchase orders, receipts, supplier bills, and payments." />
       ) : null}
 
-      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
-        <div>
-          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-            Purchase control
-          </p>
-          <h1
-            className={`${displayFont} mt-3 mb-0 max-w-[930px] text-[3rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.25rem]`}
+      <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
+          <div>
+            <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+              Supplier desk
+            </p>
+            <h1
+              className={`${displayFont} mt-3 mb-0 max-w-[900px] text-[2.7rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
+            >
+              See every supplier commitment before it turns into stock or a
+              payable.
+            </h1>
+          </div>
+          <button
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55"
+            disabled
+            type="button"
           >
-            Supplier promises, approvals, receipts, bills, and payments stay
-            traceable.
-          </h1>
-          <p className="mt-3 mb-0 max-w-[790px] text-[1.02rem] leading-[1.55] text-[var(--muted)]">
-            Track what was ordered, what arrived, what has been billed, and what
-            finance still needs to settle.
-          </p>
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            New purchase order
+          </button>
         </div>
-        <button
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55"
-          disabled
-          type="button"
-        >
-          <FileSpreadsheet size={16} aria-hidden="true" />
-          New purchase order
-        </button>
+
+        <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          {view.metrics.map(({ danger, label, note, value }) => (
+            <article
+              className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
+                danger
+                  ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                  : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+              }`}
+              key={label}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+                  {label}
+                </p>
+                <SparkBars muted={danger} />
+              </div>
+              <strong className="mt-2 block text-[1.85rem] leading-none">
+                {value}
+              </strong>
+              <p
+                className={`mt-2 mb-0 text-sm font-semibold ${
+                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                }`}
+              >
+                {note}
+              </p>
+            </article>
+          ))}
+        </div>
       </section>
 
-      <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.metrics.map(({ danger, label, note, value }) => (
-          <article
-            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
-              danger
-                ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
-                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
-            } text-[var(--ink)]`}
-            key={label}
-          >
-            <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-              {label}
-            </p>
-            <div className="mt-2 flex items-end justify-between gap-4">
-              <strong className="text-[2rem] leading-none">{value}</strong>
-              <SparkBars muted={danger} />
-            </div>
-            <p
-              className={`mt-3 mb-0 text-sm font-semibold ${
-                danger ? "text-[var(--amber)]" : "text-[#15934a]"
-              }`}
-            >
-              {note}
-            </p>
-          </article>
+      <section className="grid grid-cols-4 gap-4 max-[1280px]:grid-cols-2 max-[720px]:grid-cols-1">
+        {view.lanes.map((lane) => (
+          <Lane key={lane.title} lane={lane} />
         ))}
       </section>
 
-      <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.42fr)] gap-4 max-[1180px]:grid-cols-1">
-        <Panel title="Purchase queue" meta={view.orderMeta}>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-              <Search size={16} aria-hidden="true" />
-              Search purchase order
-            </button>
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-              <ShieldCheck size={16} aria-hidden="true" />
-              Receiving state
-            </button>
+      <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(360px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Recent purchase orders
+            </h2>
+            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              {view.orderMeta}
+            </span>
           </div>
 
           {view.orders.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
-                    <th className="py-3 pr-4">Order</th>
-                    <th className="py-3 pr-4">Supplier</th>
-                    <th className="py-3 pr-4">Warehouse</th>
-                    <th className="py-3 pr-4">Approval</th>
-                    <th className="py-3 pr-4">Receipt</th>
-                    <th className="py-3 pr-4">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.orders.map((order) => (
-                    <tr
-                      className="border-b border-[rgb(16_20_15_/_8%)]"
-                      key={order.id}
-                    >
-                      <td className="py-4 pr-4">
-                        <strong className="block text-[var(--ink)]">
-                          {order.reference}
-                        </strong>
-                        <span className="text-[var(--muted)]">
-                          {order.statusLabel}
-                        </span>
-                      </td>
-                      <td className="py-4 pr-4 text-[var(--muted)]">
-                        {order.supplier}
-                      </td>
-                      <td className="py-4 pr-4 text-[var(--muted)]">
-                        {order.warehouse}
-                      </td>
-                      <td className="py-4 pr-4">
-                        <StatusPill state={order.approvalTone}>
-                          {order.approvalStatus}
-                        </StatusPill>
-                      </td>
-                      <td className="py-4 pr-4">
-                        <StatusPill state={order.receiptTone}>
-                          {order.receiptStatus}
-                        </StatusPill>
-                      </td>
-                      <td className="py-4 pr-4 font-bold">{order.total}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="grid gap-2">
+              {view.orders.map((order) => (
+                <div
+                  className="grid grid-cols-[1fr_0.8fr_auto] items-center gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                  key={order.id}
+                >
+                  <div>
+                    <strong className="block">{order.reference}</strong>
+                    <span className="text-[var(--muted)]">
+                      {order.supplier}
+                    </span>
+                  </div>
+                  <div className="text-[var(--muted)]">
+                    <span className="block">{order.warehouse}</span>
+                    <span>{order.statusLabel}</span>
+                  </div>
+                  <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
+                    <StatusPill state={order.tone}>{order.stateLabel}</StatusPill>
+                    <strong>{order.total}</strong>
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <EmptyState message="No purchase orders have been created yet." />
           )}
-        </Panel>
+        </article>
 
-        <div className="grid gap-4">
-          <Panel title="Supplier pressure" meta={view.pressureMeta}>
-            <div className="grid gap-3">
-              {view.pressure.map(({ detail, Icon, tone, title }) => (
-                <div
-                  className="grid grid-cols-[42px_1fr_auto] items-center gap-3"
-                  key={title}
-                >
-                  <span
-                    className={`inline-flex size-10 items-center justify-center rounded-2xl ${
-                      tone === "warning"
-                        ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
-                        : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-                    }`}
-                  >
-                    <Icon size={19} aria-hidden="true" />
-                  </span>
+        <article className="rounded-[14px] border border-[rgb(81_61_30_/_12%)] bg-[#f4ead8] p-5 shadow-[0_14px_38px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Payables
+            </h2>
+            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              {view.payablesMeta}
+            </span>
+          </div>
+
+          {view.payableItems.length > 0 ? (
+            <div className="grid gap-4">
+              {view.payableItems.map(({ detail, id, meta, title }) => (
+                <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
+                  <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
                   <div>
-                    <strong className="block text-sm">{title}</strong>
-                    <span className="text-sm text-[var(--muted)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <strong className="text-sm">{title}</strong>
+                      <span className="text-xs font-black text-[var(--green)]">
+                        {meta}
+                      </span>
+                    </div>
+                    <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
                       {detail}
-                    </span>
+                    </p>
                   </div>
-                  <ArrowRight
-                    size={15}
-                    className="text-[var(--muted)]"
-                    aria-hidden="true"
-                  />
                 </div>
               ))}
             </div>
-          </Panel>
-
-          <Panel title="Payables follow-up" meta={view.payablesMeta} tone="warm">
-            {view.payableItems.length > 0 ? (
-              <div className="grid gap-4">
-                {view.payableItems.map(({ detail, id, meta, title }) => (
-                  <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
-                    <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <strong className="text-sm">{title}</strong>
-                        <span className="text-xs font-black text-[var(--green)]">
-                          {meta}
-                        </span>
-                      </div>
-                      <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
-                        {detail}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState message="Supplier bills and recent payments will appear here." />
-            )}
-          </Panel>
-        </div>
-      </section>
-
-      <section className="grid grid-cols-4 gap-4 pb-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.workflow.map(({ active, Icon, label, subtext }) => (
-          <article
-            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
-              active
-                ? "border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_7%)]"
-                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
-            }`}
-            key={label}
-          >
-            <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
-              <Icon size={22} aria-hidden="true" />
-            </span>
-            <h2 className="mt-4 mb-0 text-base font-semibold">{label}</h2>
-            <p className="mt-1 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-              {subtext}
-            </p>
-          </article>
-        ))}
+          ) : (
+            <EmptyState message="Supplier bills and recent payments will appear here." />
+          )}
+        </article>
       </section>
     </AppShell>
+  );
+}
+
+type LaneView = {
+  count: string;
+  empty: string;
+  Icon: LucideIcon;
+  items: Array<{
+    detail: string;
+    id: string;
+    meta: string;
+    title: string;
+    tone: "good" | "neutral" | "warning";
+  }>;
+  title: string;
+};
+
+function Lane({ lane }: { lane: LaneView }) {
+  const Icon = lane.Icon;
+
+  return (
+    <article className="grid min-h-[360px] grid-rows-[auto_1fr] rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+      <header className="flex items-center justify-between gap-3 border-b border-[rgb(16_20_15_/_8%)] px-4 py-4">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+            <Icon size={19} aria-hidden="true" />
+          </span>
+          <h2 className="m-0 text-sm font-black uppercase tracking-[0.08em]">
+            {lane.title}
+          </h2>
+        </div>
+        <span className="rounded-full bg-[#fffdf7] px-3 py-1 text-xs font-black text-[var(--green-dark)]">
+          {lane.count}
+        </span>
+      </header>
+
+      {lane.items.length > 0 ? (
+        <div className="grid content-start gap-3 p-3">
+          {lane.items.map((item) => (
+            <div
+              className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)]"
+              key={item.id}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <strong className="text-sm">{item.title}</strong>
+                <StatusPill state={item.tone}>{item.meta}</StatusPill>
+              </div>
+              <p className="mt-2 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+                {item.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid place-items-center p-5 text-center text-sm text-[var(--muted)]">
+          {lane.empty}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -350,56 +337,118 @@ function buildPurchasesView(data: PurchasesData | null) {
     bills[0]?.currencyCode ??
     payments[0]?.currencyCode ??
     "USD";
-  const pressureCount =
-    (exceptions?.approvalQueue.length ?? 0) +
-    (exceptions?.receivingQueue.length ?? 0) +
-    (exceptions?.receivedNotBilled.length ?? 0) +
-    (exceptions?.overduePayables.length ?? 0);
+
+  const approvalItems =
+    exceptions?.approvalQueue.slice(0, 4).map((order) => ({
+      detail: `${order.supplierName} - ${order.warehouseName}`,
+      id: `approval-${order.purchaseOrderId}`,
+      meta: formatMoney(order.grandTotalMinor, currency),
+      title: order.reference,
+      tone: "warning" as const,
+    })) ?? [];
+
+  const receivingItems =
+    exceptions?.receivingQueue.slice(0, 4).map((order) => ({
+      detail: `${order.supplierName} - expected ${order.expectedDate ? formatDate(order.expectedDate) : "not set"}`,
+      id: `receiving-${order.purchaseOrderId}`,
+      meta: humanize(order.status),
+      title: order.reference,
+      tone:
+        order.status === "PARTIALLY_RECEIVED"
+          ? ("warning" as const)
+          : ("neutral" as const),
+    })) ?? [];
+
+  const billingItems =
+    exceptions?.receivedNotBilled.slice(0, 4).map((receipt) => ({
+      detail: `${receipt.supplierName} - ${receipt.warehouseName}`,
+      id: `billing-${receipt.purchaseReceiptId}`,
+      meta: formatDate(receipt.receivedAt),
+      title: `${receipt.reference} from ${receipt.purchaseOrderReference}`,
+      tone: "neutral" as const,
+    })) ?? [];
+
+  const riskItems =
+    exceptions?.overduePayables.slice(0, 4).map((bill) => ({
+      detail: `${bill.supplierName} - due ${formatDate(bill.dueDate)}`,
+      id: `risk-${bill.supplierBillId}`,
+      meta: `${bill.daysOverdue}d`,
+      title: `${bill.reference} - ${formatMoney(bill.outstandingMinor, currency)}`,
+      tone: "warning" as const,
+    })) ?? [];
 
   return {
+    lanes: [
+      {
+        count: formatCount(exceptions?.approvalQueue.length),
+        empty: "No supplier commitments are waiting for approval.",
+        Icon: ClipboardCheck,
+        items: approvalItems,
+        title: "Approve",
+      },
+      {
+        count: formatCount(exceptions?.receivingQueue.length),
+        empty: "No approved purchase orders are waiting at receiving.",
+        Icon: Truck,
+        items: receivingItems,
+        title: "Receive",
+      },
+      {
+        count: formatCount(exceptions?.receivedNotBilled.length),
+        empty: "No posted receipts are waiting for supplier bills.",
+        Icon: ReceiptText,
+        items: billingItems,
+        title: "Bill",
+      },
+      {
+        count: formatCount(exceptions?.overduePayables.length),
+        empty: "No overdue supplier balances right now.",
+        Icon: AlertTriangle,
+        items: riskItems,
+        title: "Payables risk",
+      },
+    ] satisfies LaneView[],
     metrics: [
       {
         danger: false,
-        label: "Purchase orders",
-        note: `${summary?.pendingApprovalCount ?? 0} awaiting approval`,
+        label: "Orders opened",
+        note: `${summary?.pendingApprovalCount ?? 0} waiting for approval`,
         value: formatCount(summary?.orderCount),
       },
       {
         danger: (summary?.approvedAwaitingReceiptCount ?? 0) > 0,
-        label: "Receiving queue",
+        label: "Awaiting receipt",
         note: `${summary?.partiallyReceivedCount ?? 0} partially received`,
         value: formatCount(summary?.approvedAwaitingReceiptCount),
       },
       {
         danger: false,
-        label: "Supplier bills",
-        note: `${summary?.openBillCount ?? 0} open bills`,
-        value: formatMoney(summary?.billedMinor, currency),
+        label: "Goods received",
+        note: "Posted receiving records",
+        value: formatCount(summary?.receiptCount),
       },
       {
         danger: (summary?.overdueBillCount ?? 0) > 0,
-        label: "Outstanding",
+        label: "Open payables",
         note: `${summary?.overdueBillCount ?? 0} overdue bills`,
         value: formatMoney(summary?.billOutstandingMinor, currency),
       },
     ],
     orderMeta: data === null ? "Waiting for data" : `${orders.length} orders`,
-    orders: orders.slice(0, 9).map((order) => ({
-      approvalStatus: humanize(order.approvalStatus),
-      approvalTone: toneForApproval(order.approvalStatus),
+    orders: orders.slice(0, 6).map((order) => ({
       id: order.id,
-      receiptStatus: receiptStatus(order),
-      receiptTone: toneForReceipt(order.status),
       reference: order.reference,
+      stateLabel: purchaseStateLabel(order),
       statusLabel: humanize(order.status),
       supplier: order.supplier.name,
+      tone: purchaseTone(order.status, order.approvalStatus),
       total: formatMoney(order.grandTotalMinor, order.currencyCode),
       warehouse: order.warehouse.name,
     })),
     payableItems: [
       ...bills
         .filter((bill) => bill.outstandingMinor > 0)
-        .slice(0, 2)
+        .slice(0, 3)
         .map((bill) => ({
           detail: `${bill.supplier.name} - due ${formatDate(bill.dueDate)}`,
           id: `bill-${bill.id}`,
@@ -412,117 +461,44 @@ function buildPurchasesView(data: PurchasesData | null) {
         meta: formatMoney(payment.amountMinor, payment.currencyCode),
         title: payment.reference,
       })),
-    ].slice(0, 4),
+    ].slice(0, 5),
     payablesMeta:
       (aging?.totalOutstandingMinor ?? 0) > 0
         ? formatMoney(aging?.totalOutstandingMinor, currency)
         : "Clear",
-    pressure: [
-      {
-        detail: `${exceptions?.approvalQueue.length ?? 0} purchase orders need approval`,
-        Icon: ClipboardCheck,
-        title: "Approval queue",
-        tone:
-          (exceptions?.approvalQueue.length ?? 0) > 0 ? "warning" : "normal",
-      },
-      {
-        detail: `${exceptions?.receivingQueue.length ?? 0} orders await receiving`,
-        Icon: Truck,
-        title: "Receiving queue",
-        tone:
-          (exceptions?.receivingQueue.length ?? 0) > 0
-            ? "warning"
-            : "normal",
-      },
-      {
-        detail: `${exceptions?.receivedNotBilled.length ?? 0} receipts need supplier bills`,
-        Icon: ReceiptText,
-        title: "Billing gap",
-        tone:
-          (exceptions?.receivedNotBilled.length ?? 0) > 0
-            ? "warning"
-            : "normal",
-      },
-      {
-        detail: `${exceptions?.overduePayables.length ?? 0} bills are overdue`,
-        Icon: AlertTriangle,
-        title: "Payables risk",
-        tone:
-          (exceptions?.overduePayables.length ?? 0) > 0
-            ? "warning"
-            : "normal",
-      },
-    ],
-    pressureMeta: pressureCount > 0 ? "Needs owner" : "Clear",
-    workflow: [
-      {
-        active: (summary?.pendingApprovalCount ?? 0) > 0,
-        Icon: ClipboardCheck,
-        label: "Approve",
-        subtext: "Supplier commitments move through the same controlled approval trail.",
-      },
-      {
-        active: (summary?.approvedAwaitingReceiptCount ?? 0) > 0,
-        Icon: PackageOpen,
-        label: "Receive",
-        subtext: "Warehouse teams confirm what arrived before inventory is increased.",
-      },
-      {
-        active: (exceptions?.receivedNotBilled.length ?? 0) > 0,
-        Icon: ReceiptText,
-        label: "Bill",
-        subtext: "Posted supplier bills connect received goods to payables.",
-      },
-      {
-        active: (summary?.openBillCount ?? 0) > 0,
-        Icon: FileSpreadsheet,
-        label: "Pay",
-        subtext: "Finance records supplier settlement against the outstanding balance.",
-      },
-    ] satisfies Array<{
-      active: boolean;
-      Icon: LucideIcon;
-      label: string;
-      subtext: string;
-    }>,
   };
 }
 
-function receiptStatus(order: PurchaseOrder) {
-  if (order.status === "RECEIVED") {
-    return "Received";
+function purchaseStateLabel(order: PurchaseOrder) {
+  if (order.approvalStatus === "PENDING") {
+    return "Approval";
+  }
+
+  if (order.status === "APPROVED") {
+    return "Receive";
   }
 
   if (order.status === "PARTIALLY_RECEIVED") {
     return "Partial";
   }
 
-  if (order.status === "APPROVED") {
-    return "Awaiting receipt";
+  if (order.status === "RECEIVED") {
+    return "Received";
   }
 
-  return "Not ready";
+  return humanize(order.status);
 }
 
-function toneForApproval(status: string): "good" | "neutral" | "warning" {
-  if (status === "APPROVED" || status === "NOT_REQUIRED") {
-    return "good";
-  }
-
-  if (status === "PENDING" || status === "RETURNED") {
+function purchaseTone(
+  status: string,
+  approvalStatus: string,
+): "good" | "neutral" | "warning" {
+  if (approvalStatus === "PENDING" || status === "APPROVED") {
     return "warning";
   }
 
-  return "neutral";
-}
-
-function toneForReceipt(status: string): "good" | "neutral" | "warning" {
   if (status === "RECEIVED") {
     return "good";
-  }
-
-  if (status === "APPROVED" || status === "PARTIALLY_RECEIVED") {
-    return "warning";
   }
 
   return "neutral";

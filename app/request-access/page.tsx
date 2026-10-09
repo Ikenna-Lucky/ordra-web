@@ -69,7 +69,7 @@ export default function RequestAccessPage() {
               Controlled workspace setup
             </p>
             <h1
-              className={`${displayFont} mt-4 max-w-[13ch] text-[4.45rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[3.75rem] max-[720px]:text-[2.8rem]`}
+              className={`${displayFont} mt-4 max-w-[19ch] text-[4.45rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[3.75rem] max-[720px]:text-[2.8rem]`}
             >
               Start with a workspace already shaped around your work.
             </h1>

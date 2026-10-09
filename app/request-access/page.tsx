@@ -21,24 +21,18 @@ const displayFont =
 const fieldClass =
   "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_92%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
 
-const setupSteps = [
-  ["Review", "We read the operating scope."],
-  ["Configure", "Market, currency, routes, and locations are prepared."],
-  ["Invite", "The owner enters a workspace with the first workflow ready."],
-];
-
 export default function RequestAccessPage() {
   return (
-    <main className="relative isolate min-h-screen overflow-hidden bg-[var(--deep)] text-[var(--ivory)]">
+    <main className="relative isolate min-h-screen bg-[var(--deep)] text-[var(--ivory)]">
       <Image
         src="/landing/ordra-first-day-workspace.png"
         alt="Ordra workspace setup preview with market profile, workflow checklist, and recent activity"
         fill
         priority
         sizes="100vw"
-        className="-z-30 object-cover opacity-36 saturate-[0.72] contrast-[0.92] fixed"
+        className="fixed inset-0 -z-30 object-cover opacity-36 saturate-[0.72] contrast-[0.92]"
       />
-      <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_96%)_0%,rgb(5_12_9_/_84%)_44%,rgb(5_12_9_/_52%)_100%),linear-gradient(0deg,rgb(5_12_9)_0%,transparent_56%,rgb(5_12_9_/_58%)_100%)]" />
+      <div className="fixed inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_96%)_0%,rgb(5_12_9_/_84%)_44%,rgb(5_12_9_/_52%)_100%),linear-gradient(0deg,rgb(5_12_9)_0%,transparent_56%,rgb(5_12_9_/_58%)_100%)]" />
 
       <section className="mx-auto flex min-h-screen w-[min(1480px,calc(100%_-_var(--page-gutter)_-_var(--page-gutter)))] flex-col py-8">
         <header className="flex items-center justify-between gap-4">
@@ -75,37 +69,17 @@ export default function RequestAccessPage() {
               Controlled workspace setup
             </p>
             <h1
-              className={`${displayFont} mt-4 max-w-[20ch] text-[4.75rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[4rem] max-[720px]:text-[3rem]`}
+              className={`${displayFont} mt-4 max-w-[13ch] text-[4.45rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[3.75rem] max-[720px]:text-[2.8rem]`}
             >
-              Start with the system already shaped around your work.
+              Start with a workspace already shaped around your work.
             </h1>
-            <p className="mt-6 max-w-[650px] text-[1.12rem] leading-[1.75] text-[rgb(255_246_223_/_72%)]">
-              Ordra is invite-first. Before the first owner signs in, the
-              workspace is prepared with a market profile, currency policy,
-              payment route, locations, warehouse reality, and one operating
-              lane your team can actually test.
+            <p className="mt-6 max-w-[600px] text-[1.08rem] leading-[1.72] text-[rgb(255_246_223_/_72%)]">
+              Ordra is invite-first. We prepare the tenant, market, access
+              model, and first operating workflow before your owner receives the
+              first invite.
             </p>
 
-            <div className="mt-10 grid max-w-[760px] grid-cols-3 gap-3 max-[760px]:grid-cols-1">
-              {setupSteps.map(([title, detail], index) => (
-                <article
-                  className="rounded-2xl border border-[rgb(255_246_223_/_14%)] bg-[rgb(255_246_223_/_7%)] p-4 backdrop-blur-md"
-                  key={title}
-                >
-                  <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--acid)] text-sm font-black text-[var(--deep)]">
-                    {index + 1}
-                  </span>
-                  <h2 className="mt-4 mb-1 text-base font-semibold text-[var(--ivory)]">
-                    {title}
-                  </h2>
-                  <p className="m-0 text-sm leading-[1.55] text-[rgb(255_246_223_/_66%)]">
-                    {detail}
-                  </p>
-                </article>
-              ))}
-            </div>
-
-            <div className="mt-10 flex max-w-[760px] flex-wrap gap-3">
+            <div className="mt-9 flex max-w-[640px] flex-wrap gap-3">
               {[
                 ["Market-aware billing", Globe2],
                 ["Role-scoped access", UsersRound],

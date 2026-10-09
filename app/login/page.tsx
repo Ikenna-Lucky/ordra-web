@@ -2,19 +2,14 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
-  ArrowRight,
-  Building2,
-  KeyRound,
   LockKeyhole,
-  Mail,
   ShieldCheck,
 } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
+import { LoginForm } from "./login-form";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
-const fieldClass =
-  "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-white px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
 
 export default function LoginPage() {
   return (
@@ -103,79 +98,7 @@ export default function LoginPage() {
             operating scope.
           </p>
 
-          <form className="grid gap-4">
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Workspace slug
-              </span>
-              <div className="relative">
-                <Building2
-                  className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                  size={18}
-                  aria-hidden="true"
-                />
-                <input
-                  className={`${fieldClass} pl-11`}
-                  placeholder="northline-supply"
-                  type="text"
-                />
-              </div>
-            </label>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Work email
-              </span>
-              <div className="relative">
-                <Mail
-                  className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                  size={18}
-                  aria-hidden="true"
-                />
-                <input
-                  className={`${fieldClass} pl-11`}
-                  placeholder="owner@company.com"
-                  type="email"
-                />
-              </div>
-            </label>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                Password
-              </span>
-              <div className="relative">
-                <KeyRound
-                  className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                  size={18}
-                  aria-hidden="true"
-                />
-                <input
-                  className={`${fieldClass} pl-11`}
-                  placeholder="Enter your password"
-                  type="password"
-                />
-              </div>
-            </label>
-            <button
-              className="mt-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
-              type="submit"
-            >
-              Continue to workspace
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          </form>
-
-          <div className="mt-6 rounded-[24px] border border-[rgb(0_123_95_/_16%)] bg-[rgb(0_123_95_/_5%)] p-4">
-            <p className="m-0 text-sm leading-[1.6] text-[var(--muted)]">
-              No workspace yet?{" "}
-              <Link
-                className="font-black text-[var(--green)] no-underline hover:underline"
-                href="/request-access"
-              >
-                Request access
-              </Link>{" "}
-              and we will prepare the workspace before your first invite.
-            </p>
-          </div>
+          <LoginForm />
         </div>
       </section>
     </main>

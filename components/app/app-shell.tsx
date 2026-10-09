@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import {
   ChartColumn,
   ChartNoAxesColumn,
@@ -19,6 +22,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
+import { ApiError, CurrentUserContext, ordraApi } from "@/lib/api";
+import { clearSession, readSession } from "@/lib/session";
 
 type AppShellProps = {
   active: "dashboard" | "inventory";
@@ -44,6 +49,55 @@ const navItems: Array<{
 ];
 
 export function AppShell({ active, children }: AppShellProps) {
+  const [workspace, setWorkspace] = useState<CurrentUserContext | null>(null);
+  const [authState, setAuthState] = useState<
+    "loading" | "ready" | "signed-out" | "error"
+  >("loading");
+
+  useEffect(() => {
+    let isMounted = true;
+    const session = readSession();
+
+    if (!session) {
+      Promise.resolve().then(() => {
+        if (isMounted) {
+          setAuthState("signed-out");
+        }
+      });
+      return;
+    }
+
+    ordraApi
+      .me(session.accessToken)
+      .then((context) => {
+        if (!isMounted) {
+          return;
+        }
+
+        setWorkspace(context);
+        setAuthState("ready");
+      })
+      .catch((error) => {
+        if (!isMounted) {
+          return;
+        }
+
+        if (error instanceof ApiError && error.status === 401) {
+          clearSession();
+          setAuthState("signed-out");
+          return;
+        }
+
+        setAuthState("error");
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const shellDisplay = useMemo(() => workspaceDisplay(workspace), [workspace]);
+
   return (
     <main className="min-h-screen bg-[#fbf7ed] text-[var(--ink)]">
       <div className="grid min-h-screen grid-cols-[250px_minmax(0,1fr)] max-[980px]:grid-cols-1">
@@ -89,37 +143,84 @@ export function AppShell({ active, children }: AppShellProps) {
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <button className="inline-flex min-h-11 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] px-4 text-sm font-semibold text-[var(--ink)] shadow-[0_8px_24px_rgb(37_32_20_/_4%)]">
                 <Building2 size={17} aria-hidden="true" />
-                Northline Supply Co.
+                {shellDisplay.tenantName}
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
             </div>
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-4 text-sm font-semibold text-[var(--ink)]">
               <span className="inline-flex min-h-10 items-center gap-2">
                 <Globe2 size={16} aria-hidden="true" />
-                United States - USD
+                {shellDisplay.marketLabel}
                 <ChevronDown size={14} aria-hidden="true" />
               </span>
               <span className="h-7 w-px bg-[rgb(16_20_15_/_9%)]" />
               <span className="inline-flex min-h-10 items-center gap-2">
                 <Warehouse size={16} aria-hidden="true" />
-                3 locations
+                {shellDisplay.locationLabel}
                 <ChevronDown size={14} aria-hidden="true" />
               </span>
               <span className="h-7 w-px bg-[rgb(16_20_15_/_9%)]" />
               <button className="inline-flex min-h-11 items-center gap-3 rounded-full border-0 bg-transparent p-0 text-sm font-semibold text-[var(--ink)]">
                 <UserRound size={17} aria-hidden="true" />
-                Owner
+                {shellDisplay.roleLabel}
                 <ChevronDown size={14} aria-hidden="true" />
                 <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--green-dark)] text-xs text-white">
-                  A
+                  {shellDisplay.avatarInitial}
                 </span>
               </button>
             </div>
           </header>
+
+          {authState === "signed-out" ? (
+            <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
+              Sign in to load live workspace data from the backend.
+            </div>
+          ) : null}
+
+          {authState === "error" ? (
+            <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
+              Workspace data could not be loaded. The screen is showing cached
+              layout labels only.
+            </div>
+          ) : null}
 
           <div className="grid gap-4 px-7 py-6 max-[760px]:px-4">{children}</div>
         </section>
       </div>
     </main>
   );
+}
+
+function workspaceDisplay(context: CurrentUserContext | null) {
+  const tenantName = context?.tenant.name ?? "Workspace";
+  const market =
+    context?.tenant.marketSettings?.market?.name ??
+    context?.tenant.marketSettings?.marketProfile?.name ??
+    context?.tenant.countryCode ??
+    "Market";
+  const currency =
+    context?.tenant.marketSettings?.baseCurrency ??
+    context?.tenant.baseCurrency ??
+    "Currency";
+  const scopedLocations = context?.membership.warehouseScopes.length ?? 0;
+  const roles = context?.membership.roles ?? [];
+  const roleLabel =
+    roles.find((role) => role.name.toLowerCase().includes("owner"))?.name ??
+    roles[0]?.name ??
+    "Role";
+  const displayName =
+    context?.user.displayName ?? context?.user.email ?? tenantName;
+
+  return {
+    avatarInitial: displayName.trim().charAt(0).toUpperCase() || "A",
+    locationLabel:
+      scopedLocations === 1
+        ? "1 location"
+        : scopedLocations > 1
+          ? `${scopedLocations} locations`
+          : "All locations",
+    marketLabel: `${market} - ${currency}`,
+    roleLabel,
+    tenantName,
+  };
 }

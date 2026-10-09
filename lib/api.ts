@@ -387,6 +387,158 @@ export type SalesControlSummary = {
   overdueInvoiceCount: number;
 };
 
+export type SalesPartner = {
+  id: string;
+  name: string;
+  code?: string | null;
+  currencyCode?: string;
+};
+
+export type SalesWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type SalesBranch = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type SalesOrder = {
+  id: string;
+  reference: string;
+  customerId: string;
+  branchId: string;
+  warehouseId: string;
+  status: string;
+  approvalStatus: string;
+  reservationStatus: string;
+  orderDate: string;
+  dueDate?: string | null;
+  currencyCode: string;
+  subtotalMinor: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  createdAt: string;
+  updatedAt: string;
+  customer: SalesPartner;
+  branch: SalesBranch;
+  warehouse: SalesWarehouse;
+  lines: Array<{
+    id: string;
+    productId: string;
+    descriptionSnapshot: string;
+    orderedQty: string | number;
+    reservedQty: string | number;
+    dispatchedQty: string | number;
+    cancelledQty: string | number;
+    lineTotalMinor: number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+    unit: {
+      id: string;
+      code: string;
+      name: string;
+    };
+  }>;
+};
+
+export type SalesInvoice = {
+  id: string;
+  reference: string;
+  status: string;
+  paymentStatus: string;
+  externalValidationStatus: string;
+  invoiceDate: string;
+  dueDate: string;
+  currencyCode: string;
+  grandTotalMinor: number;
+  outstandingMinor: number;
+  customer: SalesPartner;
+  salesOrder: {
+    id: string;
+    reference: string;
+  };
+  dispatch: {
+    id: string;
+    reference: string;
+  };
+};
+
+export type SalesPayment = {
+  id: string;
+  reference: string;
+  paymentDate: string;
+  method: string;
+  status: string;
+  currencyCode: string;
+  amountMinor: number;
+  unappliedMinor: number;
+  customer: SalesPartner;
+};
+
+export type SalesFulfilmentExceptions = {
+  period: string;
+  approvalQueue: Array<{
+    orderId: string;
+    reference: string;
+    customerName: string;
+    warehouseName: string;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  reservationQueue: Array<{
+    orderId: string;
+    reference: string;
+    customerName: string;
+    warehouseName: string;
+    reservationStatus: string;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  shippedNotInvoiced: Array<{
+    dispatchId: string;
+    reference: string;
+    orderReference: string;
+    customerName: string;
+    warehouseName: string;
+    postedAt: string;
+  }>;
+  returnsAwaitingCredit: Array<{
+    returnId: string;
+    reference: string;
+    customerName: string;
+    createdAt: string;
+  }>;
+};
+
+export type SalesReceivablesAging = {
+  asOfDate: string;
+  currentMinor: number;
+  days1To30Minor: number;
+  days31To60Minor: number;
+  days61To90Minor: number;
+  over90Minor: number;
+  totalOutstandingMinor: number;
+  invoices: Array<{
+    invoiceId: string;
+    reference: string;
+    customerId: string;
+    customerName: string;
+    invoiceDate: string;
+    dueDate: string;
+    currencyCode: string;
+    outstandingMinor: number;
+    daysOverdue: number;
+    paymentStatus: string;
+  }>;
+};
+
 export type PurchasingControlSummary = {
   period: string;
   orderCount: number;
@@ -481,6 +633,28 @@ export const ordraApi = {
     query?: ApiFetchOptions["query"],
   ) =>
     apiFetch<SalesControlSummary>("/sales/reports/control-summary", {
+      accessToken,
+      query,
+    }),
+  salesOrders: (accessToken: string) =>
+    apiFetch<SalesOrder[]>("/sales/orders", { accessToken }),
+  salesInvoices: (accessToken: string) =>
+    apiFetch<SalesInvoice[]>("/sales/invoices", { accessToken }),
+  salesPayments: (accessToken: string) =>
+    apiFetch<SalesPayment[]>("/sales/payments", { accessToken }),
+  salesFulfilmentExceptions: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<SalesFulfilmentExceptions>(
+      "/sales/reports/fulfilment-exceptions",
+      { accessToken, query },
+    ),
+  salesReceivablesAging: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<SalesReceivablesAging>("/sales/reports/receivables-aging", {
       accessToken,
       query,
     }),

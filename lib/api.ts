@@ -250,6 +250,7 @@ export type InventoryAvailabilityRow = {
     sku: string;
     name: string;
     productType: string;
+    reorderLevel?: string | number;
     baseUnit?: {
       code: string;
       name: string;
@@ -269,6 +270,105 @@ export type InventoryAvailabilityRow = {
       name: string;
     } | null;
   };
+};
+
+export type InventoryUser = {
+  id: string;
+  email: string;
+  displayName: string | null;
+};
+
+export type InventoryReservation = {
+  id: string;
+  productId: string;
+  warehouseId: string;
+  quantity: string | number;
+  releasedQty: string | number;
+  consumedQty: string | number;
+  status: string;
+  sourceType: string;
+  sourceId?: string | null;
+  sourceLineId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  releasedAt?: string | null;
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+  };
+  warehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  createdByUser?: InventoryUser | null;
+};
+
+export type InventoryTransfer = {
+  id: string;
+  reference: string;
+  sourceWarehouseId: string;
+  destinationWarehouseId: string;
+  status: string;
+  dispatchedAt?: string | null;
+  receivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  sourceWarehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  destinationWarehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  lines: Array<{
+    id: string;
+    productId: string;
+    requestedQty: string | number;
+    dispatchedQty: string | number;
+    receivedQty: string | number;
+    resolvedLossQty: string | number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type InventoryStockCount = {
+  id: string;
+  reference: string;
+  warehouseId: string;
+  status: string;
+  countStartedAt?: string | null;
+  postedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  warehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  countedByUser?: InventoryUser | null;
+  postedByUser?: InventoryUser | null;
+  lines: Array<{
+    id: string;
+    productId: string;
+    systemQtySnapshot: string | number;
+    physicalQty?: string | number | null;
+    varianceQty?: string | number | null;
+    reason?: string | null;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
 };
 
 export type SalesControlSummary = {
@@ -369,11 +469,13 @@ export const ordraApi = {
       accessToken,
     }),
   inventoryReservations: (accessToken: string) =>
-    apiFetch<unknown[]>("/inventory/reservations", { accessToken }),
+    apiFetch<InventoryReservation[]>("/inventory/reservations", {
+      accessToken,
+    }),
   inventoryTransfers: (accessToken: string) =>
-    apiFetch<unknown[]>("/inventory/transfers", { accessToken }),
+    apiFetch<InventoryTransfer[]>("/inventory/transfers", { accessToken }),
   inventoryCounts: (accessToken: string) =>
-    apiFetch<unknown[]>("/inventory/counts", { accessToken }),
+    apiFetch<InventoryStockCount[]>("/inventory/counts", { accessToken }),
   salesControlSummary: (
     accessToken: string,
     query?: ApiFetchOptions["query"],

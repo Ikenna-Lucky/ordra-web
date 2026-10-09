@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowRight,
   Boxes,
   ClipboardList,
   Filter,
@@ -13,9 +12,9 @@ import {
   Truck,
   Warehouse,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
-import { Panel } from "@/components/app/panel";
 import {
   InventoryAvailabilityRow,
   InventoryReservation,
@@ -91,196 +90,297 @@ export default function InventoryPage() {
         <Notice message="Sign in to load warehouse availability and stock controls." />
       ) : null}
 
-      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
-        <div>
-          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-            Inventory control
-          </p>
-          <h1
-            className={`${displayFont} mt-3 mb-0 max-w-[900px] text-[3rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.25rem]`}
-          >
-            Stock, reservations, and warehouse pressure in one lane.
-          </h1>
-          <p className="mt-3 mb-0 max-w-[760px] text-[1.02rem] leading-[1.55] text-[var(--muted)]">
-            Live availability from every warehouse, with reserved stock,
-            quarantined stock, transfers, and counts kept in the same operating
-            view.
-          </p>
+      <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
+          <div>
+            <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+              Warehouse desk
+            </p>
+            <h1
+              className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[2.75rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
+            >
+              Know what is free, promised, counted, and moving across every
+              location.
+            </h1>
+          </div>
+          <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)]">
+            <Plus size={16} aria-hidden="true" />
+            New count
+          </button>
         </div>
-        <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)]">
-          <Plus size={16} aria-hidden="true" />
-          New count
-        </button>
+
+        <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          {view.metrics.map(({ danger, Icon, label, note, value }) => (
+            <article
+              className={`min-h-[118px] rounded-[12px] border p-4 ${
+                danger
+                  ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                  : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+              }`}
+              key={label}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+                    {label}
+                  </p>
+                  <strong className="mt-2 block text-[1.85rem] leading-none">
+                    {value}
+                  </strong>
+                </div>
+                <MetricSymbol danger={danger} Icon={Icon} />
+              </div>
+              <p
+                className={`mt-3 mb-0 text-sm font-semibold ${
+                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                }`}
+              >
+                {note}
+              </p>
+            </article>
+          ))}
+        </div>
       </section>
 
-      <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.metrics.map(({ danger, Icon, label, note, value }) => (
-          <div
-            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
-              danger
-                ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8] text-[var(--ink)]"
-                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] text-[var(--ink)]"
-            }`}
-            key={label}
-          >
-            <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-              {label}
-            </p>
-            <div className="mt-2 flex items-end justify-between gap-4">
-              <strong className="text-[2rem] leading-none">{value}</strong>
-              <MetricSymbol danger={danger} Icon={Icon} />
-            </div>
-            <p
-              className={`mt-3 mb-0 text-sm font-semibold ${
-                danger ? "text-[var(--amber)]" : "text-[#15934a]"
-              }`}
-            >
-              {note}
-            </p>
-          </div>
+      <section className="grid grid-cols-4 gap-4 max-[1280px]:grid-cols-2 max-[720px]:grid-cols-1">
+        {view.lanes.map((lane) => (
+          <Lane key={lane.title} lane={lane} />
         ))}
       </section>
 
-      <section className="grid grid-cols-[minmax(0,1fr)_minmax(330px,0.44fr)] gap-4 max-[1180px]:grid-cols-1">
-        <Panel title="Stock position" meta={view.stockMeta}>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-              <Search size={16} aria-hidden="true" />
-              Search SKU
-            </button>
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-              <Filter size={16} aria-hidden="true" />
-              Filter location
-            </button>
+      <section className="grid grid-cols-[minmax(330px,0.38fr)_minmax(0,0.62fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Warehouse signal
+            </h2>
+            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              {view.warehouseMeta}
+            </span>
+          </div>
+
+          {view.warehouses.length > 0 ? (
+            <div className="grid gap-3">
+              {view.warehouses.map((warehouse) => (
+                <div
+                  className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
+                  key={warehouse.id}
+                >
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                      <strong className="block text-sm">
+                        {warehouse.name}
+                      </strong>
+                      <span className="text-sm text-[var(--muted)]">
+                        {warehouse.code}
+                      </span>
+                    </div>
+                    <StatusPill state={warehouse.state} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-sm">
+                    <MiniStat label="On hand" value={warehouse.onHand} />
+                    <MiniStat label="Reserved" value={warehouse.reserved} />
+                    <MiniStat label="Low rows" value={warehouse.lowRows} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="Warehouse balances will appear after stock is posted." />
+          )}
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Stock ledger
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                {view.stockMeta}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+              <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
+                <Search size={16} aria-hidden="true" />
+                Search SKU
+              </button>
+              <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
+                <Filter size={16} aria-hidden="true" />
+                Filter
+              </button>
+            </div>
           </div>
 
           {view.stockRows.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
-                    <th className="py-3 pr-4">Product</th>
-                    <th className="py-3 pr-4">Location</th>
-                    <th className="py-3 pr-4">On hand</th>
-                    <th className="py-3 pr-4">Reserved</th>
-                    <th className="py-3 pr-4">Available</th>
-                    <th className="py-3 pr-4">State</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.stockRows.map((row) => (
-                    <tr
-                      className="border-b border-[rgb(16_20_15_/_8%)]"
-                      key={row.id}
-                    >
-                      <td className="py-4 pr-4">
-                        <strong className="block text-[var(--ink)]">
-                          {row.name}
-                        </strong>
-                        <span className="text-[var(--muted)]">{row.sku}</span>
-                      </td>
-                      <td className="py-4 pr-4 text-[var(--muted)]">
-                        {row.location}
-                      </td>
-                      <td className="py-4 pr-4 font-bold">{row.onHand}</td>
-                      <td className="py-4 pr-4 font-bold">{row.reserved}</td>
-                      <td className="py-4 pr-4 font-bold">{row.available}</td>
-                      <td className="py-4 pr-4">
-                        <StatusPill state={row.state} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="grid gap-2">
+              {view.stockRows.map((row) => (
+                <div
+                  className="grid grid-cols-[minmax(180px,1.2fr)_0.85fr_repeat(3,minmax(76px,0.35fr))_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  key={row.id}
+                >
+                  <div>
+                    <strong className="block text-[var(--ink)]">
+                      {row.name}
+                    </strong>
+                    <span className="text-[var(--muted)]">{row.sku}</span>
+                  </div>
+                  <span className="text-[var(--muted)]">{row.location}</span>
+                  <MiniStat label="On hand" value={row.onHand} />
+                  <MiniStat label="Reserved" value={row.reserved} />
+                  <MiniStat label="Available" value={row.available} />
+                  <StatusPill state={row.state} />
+                </div>
+              ))}
             </div>
           ) : (
             <EmptyState message="No stock balances have been posted yet." />
           )}
-        </Panel>
-
-        <div className="grid gap-4">
-          <Panel title="Inventory attention" meta={view.attentionMeta}>
-            <div className="grid gap-3">
-              {view.attention.map(({ detail, Icon, tone, title }) => (
-                <div
-                  className="grid grid-cols-[42px_1fr_auto] items-center gap-3"
-                  key={title}
-                >
-                  <span
-                    className={`inline-flex size-10 items-center justify-center rounded-2xl ${
-                      tone === "warning"
-                        ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
-                        : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-                    }`}
-                  >
-                    <Icon size={19} aria-hidden="true" />
-                  </span>
-                  <div>
-                    <strong className="block text-sm">{title}</strong>
-                    <span className="text-sm text-[var(--muted)]">
-                      {detail}
-                    </span>
-                  </div>
-                  <ArrowRight
-                    size={15}
-                    className="text-[var(--muted)]"
-                    aria-hidden="true"
-                  />
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title="Recent movements" meta="Backend lists" tone="warm">
-            {view.movements.length > 0 ? (
-              <div className="grid gap-4">
-                {view.movements.map(({ detail, id, meta, title }) => (
-                  <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
-                    <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <strong className="text-sm">{title}</strong>
-                        <span className="text-xs font-black text-[var(--green)]">
-                          {meta}
-                        </span>
-                      </div>
-                      <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
-                        {detail}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState message="Reservations, transfers, and counts will appear here." />
-            )}
-          </Panel>
-        </div>
+        </article>
       </section>
 
-      <section className="grid grid-cols-3 gap-4 pb-4 max-[980px]:grid-cols-1">
-        {view.operatingLanes.map(({ detail, Icon, highlighted, title }) => (
-          <div
-            className={`grid grid-cols-[48px_1fr] gap-4 rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
-              highlighted
-                ? "border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_7%)]"
-                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
-            } text-[var(--ink)]`}
-            key={title}
-          >
-            <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
-              <Icon size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="m-0 text-base font-semibold">{title}</h2>
-              <p className="mt-1 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-                {detail}
-              </p>
-            </div>
-          </div>
-        ))}
+      <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(320px,0.42fr)] gap-4 pb-4 max-[1080px]:grid-cols-1">
+        <MovementPanel
+          empty="Reservations, transfers, and stock counts will appear here."
+          items={view.movements}
+          meta="Backend lists"
+          title="Movement records"
+        />
+        <MovementPanel
+          empty="Open counts will appear when warehouse teams start counting."
+          items={view.countItems}
+          meta={view.countMeta}
+          title="Count control"
+          warm
+        />
       </section>
     </AppShell>
+  );
+}
+
+type LaneView = {
+  count: string;
+  empty: string;
+  Icon: LucideIcon;
+  items: Array<{
+    detail: string;
+    id: string;
+    meta: string;
+    title: string;
+    tone: "good" | "neutral" | "warning";
+  }>;
+  title: string;
+};
+
+function Lane({ lane }: { lane: LaneView }) {
+  const Icon = lane.Icon;
+
+  return (
+    <article className="grid min-h-[320px] grid-rows-[auto_1fr] rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+      <header className="flex items-center justify-between gap-3 border-b border-[rgb(16_20_15_/_8%)] px-4 py-4">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+            <Icon size={19} aria-hidden="true" />
+          </span>
+          <h2 className="m-0 text-sm font-black uppercase tracking-[0.08em]">
+            {lane.title}
+          </h2>
+        </div>
+        <span className="rounded-full bg-[#fffdf7] px-3 py-1 text-xs font-black text-[var(--green-dark)]">
+          {lane.count}
+        </span>
+      </header>
+
+      {lane.items.length > 0 ? (
+        <div className="grid content-start gap-3 p-3">
+          {lane.items.map((item) => (
+            <div
+              className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)]"
+              key={item.id}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <strong className="text-sm">{item.title}</strong>
+                <StatusPill state={item.tone} text={item.meta} />
+              </div>
+              <p className="mt-2 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+                {item.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid place-items-center p-5 text-center text-sm text-[var(--muted)]">
+          {lane.empty}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function MovementPanel({
+  empty,
+  items,
+  meta,
+  title,
+  warm = false,
+}: {
+  empty: string;
+  items: Array<{ detail: string; id: string; meta: string; title: string }>;
+  meta: string;
+  title: string;
+  warm?: boolean;
+}) {
+  return (
+    <article
+      className={`rounded-[14px] border p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] ${
+        warm
+          ? "border-[rgb(81_61_30_/_12%)] bg-[#f4ead8]"
+          : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
+      }`}
+    >
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+          {title}
+        </h2>
+        <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+          {meta}
+        </span>
+      </div>
+
+      {items.length > 0 ? (
+        <div className="grid gap-4">
+          {items.map(({ detail, id, meta: itemMeta, title: itemTitle }) => (
+            <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
+              <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <strong className="text-sm">{itemTitle}</strong>
+                  <span className="text-xs font-black text-[var(--green)]">
+                    {itemMeta}
+                  </span>
+                </div>
+                <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+                  {detail}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message={empty} />
+      )}
+    </article>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <span>
+      <span className="block text-[0.68rem] font-black uppercase tracking-[0.08em] text-[var(--muted)]">
+        {label}
+      </span>
+      <strong className="mt-1 block text-sm">{value}</strong>
+    </span>
   );
 }
 
@@ -300,16 +400,22 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-function StatusPill({ state }: { state: "Healthy" | "Low" | "Watch" }) {
+function StatusPill({
+  state,
+  text,
+}: {
+  state: "good" | "neutral" | "warning";
+  text?: string;
+}) {
   const classes = {
-    Healthy: "bg-[rgb(0_123_95_/_9%)] text-[var(--green)]",
-    Low: "bg-[rgb(185_108_0_/_12%)] text-[var(--amber)]",
-    Watch: "bg-[rgb(216_255_82_/_26%)] text-[var(--green-dark)]",
+    good: "bg-[rgb(0_123_95_/_9%)] text-[var(--green)]",
+    neutral: "bg-[rgb(216_255_82_/_26%)] text-[var(--green-dark)]",
+    warning: "bg-[rgb(185_108_0_/_12%)] text-[var(--amber)]",
   }[state];
 
   return (
     <span className={`rounded-full px-3 py-1 text-xs font-black ${classes}`}>
-      {state}
+      {text ?? labelForState(state)}
     </span>
   );
 }
@@ -334,52 +440,99 @@ function buildInventoryView(data: InventoryData | null) {
     (total, reservation) => total + remainingReservationQty(reservation),
     0,
   );
-  const lowRows = availability.filter((row) => stockState(row) === "Low");
+  const lowRows = availability.filter((row) => stockState(row) === "warning");
+  const watchRows = availability.filter((row) => stockState(row) === "neutral");
   const stockProductCount = new Set(
     availability.map((row) => row.productId),
   ).size;
 
   return {
-    attention: [
+    countItems: activeCounts.slice(0, 5).map((count) => ({
+      detail: `${count.warehouse.code} - ${count.lines.length} lines`,
+      id: `count-${count.id}`,
+      meta: count.reference,
+      title: `Count ${humanize(count.status)}`,
+    })),
+    countMeta:
+      activeCounts.length > 0 ? `${activeCounts.length} open` : "Clear",
+    lanes: [
       {
-        detail:
-          lowRows.length > 0
-            ? `${lowRows.length} balance rows below reorder level`
-            : "No reorder exceptions from current balances",
+        count: formatCount(lowRows.length),
+        empty: "No products are below reorder level.",
         Icon: ShieldAlert,
+        items: lowRows.slice(0, 4).map((row) => ({
+          detail: `${row.warehouse.name} - available ${formatQuantity(row.availableQty)}`,
+          id: `low-${row.id}`,
+          meta: "Low",
+          title: row.product.sku,
+          tone: "warning" as const,
+        })),
         title: "Low stock",
-        tone: lowRows.length > 0 ? "warning" : "normal",
       },
       {
-        detail:
-          activeCounts.length > 0
-            ? `${activeCounts.length} counts awaiting completion or posting`
-            : "No open counts",
-        Icon: ClipboardList,
-        title: "Count variance",
-        tone: activeCounts.length > 0 ? "warning" : "normal",
+        count: formatCount(activeReservations.length),
+        empty: "No active reservations are holding stock.",
+        Icon: PackageCheck,
+        items: activeReservations.slice(0, 4).map((reservation) => ({
+          detail: `${reservation.product.sku} at ${reservation.warehouse.code}`,
+          id: `reservation-${reservation.id}`,
+          meta: formatQuantity(remainingReservationQty(reservation)),
+          title: humanize(reservation.status),
+          tone: "neutral" as const,
+        })),
+        title: "Reserved",
       },
       {
-        detail:
-          openTransfers.length > 0
-            ? `${openTransfers.length} transfers still moving`
-            : "No open transfers",
+        count: formatCount(openTransfers.length),
+        empty: "No transfers are currently moving.",
         Icon: Truck,
-        title: "Transfer risk",
-        tone: openTransfers.length > 0 ? "warning" : "normal",
+        items: openTransfers.slice(0, 4).map((transfer) => ({
+          detail: `${transfer.sourceWarehouse.code} to ${transfer.destinationWarehouse.code}`,
+          id: `transfer-${transfer.id}`,
+          meta: transfer.reference,
+          title: humanize(transfer.status),
+          tone: "neutral" as const,
+        })),
+        title: "Transfers",
       },
-    ],
-    attentionMeta:
-      lowRows.length + activeCounts.length + openTransfers.length > 0
-        ? "Needs owner"
-        : "Clear",
+      {
+        count: formatCount(activeCounts.length),
+        empty: "No counts are waiting for completion.",
+        Icon: ClipboardList,
+        items: activeCounts.slice(0, 4).map((count) => ({
+          detail: `${count.warehouse.code} - ${count.lines.length} counted lines`,
+          id: `count-lane-${count.id}`,
+          meta: count.reference,
+          title: humanize(count.status),
+          tone: "warning" as const,
+        })),
+        title: "Counts",
+      },
+    ] satisfies LaneView[],
     metrics: [
       {
         danger: false,
         Icon: Boxes,
-        label: "Stock balance rows",
+        label: "Balance rows",
         note: `${stockProductCount} stocked products`,
         value: formatCount(availability.length),
+      },
+      {
+        danger: false,
+        Icon: Warehouse,
+        label: "Warehouse locations",
+        note: "With posted stock balances",
+        value: formatCount(warehouseCount(availability)),
+      },
+      {
+        danger: lowRows.length > 0,
+        Icon: ShieldAlert,
+        label: "Low-stock rows",
+        note:
+          lowRows.length > 0
+            ? "Needs replenishment review"
+            : "Above reorder levels",
+        value: formatCount(lowRows.length),
       },
       {
         danger: false,
@@ -388,46 +541,11 @@ function buildInventoryView(data: InventoryData | null) {
         note: `${activeReservations.length} active reservations`,
         value: formatCount(reservedUnits),
       },
-      {
-        danger: lowRows.length > 0,
-        Icon: ShieldAlert,
-        label: "Low-stock rows",
-        note:
-          lowRows.length > 0
-            ? "Needs purchasing review"
-            : "Above reorder levels",
-        value: formatCount(lowRows.length),
-      },
-      {
-        danger: false,
-        Icon: Truck,
-        label: "Transfers open",
-        note: `${openTransfers.length} moving across warehouses`,
-        value: formatCount(openTransfers.length),
-      },
     ],
     movements: buildMovements(activeReservations, openTransfers, activeCounts),
-    operatingLanes: [
-      {
-        detail: `${warehouseCount(availability)} warehouse locations with stock balances`,
-        Icon: Boxes,
-        title: "Warehouse map",
-      },
-      {
-        detail: `${formatCount(reservedUnits)} units protected for active reservations`,
-        highlighted: true,
-        Icon: PackageCheck,
-        title: "Reservation policy",
-      },
-      {
-        detail: `${openTransfers.length} open moves across locations`,
-        Icon: Warehouse,
-        title: "Transfer lane",
-      },
-    ],
     stockMeta:
       data === null ? "Waiting for data" : `${availability.length} balances`,
-    stockRows: availability.slice(0, 8).map((row) => ({
+    stockRows: availability.slice(0, 9).map((row) => ({
       available: formatQuantity(row.availableQty),
       id: row.id,
       location: `${row.warehouse.name} (${row.warehouse.code})`,
@@ -437,7 +555,66 @@ function buildInventoryView(data: InventoryData | null) {
       sku: row.product.sku,
       state: stockState(row),
     })),
+    warehouseMeta:
+      availability.length > 0
+        ? `${warehouseCount(availability)} locations`
+        : "No balances",
+    warehouses: buildWarehouseCards(availability, lowRows, watchRows),
   };
+}
+
+function buildWarehouseCards(
+  availability: InventoryAvailabilityRow[],
+  lowRows: InventoryAvailabilityRow[],
+  watchRows: InventoryAvailabilityRow[],
+) {
+  const grouped = new Map<
+    string,
+    {
+      code: string;
+      id: string;
+      lowRows: number;
+      name: string;
+      onHand: number;
+      reserved: number;
+      watchRows: number;
+    }
+  >();
+
+  availability.forEach((row) => {
+    const existing = grouped.get(row.warehouseId) ?? {
+      code: row.warehouse.code,
+      id: row.warehouseId,
+      lowRows: 0,
+      name: row.warehouse.name,
+      onHand: 0,
+      reserved: 0,
+      watchRows: 0,
+    };
+
+    existing.onHand += toNumber(row.onHandQty);
+    existing.reserved += toNumber(row.reservedQty);
+    existing.lowRows += lowRows.some((lowRow) => lowRow.id === row.id) ? 1 : 0;
+    existing.watchRows += watchRows.some((watchRow) => watchRow.id === row.id)
+      ? 1
+      : 0;
+    grouped.set(row.warehouseId, existing);
+  });
+
+  return Array.from(grouped.values())
+    .slice(0, 5)
+    .map((warehouse) => ({
+      ...warehouse,
+      lowRows: formatCount(warehouse.lowRows),
+      onHand: formatCount(warehouse.onHand),
+      reserved: formatCount(warehouse.reserved),
+      state:
+        warehouse.lowRows > 0
+          ? ("warning" as const)
+          : warehouse.watchRows > 0
+            ? ("neutral" as const)
+            : ("good" as const),
+    }));
 }
 
 function buildMovements(
@@ -449,38 +626,40 @@ function buildMovements(
     detail: `${reservation.product.sku} at ${reservation.warehouse.code}`,
     id: `reservation-${reservation.id}`,
     meta: formatQuantity(remainingReservationQty(reservation)),
-    title: `Reservation ${reservation.status.toLowerCase()}`,
+    title: `Reservation ${humanize(reservation.status)}`,
   }));
-  const transferItems = transfers.slice(0, 2).map((transfer) => ({
+  const transferItems = transfers.slice(0, 3).map((transfer) => ({
     detail: `${transfer.sourceWarehouse.code} to ${transfer.destinationWarehouse.code}`,
     id: `transfer-${transfer.id}`,
     meta: transfer.reference,
-    title: `Transfer ${transfer.status.toLowerCase()}`,
+    title: `Transfer ${humanize(transfer.status)}`,
   }));
   const countItems = counts.slice(0, 2).map((count) => ({
     detail: `${count.warehouse.code} - ${count.lines.length} lines`,
     id: `count-${count.id}`,
     meta: count.reference,
-    title: `Count ${count.status.toLowerCase()}`,
+    title: `Count ${humanize(count.status)}`,
   }));
 
-  return [...reservationItems, ...transferItems, ...countItems].slice(0, 4);
+  return [...reservationItems, ...transferItems, ...countItems].slice(0, 6);
 }
 
-function stockState(row: InventoryAvailabilityRow): "Healthy" | "Low" | "Watch" {
+function stockState(
+  row: InventoryAvailabilityRow,
+): "good" | "neutral" | "warning" {
   const available = toNumber(row.availableQty);
   const reorderLevel = toNumber(row.product.reorderLevel);
   const reserved = toNumber(row.reservedQty);
 
   if (reorderLevel > 0 && available <= reorderLevel) {
-    return "Low";
+    return "warning";
   }
 
   if (reserved > 0 || toNumber(row.quarantinedQty) > 0) {
-    return "Watch";
+    return "neutral";
   }
 
-  return "Healthy";
+  return "good";
 }
 
 function remainingReservationQty(reservation: InventoryReservation) {
@@ -496,6 +675,22 @@ function warehouseCount(rows: InventoryAvailabilityRow[]) {
   return new Set(rows.map((row) => row.warehouseId)).size;
 }
 
+function labelForState(state: "good" | "neutral" | "warning") {
+  return {
+    good: "Healthy",
+    neutral: "Watch",
+    warning: "Low",
+  }[state];
+}
+
+function humanize(value: string) {
+  return value
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 function toNumber(value: number | string | null | undefined) {
   return Number(value ?? 0);
 }
@@ -506,8 +701,8 @@ function formatQuantity(value: number | string | null | undefined) {
   }).format(toNumber(value));
 }
 
-function formatCount(value: number) {
+function formatCount(value: number | undefined) {
   return new Intl.NumberFormat("en", {
     maximumFractionDigits: 0,
-  }).format(value);
+  }).format(value ?? 0);
 }

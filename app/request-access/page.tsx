@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Globe2,
   Mail,
   MapPinned,
@@ -18,209 +19,222 @@ import { OrdraLogo } from "@/components/brand/ordra-logo";
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 const fieldClass =
-  "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-white px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
+  "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_92%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
 
-const setupItems = [
-  ["Market profile", "Country, currency, locale, tax label"],
-  ["Operating scope", "Locations, warehouse reality, first workflow"],
-  ["Access model", "Owner invite, role scopes, controlled rollout"],
+const setupSteps = [
+  ["Review", "We read the operating scope."],
+  ["Configure", "Market, currency, routes, and locations are prepared."],
+  ["Invite", "The owner enters a workspace with the first workflow ready."],
 ];
 
 export default function RequestAccessPage() {
   return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <section className="grid min-h-screen lg:grid-cols-[minmax(420px,0.62fr)_minmax(0,0.9fr)]">
-        <div className="flex flex-col justify-between px-[clamp(1.5rem,5vw,5rem)] py-8">
-          <div className="flex items-center justify-between gap-4">
-            <Link href="/" aria-label="Back to Ordra home">
-              <OrdraLogo
-                tone="primary"
-                priority
-                className="h-20 w-auto max-[560px]:h-16"
-              />
+    <main className="relative isolate min-h-screen overflow-hidden bg-[var(--deep)] text-[var(--ivory)]">
+      <Image
+        src="/landing/ordra-first-day-workspace.png"
+        alt="Ordra workspace setup preview with market profile, workflow checklist, and recent activity"
+        fill
+        priority
+        sizes="100vw"
+        className="-z-30 object-cover opacity-36 saturate-[0.72] contrast-[0.92] fixed"
+      />
+      <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_96%)_0%,rgb(5_12_9_/_84%)_44%,rgb(5_12_9_/_52%)_100%),linear-gradient(0deg,rgb(5_12_9)_0%,transparent_56%,rgb(5_12_9_/_58%)_100%)]" />
+
+      <section className="mx-auto flex min-h-screen w-[min(1480px,calc(100%_-_var(--page-gutter)_-_var(--page-gutter)))] flex-col py-8">
+        <header className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Back to Ordra home">
+            <OrdraLogo
+              tone="ivory"
+              priority
+              className="h-20 w-auto max-[560px]:h-16"
+            />
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgb(255_246_223_/_22%)] px-4 text-sm font-black text-[rgb(255_246_223_/_78%)] no-underline transition hover:border-[var(--acid)] hover:text-[var(--acid)]"
+              href="/login"
+            >
+              Sign in
             </Link>
             <Link
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgb(16_20_15_/_14%)] px-4 text-sm font-black text-[var(--muted)] no-underline transition hover:border-[var(--green)] hover:text-[var(--green)]"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgb(255_246_223_/_22%)] px-4 text-sm font-black text-[rgb(255_246_223_/_78%)] no-underline transition hover:border-[var(--acid)] hover:text-[var(--acid)]"
               href="/"
             >
               <ArrowLeft size={16} aria-hidden="true" />
               Home
             </Link>
           </div>
+        </header>
 
-          <div className="py-14">
+        <div className="grid flex-1 grid-cols-[minmax(0,0.78fr)_minmax(430px,0.52fr)] items-center gap-14 py-12 max-[1100px]:grid-cols-1">
+          <div className="max-w-[820px]">
             <p
-              className={`${displayFont} m-0 inline-flex items-center gap-2 text-[0.74rem] font-[850] uppercase tracking-[0.08em] text-[var(--green)]`}
+              className={`${displayFont} m-0 inline-flex items-center gap-2 text-[0.74rem] font-[850] uppercase tracking-[0.08em] text-[var(--acid)]`}
             >
               <ShieldCheck size={16} aria-hidden="true" />
               Controlled workspace setup
             </p>
             <h1
-              className={`${displayFont} mt-4 max-w-[11ch] text-[4.35rem] font-[390] leading-[1.02] tracking-0 text-[var(--ink)] max-[860px]:text-[3rem]`}
+              className={`${displayFont} mt-4 max-w-[20ch] text-[4.75rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[4rem] max-[720px]:text-[3rem]`}
             >
-              Request access to Ordra.
+              Start with the system already shaped around your work.
             </h1>
-            <p className="mt-6 max-w-[620px] text-[1.08rem] leading-[1.7] text-[var(--muted)]">
-              Ordra is not open signup yet. We prepare the tenant first, then
-              invite the owner into a workspace with market, currency, branches,
-              warehouses, and the first workflow already shaped.
+            <p className="mt-6 max-w-[650px] text-[1.12rem] leading-[1.75] text-[rgb(255_246_223_/_72%)]">
+              Ordra is invite-first. Before the first owner signs in, the
+              workspace is prepared with a market profile, currency policy,
+              payment route, locations, warehouse reality, and one operating
+              lane your team can actually test.
             </p>
 
-            <div className="mt-8 grid gap-4">
-              {setupItems.map(([title, detail]) => (
+            <div className="mt-10 grid max-w-[760px] grid-cols-3 gap-3 max-[760px]:grid-cols-1">
+              {setupSteps.map(([title, detail], index) => (
                 <article
-                  className="grid grid-cols-[44px_1fr] gap-4 border-t border-[rgb(16_20_15_/_12%)] pt-4"
+                  className="rounded-2xl border border-[rgb(255_246_223_/_14%)] bg-[rgb(255_246_223_/_7%)] p-4 backdrop-blur-md"
                   key={title}
                 >
-                  <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_7%)] text-[var(--green)]">
-                    <CheckCircle2 size={20} aria-hidden="true" />
+                  <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--acid)] text-sm font-black text-[var(--deep)]">
+                    {index + 1}
                   </span>
-                  <div>
-                    <h2 className="m-0 text-base font-semibold text-[var(--ink)]">
-                      {title}
-                    </h2>
-                    <p className="mt-1 mb-0 leading-[1.55] text-[var(--muted)]">
-                      {detail}
-                    </p>
-                  </div>
+                  <h2 className="mt-4 mb-1 text-base font-semibold text-[var(--ivory)]">
+                    {title}
+                  </h2>
+                  <p className="m-0 text-sm leading-[1.55] text-[rgb(255_246_223_/_66%)]">
+                    {detail}
+                  </p>
                 </article>
+              ))}
+            </div>
+
+            <div className="mt-10 flex max-w-[760px] flex-wrap gap-3">
+              {[
+                ["Market-aware billing", Globe2],
+                ["Role-scoped access", UsersRound],
+                ["Auditable setup", ClipboardCheck],
+              ].map(([label, Icon]) => (
+                <span
+                  className="inline-flex items-center gap-2 rounded-full border border-[rgb(255_246_223_/_16%)] bg-[rgb(255_246_223_/_8%)] px-4 py-2 text-sm font-semibold text-[rgb(255_246_223_/_76%)]"
+                  key={label as string}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  {label as string}
+                </span>
               ))}
             </div>
           </div>
 
-          <p className="m-0 text-sm text-[var(--muted)]">
-            Already invited?{" "}
-            <Link
-              className="font-black text-[var(--green)] no-underline hover:underline"
-              href="/login"
-            >
-              Sign in
-            </Link>
-          </p>
-        </div>
-
-        <div className="relative isolate flex items-center overflow-hidden bg-[var(--deep)] px-[clamp(1.5rem,5vw,5rem)] py-12 text-[var(--ivory)]">
-          <Image
-            src="/landing/ordra-first-day-workspace.png"
-            alt="Ordra workspace setup preview with market profile, workflow checklist, and recent activity"
-            fill
-            priority
-            sizes="(max-width: 1024px) 100vw, 58vw"
-            className="-z-30 object-cover opacity-30 saturate-[0.7]"
-          />
-          <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_94%),rgb(5_12_9_/_72%)_52%,rgb(5_12_9_/_48%))]" />
-
-          <div className="w-full max-w-[720px] rounded-[32px] border border-[rgb(255_246_223_/_20%)] bg-[rgb(255_246_223_/_92%)] p-5 text-[var(--ink)] shadow-[0_34px_110px_rgb(0_0_0_/_34%)] backdrop-blur-xl">
-            <div className="grid gap-5 rounded-[24px] bg-white p-5">
+          <aside className="rounded-[34px] border border-[rgb(255_246_223_/_28%)] bg-[rgb(255_250_240_/_92%)] p-5 text-[var(--ink)] shadow-[0_34px_120px_rgb(0_0_0_/_36%)] backdrop-blur-2xl">
+            <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <p
-                  className={`${displayFont} m-0 text-[1.42rem] font-[420] text-[var(--ink)]`}
+                  className={`${displayFont} m-0 text-[1.48rem] font-[420] text-[var(--ink)]`}
                 >
-                  Workspace access brief
+                  Workspace setup brief
                 </p>
-                <p className="mt-2 mb-0 text-sm leading-[1.65] text-[var(--muted)]">
-                  Tell us enough to prepare the first workspace properly. The
-                  first invite should arrive with context, not empty screens.
+                <p className="mt-2 mb-0 max-w-[32rem] text-sm leading-[1.65] text-[var(--muted)]">
+                  Enough context to prepare the first invite properly.
                 </p>
               </div>
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_9%)] text-[var(--green)]">
+                <CheckCircle2 size={21} aria-hidden="true" />
+              </span>
+            </div>
 
-              <form className="grid gap-4">
+            <form className="grid gap-4">
+              <label className="grid gap-2">
+                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                  Company
+                </span>
+                <div className="relative">
+                  <Building2
+                    className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <input
+                    className={`${fieldClass} pl-11`}
+                    placeholder="Northline Supply Co."
+                    type="text"
+                  />
+                </div>
+              </label>
+
+              <label className="grid gap-2">
+                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                  Work email
+                </span>
+                <div className="relative">
+                  <Mail
+                    className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <input
+                    className={`${fieldClass} pl-11`}
+                    placeholder="owner@company.com"
+                    type="email"
+                  />
+                </div>
+              </label>
+
+              <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
                 <label className="grid gap-2">
                   <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                    Company
+                    Market
                   </span>
                   <div className="relative">
-                    <Building2
+                    <Globe2
                       className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
                       size={18}
                       aria-hidden="true"
                     />
-                    <input
-                      className={`${fieldClass} pl-11`}
-                      placeholder="Northline Supply Co."
-                      type="text"
-                    />
+                    <select className={`${fieldClass} appearance-none pl-11`}>
+                      <option>United States - USD</option>
+                      <option>United Kingdom - GBP</option>
+                      <option>European Union - EUR</option>
+                      <option>Nigeria - NGN</option>
+                      <option>Other market</option>
+                    </select>
                   </div>
                 </label>
+                <label className="grid gap-2">
+                  <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                    Locations
+                  </span>
+                  <div className="relative">
+                    <MapPinned
+                      className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+                      size={18}
+                      aria-hidden="true"
+                    />
+                    <select className={`${fieldClass} appearance-none pl-11`}>
+                      <option>1 location</option>
+                      <option>2 to 5 locations</option>
+                      <option>6+ locations</option>
+                      <option>Multi-market rollout</option>
+                    </select>
+                  </div>
+                </label>
+              </div>
 
-                <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-                  <label className="grid gap-2">
-                    <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                      Work email
-                    </span>
-                    <div className="relative">
-                      <Mail
-                        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <input
-                        className={`${fieldClass} pl-11`}
-                        placeholder="owner@company.com"
-                        type="email"
-                      />
-                    </div>
-                  </label>
-                  <label className="grid gap-2">
-                    <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                      Market
-                    </span>
-                    <div className="relative">
-                      <Globe2
-                        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <select className={`${fieldClass} appearance-none pl-11`}>
-                        <option>United States · USD</option>
-                        <option>United Kingdom · GBP</option>
-                        <option>European Union · EUR</option>
-                        <option>Nigeria · NGN</option>
-                        <option>Other market</option>
-                      </select>
-                    </div>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-                  <label className="grid gap-2">
-                    <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                      Locations
-                    </span>
-                    <div className="relative">
-                      <MapPinned
-                        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <select className={`${fieldClass} appearance-none pl-11`}>
-                        <option>1 location</option>
-                        <option>2 to 5 locations</option>
-                        <option>6+ locations</option>
-                        <option>Multi-market rollout</option>
-                      </select>
-                    </div>
-                  </label>
-                  <label className="grid gap-2">
-                    <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                      Stock setup
-                    </span>
-                    <div className="relative">
-                      <PackageCheck
-                        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <select className={`${fieldClass} appearance-none pl-11`}>
-                        <option>Single warehouse</option>
-                        <option>Multiple warehouses</option>
-                        <option>Warehouse + shop floors</option>
-                        <option>No stock module yet</option>
-                      </select>
-                    </div>
-                  </label>
-                </div>
-
+              <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+                <label className="grid gap-2">
+                  <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+                    Stock setup
+                  </span>
+                  <div className="relative">
+                    <PackageCheck
+                      className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+                      size={18}
+                      aria-hidden="true"
+                    />
+                    <select className={`${fieldClass} appearance-none pl-11`}>
+                      <option>Single warehouse</option>
+                      <option>Multiple warehouses</option>
+                      <option>Warehouse + shop floors</option>
+                      <option>No stock module yet</option>
+                    </select>
+                  </div>
+                </label>
                 <label className="grid gap-2">
                   <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
                     First workflow
@@ -233,34 +247,29 @@ export default function RequestAccessPage() {
                     />
                     <select className={`${fieldClass} appearance-none pl-11`}>
                       <option>Stock promise to dispatch</option>
-                      <option>Purchase approval to supplier payment</option>
-                      <option>Invoice to bank reconciliation</option>
-                      <option>Branch transfers and stock counts</option>
+                      <option>Purchase approval to payment</option>
+                      <option>Invoice to reconciliation</option>
+                      <option>Transfers and stock counts</option>
                     </select>
                   </div>
                 </label>
-
-                <button
-                  className="mt-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
-                  type="submit"
-                >
-                  Send access request
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
-              </form>
-
-              <div className="grid grid-cols-[44px_1fr] gap-3 rounded-[22px] border border-[rgb(0_123_95_/_16%)] bg-[rgb(0_123_95_/_5%)] p-4">
-                <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-white text-[var(--green)]">
-                  <UsersRound size={20} aria-hidden="true" />
-                </span>
-                <p className="m-0 text-sm leading-[1.6] text-[var(--muted)]">
-                  After review, the first owner receives an invite into a
-                  prepared workspace with market settings, roles, and the first
-                  workflow already configured.
-                </p>
               </div>
-            </div>
-          </div>
+
+              <button
+                className="mt-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
+                type="submit"
+              >
+                Send access request
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </form>
+
+            <p className="mt-5 mb-0 rounded-[22px] border border-[rgb(0_123_95_/_16%)] bg-[rgb(0_123_95_/_5%)] p-4 text-sm leading-[1.6] text-[var(--muted)]">
+              After review, we invite the first owner into a prepared workspace
+              with market settings, roles, locations, and the first workflow
+              already configured.
+            </p>
+          </aside>
         </div>
       </section>
     </main>

@@ -100,7 +100,11 @@ export function LandingPage() {
         className={`${pageShell} fixed inset-x-0 top-4 z-[100] grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:left-[clamp(1.5rem,5vw,6.5rem)] max-[560px]:right-auto max-[560px]:w-auto max-[560px]:min-h-[58px] max-[560px]:grid-cols-[auto] max-[560px]:px-4`}
         aria-label="Site header"
       >
-        <a href="#top" className="inline-flex items-center" aria-label="Ordra home">
+        <a
+          href="#top"
+          className="inline-flex items-center"
+          aria-label="Ordra home"
+        >
           <OrdraLogo
             tone="primary"
             priority
@@ -134,7 +138,10 @@ export function LandingPage() {
             Login
             <ExternalLink size={15} aria-hidden="true" />
           </a>
-          <a className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`} href="#pilot">
+          <a
+            className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`}
+            href="/request-access"
+          >
             Request access
             <ArrowRight size={16} aria-hidden="true" />
           </a>
@@ -187,9 +194,9 @@ export function LandingPage() {
             <div className="mt-10 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:max-w-[330px]">
               <a
                 className={`${actionBase} bg-[var(--green)] text-white max-[860px]:w-full`}
-                href="#pilot"
+                href="/request-access"
               >
-                Request pilot access
+                Request access
                 <ArrowRight size={16} aria-hidden="true" />
               </a>
               <a
@@ -386,9 +393,18 @@ export function LandingPage() {
           </p>
           <div className="mt-8 grid gap-4">
             {[
-              ["Market profile", "Country, currency, locale, and tax language are already set."],
-              ["First workflow", "The team starts with one real lane, like stock promise to dispatch."],
-              ["Controlled invites", "Owners, roles, locations, and warehouses are prepared before rollout."],
+              [
+                "Market profile",
+                "Country, currency, locale, and tax language are already set.",
+              ],
+              [
+                "First workflow",
+                "The team starts with one real lane, like stock promise to dispatch.",
+              ],
+              [
+                "Controlled invites",
+                "Owners, roles, locations, and warehouses are prepared before rollout.",
+              ],
             ].map(([title, detail]) => (
               <article
                 className="grid grid-cols-[10px_1fr] gap-4 border-t border-[rgb(16_20_15_/_12%)] pt-4"
@@ -409,16 +425,16 @@ export function LandingPage() {
           <div className="mt-9 inline-flex flex-wrap gap-3 max-[560px]:w-full">
             <a
               className={`${actionBase} bg-[var(--green)] text-white max-[560px]:w-full`}
-              href="/login"
+              href="/request-access"
             >
-              Enter workspace
+              Request access
               <ArrowRight size={16} aria-hidden="true" />
             </a>
             <a
               className={`${actionBase} text-[var(--green)] max-[560px]:w-full`}
-              href="#modules"
+              href="/login"
             >
-              Review modules
+              Sign in
             </a>
           </div>
         </motion.div>

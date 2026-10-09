@@ -16,8 +16,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { MetricSymbol } from "@/components/app/metric-symbol";
 import { Panel } from "@/components/app/panel";
-import { SparkBars } from "@/components/app/spark-bars";
 import {
   SalesControlSummary,
   SalesFulfilmentExceptions,
@@ -124,7 +124,7 @@ export default function OrdersPage() {
       </section>
 
       <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.metrics.map(({ danger, label, note, value }) => (
+        {view.metrics.map(({ danger, Icon, label, note, value }) => (
           <article
             className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
               danger
@@ -138,7 +138,7 @@ export default function OrdersPage() {
             </p>
             <div className="mt-2 flex items-end justify-between gap-4">
               <strong className="text-[2rem] leading-none">{value}</strong>
-              <SparkBars muted={danger} />
+              <MetricSymbol danger={danger} Icon={Icon} />
             </div>
             <p
               className={`mt-3 mb-0 text-sm font-semibold ${
@@ -384,24 +384,28 @@ function buildOrdersView(data: OrdersData | null) {
     metrics: [
       {
         danger: false,
+        Icon: ReceiptText,
         label: "Orders",
         note: `${summary?.pendingApprovalCount ?? 0} awaiting approval`,
         value: formatCount(summary?.orderCount),
       },
       {
         danger: (summary?.approvedAwaitingReservationCount ?? 0) > 0,
+        Icon: PackageCheck,
         label: "Reservation queue",
         note: "Approved orders needing stock",
         value: formatCount(summary?.approvedAwaitingReservationCount),
       },
       {
         danger: false,
+        Icon: FileText,
         label: "Payments received",
         note: `${summary?.openInvoiceCount ?? 0} open invoices`,
         value: formatMoney(summary?.paymentReceivedMinor, currency),
       },
       {
         danger: (summary?.overdueInvoiceCount ?? 0) > 0,
+        Icon: AlertTriangle,
         label: "Outstanding",
         note: `${summary?.overdueInvoiceCount ?? 0} overdue invoices`,
         value: formatMoney(summary?.invoiceOutstandingMinor, currency),

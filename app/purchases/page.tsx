@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
-import { SparkBars } from "@/components/app/spark-bars";
+import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   PayablesAging,
   PurchaseOrder,
@@ -116,7 +116,7 @@ export default function PurchasesPage() {
         </div>
 
         <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
-          {view.metrics.map(({ danger, label, note, value }) => (
+          {view.metrics.map(({ danger, Icon, label, note, value }) => (
             <article
               className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
                 danger
@@ -129,7 +129,7 @@ export default function PurchasesPage() {
                 <p className="m-0 text-sm font-semibold text-[var(--muted)]">
                   {label}
                 </p>
-                <SparkBars muted={danger} />
+                <MetricSymbol danger={danger} Icon={Icon} />
               </div>
               <strong className="mt-2 block text-[1.85rem] leading-none">
                 {value}
@@ -411,24 +411,28 @@ function buildPurchasesView(data: PurchasesData | null) {
     metrics: [
       {
         danger: false,
+        Icon: FileSpreadsheet,
         label: "Orders opened",
         note: `${summary?.pendingApprovalCount ?? 0} waiting for approval`,
         value: formatCount(summary?.orderCount),
       },
       {
         danger: (summary?.approvedAwaitingReceiptCount ?? 0) > 0,
+        Icon: Truck,
         label: "Awaiting receipt",
         note: `${summary?.partiallyReceivedCount ?? 0} partially received`,
         value: formatCount(summary?.approvedAwaitingReceiptCount),
       },
       {
         danger: false,
+        Icon: ClipboardCheck,
         label: "Goods received",
         note: "Posted receiving records",
         value: formatCount(summary?.receiptCount),
       },
       {
         danger: (summary?.overdueBillCount ?? 0) > 0,
+        Icon: AlertTriangle,
         label: "Open payables",
         note: `${summary?.overdueBillCount ?? 0} overdue bills`,
         value: formatMoney(summary?.billOutstandingMinor, currency),

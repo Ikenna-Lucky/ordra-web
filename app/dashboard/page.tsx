@@ -7,6 +7,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  CreditCard,
   FileText,
   Globe2,
   MapPin,
@@ -18,8 +19,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { MetricSymbol } from "@/components/app/metric-symbol";
 import { Panel } from "@/components/app/panel";
-import { SparkBars } from "@/components/app/spark-bars";
 import {
   CurrentUserContext,
   InventoryAvailabilityRow,
@@ -283,7 +284,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid grid-cols-4 gap-4 pb-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.metrics.map(({ label, muted, note, value }) => (
+        {view.metrics.map(({ Icon, label, muted, note, value }) => (
           <article
             className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)]"
             key={label}
@@ -293,7 +294,7 @@ export default function DashboardPage() {
             </p>
             <div className="mt-2 flex items-end justify-between gap-4">
               <strong className="text-[2rem] leading-none">{value}</strong>
-              <SparkBars muted={muted} />
+              <MetricSymbol danger={muted} Icon={Icon} />
             </div>
             <p
               className={`mt-3 mb-0 text-sm font-medium ${
@@ -374,24 +375,28 @@ function buildDashboardView(data: DashboardData | null) {
     marketLabel: `${marketName} - ${currency}`,
     metrics: [
       {
+        Icon: ReceiptText,
         label: "Open orders",
         muted: false,
         note: `${data?.usage.operations.openPurchaseOrders ?? 0} purchase orders open`,
         value: formatCount(data?.usage.operations.openSalesOrders),
       },
       {
+        Icon: Package,
         label: "Inventory on hand",
         muted: false,
         note: `${data?.usage.inventory.productsWithStockBalances ?? 0} stocked products`,
         value: formatCount(inventoryOnHand),
       },
       {
+        Icon: FileText,
         label: "Invoices pending",
         muted: true,
         note: formatMoney(data?.sales.invoiceOutstandingMinor, currency),
         value: formatCount(data?.sales.openInvoiceCount),
       },
       {
+        Icon: CreditCard,
         label: "Payments received",
         muted: false,
         note: `${data?.sales.dispatchCount ?? 0} dispatches in period`,

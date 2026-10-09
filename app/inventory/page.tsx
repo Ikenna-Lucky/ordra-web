@@ -14,8 +14,8 @@ import {
   Warehouse,
 } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { MetricSymbol } from "@/components/app/metric-symbol";
 import { Panel } from "@/components/app/panel";
-import { SparkBars } from "@/components/app/spark-bars";
 import {
   InventoryAvailabilityRow,
   InventoryReservation,
@@ -114,7 +114,7 @@ export default function InventoryPage() {
       </section>
 
       <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.metrics.map(({ danger, label, note, value }) => (
+        {view.metrics.map(({ danger, Icon, label, note, value }) => (
           <div
             className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
               danger
@@ -128,7 +128,7 @@ export default function InventoryPage() {
             </p>
             <div className="mt-2 flex items-end justify-between gap-4">
               <strong className="text-[2rem] leading-none">{value}</strong>
-              <SparkBars muted={danger} />
+              <MetricSymbol danger={danger} Icon={Icon} />
             </div>
             <p
               className={`mt-3 mb-0 text-sm font-semibold ${
@@ -376,18 +376,21 @@ function buildInventoryView(data: InventoryData | null) {
     metrics: [
       {
         danger: false,
+        Icon: Boxes,
         label: "Stock balance rows",
         note: `${stockProductCount} stocked products`,
         value: formatCount(availability.length),
       },
       {
         danger: false,
+        Icon: PackageCheck,
         label: "Reserved units",
         note: `${activeReservations.length} active reservations`,
         value: formatCount(reservedUnits),
       },
       {
         danger: lowRows.length > 0,
+        Icon: ShieldAlert,
         label: "Low-stock rows",
         note:
           lowRows.length > 0
@@ -397,6 +400,7 @@ function buildInventoryView(data: InventoryData | null) {
       },
       {
         danger: false,
+        Icon: Truck,
         label: "Transfers open",
         note: `${openTransfers.length} moving across warehouses`,
         value: formatCount(openTransfers.length),

@@ -8,15 +8,24 @@ import {
   ArrowRight,
   CheckCircle2,
   FileText,
+  Landmark,
   PackageCheck,
+  ReceiptText,
   ShieldCheck,
   Truck,
   UserRound,
   Warehouse,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { Panel } from "@/components/app/panel";
-import { ApiError, SalesOrder, ordraApi } from "@/lib/api";
+import {
+  ApiError,
+  SalesFulfilmentExceptions,
+  SalesInvoice,
+  SalesOrder,
+  ordraApi,
+} from "@/lib/api";
 import { readSession } from "@/lib/session";
 
 const displayFont =
@@ -24,11 +33,16 @@ const displayFont =
 
 type LoadState = "loading" | "ready" | "signed-out" | "error";
 type ActionState = "idle" | "running" | "success" | "error";
+type DetailData = {
+  exceptions: SalesFulfilmentExceptions;
+  invoices: SalesInvoice[];
+  order: SalesOrder;
+};
 
 export default function OrderDetailPage() {
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
-  const [order, setOrder] = useState<SalesOrder | null>(null);
+  const [data, setData] = useState<DetailData | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [actionState, setActionState] = useState<ActionState>("idle");
   const [message, setMessage] = useState("");
@@ -42,8 +56,12 @@ export default function OrderDetailPage() {
     }
 
     try {
-      const nextOrder = await ordraApi.salesOrder(session.accessToken, orderId);
-      setOrder(nextOrder);
+      const [nextOrder, invoices, exceptions] = await Promise.all([
+        ordraApi.salesOrder(session.accessToken, orderId),
+        ordraApi.salesInvoices(session.accessToken),
+        ordraApi.salesFulfilmentExceptions(session.accessToken),
+      ]);
+      setData({ exceptions, invoices, order: nextOrder });
       setLoadState("ready");
     } catch {
       setLoadState("error");
@@ -54,7 +72,7 @@ export default function OrderDetailPage() {
     void Promise.resolve().then(loadOrder);
   }, [loadOrder]);
 
-  const view = useMemo(() => buildOrderView(order), [order]);
+  const view = useMemo(() => buildOrderView(data), [data]);
 
   async function runAction(
     label: string,
@@ -179,6 +197,59 @@ export default function OrderDetailPage() {
               }
             />
           ) : null}
+          {view.canGenerateInvoice ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={ReceiptText}
+              label="Generate invoice"
+              onClick={() =>
+                runAction("Generate invoice", (accessToken) =>
+                  ordraApi.generateInvoiceFromDispatch(
+                    accessToken,
+                    view.dispatchToInvoiceId,
+                    {
+                      reference: suggestedInvoiceReference(view.reference),
+                    },
+                  ),
+                )
+              }
+            />
+          ) : null}
+          {view.invoiceToPostId ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={FileText}
+              label="Post invoice"
+              onClick={() =>
+                runAction("Post invoice", (accessToken) =>
+                  ordraApi.postSalesInvoice(accessToken, view.invoiceToPostId),
+                )
+              }
+            />
+          ) : null}
+          {view.invoiceToPay ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Landmark}
+              label="Record payment"
+              onClick={() =>
+                runAction("Record payment", (accessToken) =>
+                  ordraApi.recordInvoicePayment(
+                    accessToken,
+                    view.invoiceToPay!.id,
+                    {
+                      amountMinor: view.invoiceToPay!.outstandingMinor,
+                      method: "BANK_TRANSFER",
+                      note: "Recorded from Ordra workspace.",
+                      reference: suggestedPaymentReference(
+                        view.invoiceToPay!.reference,
+                      ),
+                    },
+                  ),
+                )
+              }
+            />
+          ) : null}
         </div>
       </section>
 
@@ -287,6 +358,77 @@ export default function OrderDetailPage() {
           </Panel>
         </div>
       </section>
+
+      <section className="grid grid-cols-[minmax(0,1fr)_minmax(330px,0.38fr)] gap-4 pb-4 max-[1120px]:grid-cols-1">
+        <Panel title="Invoices and payments" meta={view.invoiceMeta}>
+          {view.invoices.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
+                    <th className="py-3 pr-4">Invoice</th>
+                    <th className="py-3 pr-4">Dispatch</th>
+                    <th className="py-3 pr-4">Status</th>
+                    <th className="py-3 pr-4">Payment</th>
+                    <th className="py-3 pr-4">Outstanding</th>
+                    <th className="py-3 pr-4">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.invoices.map((invoice) => (
+                    <tr
+                      className="border-b border-[rgb(16_20_15_/_8%)]"
+                      key={invoice.id}
+                    >
+                      <td className="py-4 pr-4">
+                        <strong className="block text-[var(--ink)]">
+                          {invoice.reference}
+                        </strong>
+                        <span className="text-[var(--muted)]">
+                          Due {invoice.dueDate}
+                        </span>
+                      </td>
+                      <td className="py-4 pr-4 text-[var(--muted)]">
+                        {invoice.dispatchReference}
+                      </td>
+                      <td className="py-4 pr-4 font-bold">{invoice.status}</td>
+                      <td className="py-4 pr-4 font-bold">
+                        {invoice.paymentStatus}
+                      </td>
+                      <td className="py-4 pr-4 font-bold">
+                        {invoice.outstanding}
+                      </td>
+                      <td className="py-4 pr-4 font-bold">{invoice.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState message="Generate an invoice after a dispatch is posted." />
+          )}
+        </Panel>
+
+        <Panel title="Finance next step" meta={view.financeMeta} tone="warm">
+          <div className="grid gap-4">
+            {view.financeSteps.map((step) => (
+              <div className="grid grid-cols-[12px_1fr] gap-3" key={step.title}>
+                <span
+                  className={`mt-2 size-2.5 rounded-full ${
+                    step.active ? "bg-[var(--green)]" : "bg-[rgb(16_20_15_/_22%)]"
+                  }`}
+                />
+                <div>
+                  <strong className="block text-sm">{step.title}</strong>
+                  <span className="text-sm text-[var(--muted)]">
+                    {step.detail}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </section>
     </AppShell>
   );
 }
@@ -298,7 +440,7 @@ function ActionButton({
   onClick,
 }: {
   disabled: boolean;
-  icon: typeof ArrowRight;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
 }) {
@@ -342,10 +484,23 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-function buildOrderView(order: SalesOrder | null) {
+function buildOrderView(data: DetailData | null) {
+  const order = data?.order ?? null;
   const currency = order?.currencyCode ?? "USD";
   const lines = order?.lines ?? [];
   const approvalEvents = order?.approvalEvents ?? [];
+  const invoicesForOrder =
+    data?.invoices.filter((invoice) => invoice.salesOrder.id === order?.id) ?? [];
+  const shippedNotInvoiced =
+    data?.exceptions.shippedNotInvoiced.find(
+      (dispatch) => dispatch.orderReference === order?.reference,
+    ) ?? null;
+  const invoiceToPost =
+    invoicesForOrder.find((invoice) => invoice.status === "DRAFT") ?? null;
+  const invoiceToPay =
+    invoicesForOrder.find(
+      (invoice) => invoice.status === "POSTED" && invoice.outstandingMinor > 0,
+    ) ?? null;
 
   return {
     approvalEvents: approvalEvents.map((event) => ({
@@ -368,6 +523,7 @@ function buildOrderView(order: SalesOrder | null) {
       (order?.reservationStatus === "NOT_RESERVED" ||
         order?.reservationStatus === "SHORTAGE"),
     canSubmit: order?.status === "DRAFT",
+    canGenerateInvoice: Boolean(shippedNotInvoiced),
     context: [
       {
         Icon: UserRound,
@@ -393,6 +549,50 @@ function buildOrderView(order: SalesOrder | null) {
           "Workspace user",
       },
     ],
+    dispatchToInvoiceId: shippedNotInvoiced?.dispatchId ?? "",
+    financeMeta:
+      shippedNotInvoiced || invoiceToPost || invoiceToPay
+        ? "Action ready"
+        : "Clear",
+    financeSteps: [
+      {
+        active: Boolean(shippedNotInvoiced),
+        detail: shippedNotInvoiced
+          ? `${shippedNotInvoiced.reference} is dispatched but not invoiced`
+          : "No uninvoiced dispatch for this order",
+        title: "Generate invoice",
+      },
+      {
+        active: Boolean(invoiceToPost),
+        detail: invoiceToPost
+          ? `${invoiceToPost.reference} is still draft`
+          : "No draft invoice waiting to post",
+        title: "Post receivable",
+      },
+      {
+        active: Boolean(invoiceToPay),
+        detail: invoiceToPay
+          ? `${formatMoney(invoiceToPay.outstandingMinor, invoiceToPay.currencyCode)} outstanding`
+          : "No posted invoice awaiting payment",
+        title: "Record payment",
+      },
+    ],
+    invoices: invoicesForOrder.map((invoice) => ({
+      dispatchReference: invoice.dispatch.reference,
+      dueDate: formatDate(invoice.dueDate),
+      id: invoice.id,
+      outstanding: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
+      paymentStatus: humanize(invoice.paymentStatus),
+      reference: invoice.reference,
+      status: humanize(invoice.status),
+      total: formatMoney(invoice.grandTotalMinor, invoice.currencyCode),
+    })),
+    invoiceMeta:
+      invoicesForOrder.length === 1
+        ? "1 invoice"
+        : `${invoicesForOrder.length} invoices`,
+    invoiceToPay,
+    invoiceToPostId: invoiceToPost?.id ?? "",
     lines: lines.map((line) => ({
       dispatched: formatQuantity(line.dispatchedQty),
       id: line.id,
@@ -454,6 +654,16 @@ function suggestedDispatchReference(orderReference: string) {
   return `DSP-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
 }
 
+function suggestedInvoiceReference(orderReference: string) {
+  const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
+  return `INV-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
+}
+
+function suggestedPaymentReference(invoiceReference: string) {
+  const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
+  return `PAY-${invoiceReference.replace(/^INV-/, "")}-${suffix}`.slice(0, 80);
+}
+
 function humanize(value: string) {
   return value
     .toLowerCase()
@@ -474,4 +684,12 @@ function formatMoney(valueMinor: number, currencyCode: string) {
     maximumFractionDigits: 0,
     style: "currency",
   }).format(valueMinor / 100);
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
 }

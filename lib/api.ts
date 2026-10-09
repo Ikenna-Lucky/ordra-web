@@ -534,6 +534,11 @@ export type SalesInvoice = {
     id: string;
     reference: string;
   };
+  paymentAllocations?: Array<{
+    id: string;
+    amountMinor: number;
+    customerPayment: SalesPayment;
+  }>;
 };
 
 export type SalesPayment = {
@@ -775,8 +780,45 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  generateInvoiceFromDispatch: (
+    accessToken: string,
+    dispatchId: string,
+    body: { dueDate?: string; invoiceDate?: string; reference: string },
+  ) =>
+    apiFetch<SalesInvoice>(`/sales/dispatches/${dispatchId}/invoice`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   salesInvoices: (accessToken: string) =>
     apiFetch<SalesInvoice[]>("/sales/invoices", { accessToken }),
+  postSalesInvoice: (accessToken: string, invoiceId: string) =>
+    apiFetch<{ invoice: SalesInvoice; journal: unknown }>(
+      `/sales/invoices/${invoiceId}/post`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
+  recordInvoicePayment: (
+    accessToken: string,
+    invoiceId: string,
+    body: {
+      amountMinor: number;
+      method?: string;
+      note?: string;
+      paymentDate?: string;
+      reference: string;
+    },
+  ) =>
+    apiFetch<{ invoice: SalesInvoice; journal: unknown; payment: SalesPayment }>(
+      `/sales/invoices/${invoiceId}/payments`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   salesPayments: (accessToken: string) =>
     apiFetch<SalesPayment[]>("/sales/payments", { accessToken }),
   salesFulfilmentExceptions: (

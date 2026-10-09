@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Ordra",
-  description: "Nigeria-first ERP control desk for growing businesses."
+  description: "Global-ready ERP control desk for growing operators."
 };
 
 export default function RootLayout({

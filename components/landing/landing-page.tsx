@@ -7,8 +7,8 @@ import {
   Building2,
   ClipboardCheck,
   ExternalLink,
+  Globe2,
   LockKeyhole,
-  MapPin,
   PackageCheck,
   ShieldCheck,
   UsersRound,
@@ -74,9 +74,9 @@ const proof: Array<[string, string, LucideIcon]> = [
     ClipboardCheck,
   ],
   [
-    "Nigeria-ready",
-    "Naira values, local payment flows, branches, warehouses, and practical exports.",
-    MapPin,
+    "Market-aware",
+    "Currencies, payment providers, document rules, and tenant settings adapt by market.",
+    Globe2,
   ],
 ];
 
@@ -172,7 +172,7 @@ export function LandingPage() {
               className={`${eyebrowClass} text-[var(--acid)] max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
             >
               <ShieldCheck size={16} aria-hidden="true" />
-              Nigeria-first operating system
+              Global-ready operating system
             </p>
             <h1
               className={`${displayFont} mt-4 max-w-[840px] text-[4.65rem] font-[430] leading-[1.02] tracking-0 text-[rgb(255_246_223_/_94%)] max-[1180px]:text-[4rem] max-[860px]:text-[3rem] max-[560px]:max-w-[11ch] max-[560px]:text-[2.34rem] max-[560px]:leading-[1.06]`}
@@ -269,9 +269,9 @@ export function LandingPage() {
               key={module.title}
               {...reveal(index, reduceMotion)}
             >
-              <div className="overflow-hidden rounded-[24px] border border-[rgb(0_123_95_/_10%)] bg-[#fff8e8] shadow-[inset_0_1px_0_rgb(255_255_255_/_80%)] transition duration-200 group-hover:scale-[1.015]">
+              <div className="grid min-h-[250px] place-items-center overflow-hidden rounded-[24px] border border-[rgb(0_123_95_/_10%)] bg-[#fff8e8] shadow-[inset_0_1px_0_rgb(255_255_255_/_80%)] transition duration-200 group-hover:scale-[1.015] max-[860px]:min-h-[220px]">
                 <Image
-                  className="h-auto w-full"
+                  className="h-auto w-[82%] max-w-[320px]"
                   src={module.iconSrc}
                   alt={`${module.title} module illustrated icon`}
                   width={420}
@@ -301,7 +301,7 @@ export function LandingPage() {
           <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px]">
             <Image
               src="/landing/ordra-operations-hero.png"
-              alt="Operations manager checking ERP information in a Nigerian wholesale workspace"
+              alt="Operations manager checking ERP information in a multi-branch workspace"
               fill
               sizes="(max-width: 980px) 100vw, 46vw"
               className="object-cover opacity-70 saturate-[0.72] contrast-[0.88]"
@@ -310,7 +310,7 @@ export function LandingPage() {
             <div className="absolute right-5 bottom-5 left-5 grid grid-cols-3 gap-3 max-[720px]:grid-cols-1">
               {[
                 ["Stock", "82% reserved"],
-                ["Cash", "NGN trail"],
+                ["Cash", "USD trail"],
                 ["Owner", "Ada next"],
               ].map(([label, value]) => (
                 <div
@@ -340,9 +340,9 @@ export function LandingPage() {
               Owners see the day. Staff see the next move.
             </h2>
             <p className="max-w-[630px] text-[1.05rem] leading-[1.7] text-[rgb(255_246_223_/_72%)]">
-              Ordra is shaped for teams that need accountable work, not another
-              spreadsheet to chase. Stock, invoices, approvals, branches, and
-              cash pressure stay connected.
+              Ordra is shaped for teams that need accountable work across
+              markets, not another spreadsheet to chase. Stock, invoices,
+              approvals, branches, and cash pressure stay connected.
             </p>
             <div className="mt-8 grid gap-4">
               {proof.map(([title, detail, Icon]) => (
@@ -374,7 +374,7 @@ export function LandingPage() {
           <p
             className={`${eyebrowClass} max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
           >
-            <MapPin size={16} aria-hidden="true" />
+            <Globe2 size={16} aria-hidden="true" />
             Pilot access
           </p>
           <h2 className={sectionHeadingClass}>
@@ -382,8 +382,8 @@ export function LandingPage() {
           </h2>
           <p className="mt-5 max-w-[620px] text-[1.05rem] leading-[1.7] text-[var(--muted)]">
             Ordra works best when the first tenant is configured with a real
-            owner, branch scope, warehouse reality, and one workflow worth
-            proving before the whole business moves in.
+            owner, market profile, branch scope, warehouse reality, and one
+            workflow worth proving before the whole business moves in.
           </p>
         </div>
         <div className="rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_42%)] p-5 shadow-[0_28px_90px_rgb(45_35_18_/_12%)] backdrop-blur-xl">
@@ -413,12 +413,12 @@ export function LandingPage() {
             <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
               <label className="grid gap-2">
                 <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  First branch scope
+                  First operating scope
                 </span>
                 <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                  <option>Main branch only</option>
-                  <option>Two to five branches</option>
-                  <option>Multi-state branches</option>
+                  <option>Single branch</option>
+                  <option>Two to five locations</option>
+                  <option>Multi-market operations</option>
                 </select>
               </label>
               <label className="grid gap-2">
@@ -447,8 +447,9 @@ export function LandingPage() {
                 What happens next
               </span>
               <p className="mt-2 mb-0 text-sm leading-[1.6] text-[var(--muted)]">
-                We create the tenant, confirm the first owner, prepare branch
-                and warehouse access, then send controlled invites to the team.
+                We create the tenant, confirm the first owner, apply market and
+                currency settings, prepare branch and warehouse access, then
+                send controlled invites to the team.
               </p>
             </div>
             <button
@@ -467,9 +468,9 @@ export function LandingPage() {
           <div>
             <OrdraLogo tone="ivory" className="h-20 w-auto max-[560px]:h-16" />
             <p className="mt-5 mb-0 max-w-[650px] text-[1.02rem] leading-[1.68] text-[rgb(255_246_223_/_68%)]">
-              ERP for Nigerian businesses that need stock, sales, purchasing,
-              approvals, and cash visibility in one accountable operating
-              surface.
+              ERP for growing operators that need stock, sales, purchasing,
+              approvals, market-aware billing, and cash visibility in one
+              accountable operating surface.
             </p>
           </div>
           <div className="grid gap-5 justify-items-end max-[860px]:justify-items-start">

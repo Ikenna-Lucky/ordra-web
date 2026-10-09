@@ -8,7 +8,6 @@ import {
   ClipboardCheck,
   ExternalLink,
   Globe2,
-  LockKeyhole,
   PackageCheck,
   ShieldCheck,
   UsersRound,
@@ -367,100 +366,75 @@ export function LandingPage() {
       </section>
 
       <section
-        className={`${pageShell} grid grid-cols-[minmax(0,0.68fr)_minmax(0,1fr)] items-center gap-12 py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
+        className={`${pageShell} grid grid-cols-[minmax(0,0.58fr)_minmax(0,1.08fr)] items-center gap-12 py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
         id="pilot"
       >
-        <div>
+        <motion.div {...reveal(0, reduceMotion)}>
           <p
             className={`${eyebrowClass} max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
           >
             <Globe2 size={16} aria-hidden="true" />
-            Pilot access
+            First day inside Ordra
           </p>
           <h2 className={sectionHeadingClass}>
-            Request a controlled Ordra workspace for your first operating team.
+            Start from a prepared workspace, not a blank account.
           </h2>
           <p className="mt-5 max-w-[620px] text-[1.05rem] leading-[1.7] text-[var(--muted)]">
-            Ordra works best when the first tenant is configured with a real
-            owner, market profile, branch scope, warehouse reality, and one
-            workflow worth proving before the whole business moves in.
+            Ordra opens with the market, currency, locations, owner, payment
+            route, and first operating workflow already in place. The first user
+            sees what to control next instead of guessing where setup begins.
           </p>
-        </div>
-        <div className="rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_42%)] p-5 shadow-[0_28px_90px_rgb(45_35_18_/_12%)] backdrop-blur-xl">
-          <form className="grid gap-4">
-            <div className="grid gap-2">
-              <p
-                className={`${displayFont} m-0 text-[1.35rem] font-[420] text-[var(--ink)]`}
+          <div className="mt-8 grid gap-4">
+            {[
+              ["Market profile", "Country, currency, locale, and tax language are already set."],
+              ["First workflow", "The team starts with one real lane, like stock promise to dispatch."],
+              ["Controlled invites", "Owners, roles, locations, and warehouses are prepared before rollout."],
+            ].map(([title, detail]) => (
+              <article
+                className="grid grid-cols-[10px_1fr] gap-4 border-t border-[rgb(16_20_15_/_12%)] pt-4"
+                key={title}
               >
-                Tenant setup request
-              </p>
-              <p className="m-0 max-w-[34rem] text-sm leading-[1.6] text-[var(--muted)]">
-                No open signup. We provision the workspace, attach the first
-                owner, and invite the branch team when the pilot lane is clear.
-              </p>
-            </div>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                First workflow to control
-              </span>
-              <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                <option>Stock promise to dispatch</option>
-                <option>Purchase approval to supplier payment</option>
-                <option>Invoice to bank reconciliation</option>
-                <option>Branch transfers and stock counts</option>
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-              <label className="grid gap-2">
-                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  First operating scope
-                </span>
-                <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                  <option>Single branch</option>
-                  <option>Two to five locations</option>
-                  <option>Multi-market operations</option>
-                </select>
-              </label>
-              <label className="grid gap-2">
-                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  Stock reality
-                </span>
-                <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                  <option>Single warehouse</option>
-                  <option>Multiple warehouses</option>
-                  <option>Warehouse + shop floors</option>
-                </select>
-              </label>
-            </div>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                First workspace owner
-              </span>
-              <input
-                className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
-                placeholder="owner@company.com"
-                type="email"
-              />
-            </label>
-            <div className="rounded-[22px] border border-[rgb(0_123_95_/_18%)] bg-[rgb(255_250_240_/_30%)] p-4">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                What happens next
-              </span>
-              <p className="mt-2 mb-0 text-sm leading-[1.6] text-[var(--muted)]">
-                We create the tenant, confirm the first owner, apply market and
-                currency settings, prepare branch and warehouse access, then
-                send controlled invites to the team.
-              </p>
-            </div>
-            <button
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
-              type="submit"
+                <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
+                <div>
+                  <h3 className="m-0 text-base font-semibold text-[var(--ink)]">
+                    {title}
+                  </h3>
+                  <p className="mt-1 mb-0 leading-[1.55] text-[var(--muted)]">
+                    {detail}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="mt-9 inline-flex flex-wrap gap-3 max-[560px]:w-full">
+            <a
+              className={`${actionBase} bg-[var(--green)] text-white max-[560px]:w-full`}
+              href="/login"
             >
-              <LockKeyhole size={16} aria-hidden="true" />
-              Request workspace invite
-            </button>
-          </form>
-        </div>
+              Enter workspace
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+            <a
+              className={`${actionBase} text-[var(--green)] max-[560px]:w-full`}
+              href="#modules"
+            >
+              Review modules
+            </a>
+          </div>
+        </motion.div>
+        <motion.div
+          className="overflow-hidden rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_52%)] p-3 shadow-[0_30px_100px_rgb(45_35_18_/_14%)] backdrop-blur-xl"
+          {...reveal(1, reduceMotion)}
+        >
+          <Image
+            className="block h-auto w-full rounded-[22px]"
+            src="/landing/ordra-first-day-workspace.png"
+            alt="Generated product screen showing Ordra workspace setup checklist, market profile, first workflow, and recent activity"
+            width={1536}
+            height={864}
+            sizes="(max-width: 1180px) 100vw, 58vw"
+          />
+        </motion.div>
       </section>
 
       <footer className="w-full border-t border-[rgb(255_246_223_/_16%)] bg-[var(--deep)] px-[clamp(1.5rem,5vw,6.5rem)] py-14 text-[var(--ivory)]">
@@ -482,7 +456,7 @@ export function LandingPage() {
                 ["#rail", "Operating flow"],
                 ["#modules", "Modules"],
                 ["#proof", "Controls"],
-                ["#pilot", "Pilot access"],
+                ["#pilot", "First day"],
               ].map(([href, label]) => (
                 <a
                   className="font-extrabold text-[rgb(255_246_223_/_76%)] no-underline hover:text-[var(--acid)]"

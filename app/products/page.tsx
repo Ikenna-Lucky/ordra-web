@@ -9,6 +9,7 @@ import {
   Layers3,
   PackageSearch,
   Ruler,
+  Search,
   Tags,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -33,11 +34,23 @@ type ProductsData = {
   usage: UsageSummary;
 };
 
+type ProductFilter = "all" | "stocked" | "service" | "missing-price" | "inactive";
+
+const productFilters: Array<{ label: string; value: ProductFilter }> = [
+  { label: "All", value: "all" },
+  { label: "Stocked", value: "stocked" },
+  { label: "Service", value: "service" },
+  { label: "Missing price", value: "missing-price" },
+  { label: "Inactive", value: "inactive" },
+];
+
 export default function ProductsPage() {
   const [data, setData] = useState<ProductsData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [productFilter, setProductFilter] = useState<ProductFilter>("all");
+  const [productQuery, setProductQuery] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -77,7 +90,10 @@ export default function ProductsPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildProductsView(data), [data]);
+  const view = useMemo(
+    () => buildProductsView(data, productQuery, productFilter),
+    [data, productFilter, productQuery],
+  );
 
   return (
     <AppShell active="products">
@@ -212,18 +228,47 @@ export default function ProductsPage() {
         </article>
 
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
                 Product register
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                SKU, unit, category, price, and stock readiness from the backend.
+                SKU, unit, category, price, and operating status from the backend.
               </p>
             </div>
             <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
-              {view.productRows.length} visible
+              {view.productRows.length} of {view.productTotal} visible
             </span>
+          </div>
+
+          <div className="mb-4 grid gap-3">
+            <label className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-2 rounded-[12px] border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7] px-3 py-2 text-sm text-[var(--muted)]">
+              <Search size={16} aria-hidden="true" />
+              <input
+                className="min-w-0 bg-transparent text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
+                onChange={(event) => setProductQuery(event.target.value)}
+                placeholder="Search SKU, product, category, or unit"
+                type="search"
+                value={productQuery}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {productFilters.map((filter) => (
+                <button
+                  className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                    productFilter === filter.value
+                      ? "border-[var(--green)] bg-[rgb(0_123_95_/_10%)] text-[var(--green-dark)]"
+                      : "border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] text-[var(--muted)] hover:border-[rgb(0_123_95_/_30%)] hover:text-[var(--green-dark)]"
+                  }`}
+                  key={filter.value}
+                  onClick={() => setProductFilter(filter.value)}
+                  type="button"
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {view.productRows.length > 0 ? (
@@ -290,7 +335,7 @@ export default function ProductsPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Tax and unit coverage
+              Product controls
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.activeTaxCodes} active taxes
@@ -316,7 +361,11 @@ export default function ProductsPage() {
   );
 }
 
-function buildProductsView(data: ProductsData | null) {
+function buildProductsView(
+  data: ProductsData | null,
+  productQuery: string,
+  productFilter: ProductFilter,
+) {
   const products = data?.products ?? [];
   const availability = data?.availability ?? [];
   const activeProducts = products.filter((product) => product.isActive);
@@ -336,6 +385,13 @@ function buildProductsView(data: ProductsData | null) {
   ).length;
   const readyPercent =
     products.length > 0 ? `${Math.round((readyCount / products.length) * 100)}% ready` : "No SKUs";
+  const stockStateByProduct = stockStates(availability);
+  const filteredProducts = filterProducts(
+    products,
+    productQuery,
+    productFilter,
+    stockStateByProduct,
+  );
 
   return {
     activeTaxCodes: String((data?.taxCodes ?? []).filter((tax) => tax.isActive).length),
@@ -377,7 +433,7 @@ function buildProductsView(data: ProductsData | null) {
       note: string;
       value: string;
     }>,
-    productRows: products.slice(0, 10).map((product) => ({
+    productRows: filteredProducts.slice(0, 20).map((product) => ({
       category: product.category?.name ?? "No category",
       id: product.id,
       name: product.name,
@@ -386,10 +442,11 @@ function buildProductsView(data: ProductsData | null) {
           ? "-"
           : formatMoney(product.sellingPriceMinor, product.currencyCode),
       sku: product.sku,
-      state: product.isActive ? "Active" : "Inactive",
+      state: productState(product, stockStateByProduct),
       type: humanize(product.productType),
       unit: product.baseUnit?.code ?? "-",
     })),
+    productTotal: products.length,
     readiness: [
       {
         Icon: CheckCircle2,
@@ -417,8 +474,90 @@ function buildProductsView(data: ProductsData | null) {
       },
     ],
     readyPercent,
-    unitRows: unitRows(products, currency),
+    unitRows: unitRows(products, currency, data?.taxCodes ?? []),
   };
+}
+
+function filterProducts(
+  products: MasterDataProduct[],
+  query: string,
+  filter: ProductFilter,
+  stockStateByProduct: Map<string, string>,
+) {
+  const needle = query.trim().toLowerCase();
+
+  return products.filter((product) => {
+    const hasSearchMatch =
+      needle.length === 0 ||
+      [
+        product.sku,
+        product.name,
+        product.productType,
+        product.baseUnit?.code,
+        product.category?.name,
+        stockStateByProduct.get(product.id),
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(needle));
+
+    if (!hasSearchMatch) {
+      return false;
+    }
+
+    if (filter === "stocked") {
+      return product.productType === "STOCKED";
+    }
+
+    if (filter === "service") {
+      return product.productType === "SERVICE";
+    }
+
+    if (filter === "missing-price") {
+      return (product.sellingPriceMinor ?? 0) <= 0;
+    }
+
+    if (filter === "inactive") {
+      return !product.isActive;
+    }
+
+    return true;
+  });
+}
+
+function stockStates(availability: InventoryAvailabilityRow[]) {
+  const states = new Map<string, string>();
+
+  availability.forEach((row) => {
+    const available = Number(row.availableQty);
+    const reorder = Number(row.product.reorderLevel ?? 0);
+    const current = states.get(row.productId);
+
+    if (reorder > 0 && available <= reorder) {
+      states.set(row.productId, "Low stock");
+      return;
+    }
+
+    if (!current) {
+      states.set(row.productId, "Stock live");
+    }
+  });
+
+  return states;
+}
+
+function productState(
+  product: MasterDataProduct,
+  stockStateByProduct: Map<string, string>,
+) {
+  if (!product.isActive) {
+    return "Inactive";
+  }
+
+  if (product.productType === "SERVICE") {
+    return "Service";
+  }
+
+  return stockStateByProduct.get(product.id) ?? "No balance";
 }
 
 function categoryRows(products: MasterDataProduct[]) {
@@ -467,7 +606,11 @@ function lowStockRows(availability: InventoryAvailabilityRow[]) {
     }));
 }
 
-function unitRows(products: MasterDataProduct[], currency: string) {
+function unitRows(
+  products: MasterDataProduct[],
+  currency: string,
+  taxCodes: MasterDataTaxCode[],
+) {
   const unitCounts = new Map<string, number>();
   products.forEach((product) => {
     const unit = product.baseUnit?.code ?? "No unit";
@@ -496,6 +639,11 @@ function unitRows(products: MasterDataProduct[], currency: string) {
       detail: "Products marked inactive stay out of workflows",
       label: "Inactive SKUs",
       value: String(products.filter((product) => !product.isActive).length),
+    },
+    {
+      detail: "Active tenant tax codes available for sales and finance",
+      label: "Tax codes",
+      value: String(taxCodes.filter((tax) => tax.isActive).length),
     },
   ];
 }
@@ -528,7 +676,9 @@ function EmptyState({ message }: { message: string }) {
 
 function StatusPill({ state }: { state: string }) {
   const normalized = state.toLowerCase();
-  const calm = ["active", "clear", "live"].includes(normalized);
+  const calm =
+    ["active", "clear", "service"].includes(normalized) ||
+    normalized.includes("live");
 
   return (
     <span

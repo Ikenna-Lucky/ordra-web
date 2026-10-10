@@ -7,6 +7,7 @@ import {
   Banknote,
   BookOpenCheck,
   CalendarClock,
+  CheckCircle2,
   CircleDollarSign,
   Landmark,
   ReceiptText,
@@ -46,6 +47,8 @@ type FinanceData = {
   trialBalance: TrialBalance;
   usage: UsageSummary;
 };
+
+type CloseControlSeverity = "clear" | "review" | "blocked";
 
 export default function FinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
@@ -194,21 +197,37 @@ export default function FinancePage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-5 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Close readiness
+              Close controls
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.closeMeta}
-            </span>
+            <RiskPill severity={view.closeSeverity} state={view.closeMeta} />
+          </div>
+
+          <div className="mb-4 grid grid-cols-3 gap-2">
+            <MiniStat label="Blockers" value={String(view.closeBlockers)} />
+            <MiniStat label="Review" value={String(view.closeReviews)} />
+            <MiniStat label="Periods" value={view.closePeriodMeta} />
           </div>
 
           <div className="grid gap-3">
-            {view.closeSteps.map((step, index) => (
+            {view.closeControls.map((step) => (
               <div
                 className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-start gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
                 key={step.label}
               >
-                <span className="inline-flex size-8 items-center justify-center rounded-full bg-[rgb(0_123_95_/_8%)] text-xs font-black text-[var(--green-dark)]">
-                  {index + 1}
+                <span
+                  className={`inline-flex size-8 items-center justify-center rounded-full ${
+                    step.severity === "clear"
+                      ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
+                      : step.severity === "blocked"
+                        ? "bg-[rgb(120_37_16_/_10%)] text-[#8d2d11]"
+                        : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                  }`}
+                >
+                  {step.severity === "clear" ? (
+                    <CheckCircle2 size={17} aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle size={16} aria-hidden="true" />
+                  )}
                 </span>
                 <div>
                   <strong className="block text-sm">{step.label}</strong>
@@ -216,7 +235,7 @@ export default function FinancePage() {
                     {step.detail}
                   </span>
                 </div>
-                <StatusPill state={step.state} />
+                <RiskPill severity={step.severity} state={step.state} />
               </div>
             ))}
           </div>
@@ -356,6 +375,59 @@ function buildFinanceView(data: FinanceData | null) {
   const totalReceivables = data?.receivables.totalOutstandingMinor ?? 0;
   const totalPayables = data?.payables.totalOutstandingMinor ?? 0;
   const netPosition = totalReceivables - totalPayables;
+  const draftDocuments =
+    (data?.usage.operations.draftInvoices ?? 0) +
+    (data?.usage.operations.draftSupplierBills ?? 0);
+  const hasBankStatements = (data?.bankStatements.length ?? 0) > 0;
+  const closeControls = [
+    {
+      detail:
+        unpostedJournals === 0
+          ? "All journals are posted for the open ledger."
+          : `${unpostedJournals} draft or pending journals block period lock.`,
+      label: "Journal lock gate",
+      severity: unpostedJournals === 0 ? "clear" : "blocked",
+      state: unpostedJournals === 0 ? "Clear" : "Blocked",
+    },
+    {
+      detail: `${openPeriods} open / ${data?.usage.finance.lockedAccountingPeriods ?? 0} locked`,
+      label: "Accounting period",
+      severity: openPeriods > 0 ? "clear" : "blocked",
+      state: openPeriods > 0 ? "Open" : "Missing",
+    },
+    {
+      detail: `${data?.usage.operations.draftInvoices ?? 0} draft invoices / ${data?.usage.operations.draftSupplierBills ?? 0} draft bills`,
+      label: "Unposted documents",
+      severity: draftDocuments === 0 ? "clear" : "review",
+      state: draftDocuments === 0 ? "Clear" : "Review",
+    },
+    {
+      detail: hasBankStatements
+        ? `${unmatchedBankLines} bank lines need a match`
+        : "No bank statement has been imported yet.",
+      label: "Bank reconciliation",
+      severity:
+        !hasBankStatements || unmatchedBankLines > 0 ? "review" : "clear",
+      state: hasBankStatements
+        ? unmatchedBankLines === 0
+          ? "Matched"
+          : "Review"
+        : "Waiting",
+    },
+  ] satisfies Array<{
+    detail: string;
+    label: string;
+    severity: CloseControlSeverity;
+    state: string;
+  }>;
+  const closeBlockers = closeControls.filter(
+    (item) => item.severity === "blocked",
+  ).length;
+  const closeReviews = closeControls.filter(
+    (item) => item.severity === "review",
+  ).length;
+  const closeSeverity: CloseControlSeverity =
+    closeBlockers > 0 ? "blocked" : closeReviews > 0 ? "review" : "clear";
 
   return {
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
@@ -390,34 +462,17 @@ function buildFinanceView(data: FinanceData | null) {
     ]
       .sort((a, b) => (a.meta < b.meta ? 1 : -1))
       .slice(0, 5),
-    closeMeta: openPeriods > 0 ? `${openPeriods} open` : "Needs period",
-    closeSteps: [
-      {
-        detail: `${openPeriods} open / ${data?.usage.finance.lockedAccountingPeriods ?? 0} locked`,
-        label: "Accounting period",
-        state: openPeriods > 0 ? "Open" : "Missing",
-      },
-      {
-        detail: `${unpostedJournals} draft or pending journals`,
-        label: "Journal posting",
-        state: unpostedJournals === 0 ? "Clear" : "Review",
-      },
-      {
-        detail: `${data?.usage.operations.draftInvoices ?? 0} draft invoices / ${data?.usage.operations.draftSupplierBills ?? 0} draft bills`,
-        label: "Document posting",
-        state:
-          (data?.usage.operations.draftInvoices ?? 0) +
-            (data?.usage.operations.draftSupplierBills ?? 0) ===
-          0
-            ? "Clear"
-            : "Open",
-      },
-      {
-        detail: `${unmatchedBankLines} bank lines need a match`,
-        label: "Bank matching",
-        state: unmatchedBankLines === 0 ? "Clear" : "Review",
-      },
-    ],
+    closeBlockers,
+    closeControls,
+    closeMeta:
+      closeBlockers > 0
+        ? `${closeBlockers} blocker${closeBlockers === 1 ? "" : "s"}`
+        : closeReviews > 0
+          ? `${closeReviews} review`
+          : "Ready",
+    closePeriodMeta: `${openPeriods}/${data?.usage.finance.lockedAccountingPeriods ?? 0}`,
+    closeReviews,
+    closeSeverity,
     ledgerRows: (data?.journals ?? []).slice(0, 6).map((journal) => ({
       amount: formatMoney(
         journal.lines.reduce((total, line) => total + line.debitMinor, 0),
@@ -629,6 +684,26 @@ function StatusPill({ state }: { state: string }) {
           : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
       }`}
     >
+      {state}
+    </span>
+  );
+}
+
+function RiskPill({
+  severity,
+  state,
+}: {
+  severity: CloseControlSeverity;
+  state: string;
+}) {
+  const styles = {
+    blocked: "bg-[rgb(120_37_16_/_10%)] text-[#8d2d11]",
+    clear: "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]",
+    review: "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]",
+  };
+
+  return (
+    <span className={`rounded-full px-3 py-1 text-xs font-bold ${styles[severity]}`}>
       {state}
     </span>
   );

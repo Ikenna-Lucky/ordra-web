@@ -1,6 +1,13 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api";
 
+export type ApiFetchOptions = Omit<RequestInit, "body" | "headers"> & {
+  accessToken?: string;
+  body?: unknown;
+  headers?: HeadersInit;
+  query?: Record<string, boolean | number | string | undefined>;
+};
+
 export type ApiEnvelope<T> = {
   data: T;
 };
@@ -11,4 +18,1335 @@ export type ApiErrorPayload = {
     message: string;
     details?: unknown;
   };
+};
+
+export class ApiError extends Error {
+  code: string;
+  details?: unknown;
+  status: number;
+
+  constructor(status: number, payload: ApiErrorPayload) {
+    super(payload.error.message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = payload.error.code;
+    this.details = payload.error.details;
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const { accessToken, body, headers, query, ...init } = options;
+  const url = apiUrl(path, query);
+  const requestHeaders = new Headers(headers);
+
+  if (accessToken) {
+    requestHeaders.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  if (body !== undefined && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(url, {
+    ...init,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: requestHeaders,
+  });
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({
+      error: {
+        code: "HTTP_ERROR",
+        message: `Request failed with status ${response.status}`,
+      },
+    }))) as ApiErrorPayload;
+
+    throw new ApiError(response.status, payload);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+export function apiUrl(
+  path: string,
+  query?: ApiFetchOptions["query"],
+): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = new URL(`${API_BASE_URL}${normalizedPath}`);
+
+  if (query) {
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined) {
+        url.searchParams.set(key, String(value));
+      }
+    });
+  }
+
+  return url.toString();
+}
+
+export type PaginatedResponse<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export type LoginRequest = {
+  tenantSlug: string;
+  email: string;
+  password: string;
+};
+
+export type LoginResponse = {
+  accessToken: string;
+  expiresAt: string;
+  tenantId: string;
+  userId: string;
+};
+
+export type CurrentUserContext = {
+  session: {
+    id: string;
+    expiresAt: string;
+    createdAt: string;
+  };
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+  };
+  tenant: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    countryCode: string;
+    baseCurrency: string;
+    marketProfile?: {
+      code: string;
+      name: string;
+    } | null;
+    marketSettings?: TenantMarketSettings | null;
+    subscription?: unknown;
+  };
+  permissions: string[];
+  membership: {
+    id: string;
+    status: string;
+    roles: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      isSystem: boolean;
+    }>;
+    branchScopes: Array<{
+      id: string;
+      name: string;
+      code: string;
+      isActive: boolean;
+    }>;
+    warehouseScopes: Array<{
+      id: string;
+      branchId: string;
+      name: string;
+      code: string;
+      isActive: boolean;
+    }>;
+  };
+};
+
+export type TenantMarketSettings = {
+  countryCode: string;
+  baseCurrency: string;
+  timezone: string;
+  locale: string;
+  taxLabel: string;
+  market?: {
+    id?: string | null;
+    code: string;
+    name: string;
+  } | null;
+  supportedCurrencies?: string[];
+  enabledPaymentProviders?: string[];
+  invoiceCompliance?: Record<string, unknown>;
+  marketProfile?: {
+    code: string;
+    name: string;
+  } | null;
+};
+
+export type TenantHealthSummary = {
+  tenant: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    countryCode: string;
+    baseCurrency: string;
+    createdAt: string;
+  };
+  users: {
+    activeMembershipCount: number;
+    disabledMembershipCount: number;
+  };
+  structure: {
+    branchCount: number;
+    warehouseCount: number;
+  };
+  jobs: {
+    failedJobCount: number;
+    queuedJobCount: number;
+  };
+  communication: {
+    failedEmailDispatchCount: number;
+  };
+  queuedWork: {
+    queuedExportCount: number;
+    queuedDocumentRenderCount: number;
+    queuedReportSnapshotCount: number;
+  };
+};
+
+export type TenantStructure = {
+  id: string;
+  name: string;
+  slug: string;
+  countryCode: string;
+  baseCurrency: string;
+  branches: Array<{
+    id: string;
+    code: string;
+    name: string;
+    isActive: boolean;
+  }>;
+  warehouses: Array<{
+    id: string;
+    branchId: string;
+    code: string;
+    name: string;
+    isActive: boolean;
+  }>;
+};
+
+export type MasterDataUnit = {
+  id: string;
+  code: string;
+  name: string;
+  baseDimension: string;
+  isActive: boolean;
+};
+
+export type MasterDataCustomer = {
+  id: string;
+  name: string;
+  code?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  countryCode: string;
+  currencyCode: string;
+  paymentTermsDays: number;
+  isActive: boolean;
+};
+
+export type MasterDataSupplier = MasterDataCustomer;
+
+export type MasterDataProduct = {
+  id: string;
+  sku: string;
+  name: string;
+  productType: string;
+  sellingPriceMinor?: number | null;
+  currencyCode: string;
+  reorderLevel: string | number;
+  isActive: boolean;
+  baseUnitId: string;
+  baseUnit: MasterDataUnit;
+  category?: {
+    id: string;
+    code?: string | null;
+    name: string;
+  } | null;
+};
+
+export type MasterDataTaxCode = {
+  id: string;
+  code: string;
+  name: string;
+  taxType: string;
+  rateBasisPoints?: number | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  isActive: boolean;
+};
+
+export type InventoryAvailabilityRow = {
+  id: string;
+  productId: string;
+  warehouseId: string;
+  onHandQty: string | number;
+  reservedQty: string | number;
+  quarantinedQty: string | number;
+  availableQty: string | number;
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+    productType: string;
+    reorderLevel?: string | number;
+    baseUnit?: {
+      code: string;
+      name: string;
+    } | null;
+    category?: {
+      code: string;
+      name: string;
+    } | null;
+  };
+  warehouse: {
+    id: string;
+    code: string;
+    name: string;
+    branch?: {
+      id: string;
+      code: string;
+      name: string;
+    } | null;
+  };
+};
+
+export type InventoryUser = {
+  id: string;
+  email: string;
+  displayName: string | null;
+};
+
+export type InventoryReservation = {
+  id: string;
+  productId: string;
+  warehouseId: string;
+  quantity: string | number;
+  releasedQty: string | number;
+  consumedQty: string | number;
+  status: string;
+  sourceType: string;
+  sourceId?: string | null;
+  sourceLineId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  releasedAt?: string | null;
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+  };
+  warehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  createdByUser?: InventoryUser | null;
+};
+
+export type InventoryTransfer = {
+  id: string;
+  reference: string;
+  sourceWarehouseId: string;
+  destinationWarehouseId: string;
+  status: string;
+  dispatchedAt?: string | null;
+  receivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  sourceWarehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  destinationWarehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  lines: Array<{
+    id: string;
+    productId: string;
+    requestedQty: string | number;
+    dispatchedQty: string | number;
+    receivedQty: string | number;
+    resolvedLossQty: string | number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type InventoryStockCount = {
+  id: string;
+  reference: string;
+  warehouseId: string;
+  status: string;
+  countStartedAt?: string | null;
+  postedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  warehouse: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  countedByUser?: InventoryUser | null;
+  postedByUser?: InventoryUser | null;
+  lines: Array<{
+    id: string;
+    productId: string;
+    systemQtySnapshot: string | number;
+    physicalQty?: string | number | null;
+    varianceQty?: string | number | null;
+    reason?: string | null;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type SalesControlSummary = {
+  period: string;
+  orderCount: number;
+  pendingApprovalCount: number;
+  approvedAwaitingReservationCount: number;
+  dispatchCount: number;
+  returnCount: number;
+  invoicedMinor: number;
+  creditedMinor: number;
+  netSalesMinor: number;
+  paymentReceivedMinor: number;
+  invoiceOutstandingMinor: number;
+  openInvoiceCount: number;
+  overdueInvoiceCount: number;
+};
+
+export type SalesPartner = {
+  id: string;
+  name: string;
+  code?: string | null;
+  currencyCode?: string;
+};
+
+export type SalesWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type SalesBranch = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type SalesOrder = {
+  id: string;
+  reference: string;
+  customerId: string;
+  branchId: string;
+  warehouseId: string;
+  status: string;
+  approvalStatus: string;
+  reservationStatus: string;
+  orderDate: string;
+  dueDate?: string | null;
+  currencyCode: string;
+  subtotalMinor: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  createdAt: string;
+  updatedAt: string;
+  createdByUser?: {
+    id: string;
+    email: string;
+    displayName: string | null;
+  } | null;
+  customer: SalesPartner;
+  branch: SalesBranch;
+  warehouse: SalesWarehouse;
+  lines: Array<{
+    id: string;
+    productId: string;
+    descriptionSnapshot: string;
+    orderedQty: string | number;
+    reservedQty: string | number;
+    dispatchedQty: string | number;
+    cancelledQty: string | number;
+    unitPriceMinor: number;
+    lineTotalMinor: number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+    unit: {
+      id: string;
+      code: string;
+      name: string;
+    };
+  }>;
+  approvalEvents?: Array<{
+    id: string;
+    decision: string;
+    decisionNote?: string | null;
+    createdAt: string;
+    decidedByUser?: {
+      id: string;
+      email: string;
+      displayName: string | null;
+    } | null;
+  }>;
+};
+
+export type SalesInvoice = {
+  id: string;
+  reference: string;
+  status: string;
+  paymentStatus: string;
+  externalValidationStatus: string;
+  invoiceDate: string;
+  dueDate: string;
+  currencyCode: string;
+  grandTotalMinor: number;
+  outstandingMinor: number;
+  customer: SalesPartner;
+  salesOrder: {
+    id: string;
+    reference: string;
+  };
+  dispatch: {
+    id: string;
+    reference: string;
+  };
+  paymentAllocations?: Array<{
+    id: string;
+    amountMinor: number;
+    customerPayment: SalesPayment;
+  }>;
+};
+
+export type SalesPayment = {
+  id: string;
+  reference: string;
+  paymentDate: string;
+  method: string;
+  status: string;
+  currencyCode: string;
+  amountMinor: number;
+  unappliedMinor: number;
+  customer: SalesPartner;
+};
+
+export type SalesReturn = {
+  id: string;
+  reference: string;
+  returnType: string;
+  sourceType: string;
+  sourceId: string;
+  status: string;
+  reason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  partner: SalesPartner;
+  creditNote?: CreditNote | null;
+  lines: Array<{
+    id: string;
+    requestedQty: string | number;
+    receivedQty: string | number;
+    restockedQty: string | number;
+    writtenOffQty: string | number;
+    creditedQty: string | number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type CreditNote = {
+  id: string;
+  reference: string;
+  status: string;
+  creditNoteDate: string;
+  currencyCode: string;
+  subtotalMinor: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  postedAt?: string | null;
+  reason?: string | null;
+  customer: SalesPartner;
+  invoice: SalesInvoice;
+  returnRecord: {
+    id: string;
+    reference: string;
+    status: string;
+  };
+  lines: Array<{
+    id: string;
+    descriptionSnapshot: string;
+    quantity: string | number;
+    unitPriceMinor: number;
+    lineTotalMinor: number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type SalesFulfilmentExceptions = {
+  period: string;
+  approvalQueue: Array<{
+    orderId: string;
+    reference: string;
+    customerName: string;
+    warehouseName: string;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  reservationQueue: Array<{
+    orderId: string;
+    reference: string;
+    customerName: string;
+    warehouseName: string;
+    reservationStatus: string;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  shippedNotInvoiced: Array<{
+    dispatchId: string;
+    reference: string;
+    orderReference: string;
+    customerName: string;
+    warehouseName: string;
+    postedAt: string;
+  }>;
+  returnsAwaitingCredit: Array<{
+    returnId: string;
+    reference: string;
+    customerName: string;
+    createdAt: string;
+  }>;
+};
+
+export type SalesReceivablesAging = {
+  asOfDate: string;
+  currentMinor: number;
+  days1To30Minor: number;
+  days31To60Minor: number;
+  days61To90Minor: number;
+  over90Minor: number;
+  totalOutstandingMinor: number;
+  invoices: Array<{
+    invoiceId: string;
+    reference: string;
+    customerId: string;
+    customerName: string;
+    invoiceDate: string;
+    dueDate: string;
+    currencyCode: string;
+    outstandingMinor: number;
+    daysOverdue: number;
+    paymentStatus: string;
+  }>;
+};
+
+export type CreateSalesOrderRequest = {
+  reference: string;
+  customerId: string;
+  branchId: string;
+  warehouseId: string;
+  orderDate?: string;
+  dueDate?: string;
+  currencyCode?: string;
+  lines: Array<{
+    productId: string;
+    orderedQty: number;
+    unitId?: string;
+    unitPriceMinor: number;
+    discountMinor?: number;
+    taxCodeId?: string;
+  }>;
+};
+
+export type PurchasingControlSummary = {
+  period: string;
+  orderCount: number;
+  pendingApprovalCount: number;
+  approvedAwaitingReceiptCount: number;
+  partiallyReceivedCount: number;
+  receiptCount: number;
+  billedMinor: number;
+  paymentMadeMinor: number;
+  billOutstandingMinor: number;
+  openBillCount: number;
+  overdueBillCount: number;
+};
+
+export type PurchasePartner = {
+  id: string;
+  name: string;
+  code?: string | null;
+  currencyCode?: string;
+};
+
+export type PurchaseWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type PurchaseBranch = {
+  id: string;
+  code: string;
+  name: string;
+};
+
+export type PurchaseOrder = {
+  id: string;
+  reference: string;
+  supplierId: string;
+  branchId: string;
+  warehouseId: string;
+  status: string;
+  approvalStatus: string;
+  orderDate: string;
+  expectedDate?: string | null;
+  currencyCode: string;
+  subtotalMinor: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  createdAt: string;
+  updatedAt: string;
+  supplier: PurchasePartner;
+  branch: PurchaseBranch;
+  warehouse: PurchaseWarehouse;
+  lines: Array<{
+    id: string;
+    productId: string;
+    descriptionSnapshot: string;
+    orderedQty: string | number;
+    receivedQty: string | number;
+    cancelledQty: string | number;
+    unitCostMinor: number;
+    lineTotalMinor: number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+    unit: {
+      id: string;
+      code: string;
+      name: string;
+    };
+  }>;
+  receipts?: PurchaseReceipt[];
+  approvalEvents?: Array<{
+    id: string;
+    decision: string;
+    decisionNote?: string | null;
+    createdAt: string;
+    decidedByUser?: {
+      id: string;
+      email: string;
+      displayName: string | null;
+    } | null;
+  }>;
+};
+
+export type PurchaseReceipt = {
+  id: string;
+  reference: string;
+  purchaseOrderId?: string;
+  status: string;
+  receivedAt: string;
+  note?: string | null;
+  warehouse: PurchaseWarehouse;
+  supplierBill?: SupplierBill | null;
+  lines?: Array<{
+    id: string;
+    productId: string;
+    quantity: string | number;
+    billedQty: string | number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type SupplierBill = {
+  id: string;
+  reference: string;
+  supplierInvoiceReference?: string | null;
+  status: string;
+  paymentStatus: string;
+  billDate: string;
+  dueDate: string;
+  currencyCode: string;
+  grandTotalMinor: number;
+  outstandingMinor: number;
+  supplier: PurchasePartner;
+  purchaseOrder: {
+    id: string;
+    reference: string;
+    branch?: PurchaseBranch;
+    warehouse?: PurchaseWarehouse;
+  };
+  purchaseReceipt: {
+    id: string;
+    reference: string;
+    warehouse?: PurchaseWarehouse;
+  };
+};
+
+export type SupplierPayment = {
+  id: string;
+  reference: string;
+  paymentDate: string;
+  method: string;
+  status: string;
+  currencyCode: string;
+  amountMinor: number;
+  unappliedMinor: number;
+  supplier: PurchasePartner;
+  allocations?: Array<{
+    id: string;
+    amountMinor: number;
+    supplierBill: SupplierBill;
+  }>;
+};
+
+export type ReceivePurchaseOrderRequest = {
+  reference: string;
+  receivedAt?: string;
+  note?: string;
+  lines: Array<{
+    purchaseOrderLineId: string;
+    receivedQty: number;
+  }>;
+};
+
+export type GenerateSupplierBillRequest = {
+  reference: string;
+  supplierInvoiceReference?: string;
+  billDate?: string;
+  dueDate?: string;
+};
+
+export type CreatePurchaseOrderRequest = {
+  reference: string;
+  supplierId: string;
+  branchId: string;
+  warehouseId: string;
+  orderDate?: string;
+  expectedDate?: string;
+  currencyCode?: string;
+  lines: Array<{
+    productId: string;
+    orderedQty: number;
+    unitId?: string;
+    unitCostMinor: number;
+    taxCodeId?: string;
+  }>;
+};
+
+export type RecordSupplierPaymentRequest = {
+  amountMinor: number;
+  bankAccountId?: string;
+  method?: string;
+  note?: string;
+  paymentDate?: string;
+  reference: string;
+};
+
+export type PurchasingExceptions = {
+  period: string;
+  approvalQueue: Array<{
+    purchaseOrderId: string;
+    reference: string;
+    supplierName: string;
+    warehouseName: string;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  receivingQueue: Array<{
+    purchaseOrderId: string;
+    reference: string;
+    supplierName: string;
+    warehouseName: string;
+    status: string;
+    expectedDate?: string | null;
+    grandTotalMinor: number;
+    createdAt: string;
+  }>;
+  receivedNotBilled: Array<{
+    purchaseReceiptId: string;
+    reference: string;
+    purchaseOrderReference: string;
+    supplierName: string;
+    warehouseName: string;
+    receivedAt: string;
+  }>;
+  overduePayables: Array<{
+    supplierBillId: string;
+    reference: string;
+    supplierName: string;
+    dueDate: string;
+    outstandingMinor: number;
+    daysOverdue: number;
+  }>;
+};
+
+export type PayablesAging = {
+  asOfDate: string;
+  currentMinor: number;
+  days1To30Minor: number;
+  days31To60Minor: number;
+  days61To90Minor: number;
+  over90Minor: number;
+  totalOutstandingMinor: number;
+  bills: Array<{
+    supplierBillId: string;
+    reference: string;
+    supplierId: string;
+    supplierName: string;
+    billDate: string;
+    dueDate: string;
+    currencyCode: string;
+    outstandingMinor: number;
+    daysOverdue: number;
+    paymentStatus: string;
+  }>;
+};
+
+export type AccountingPeriod = {
+  id: string;
+  name: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  lockedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Journal = {
+  id: string;
+  reference: string;
+  journalType: string;
+  status: string;
+  sourceType: string;
+  sourceId?: string | null;
+  journalDate: string;
+  postedAt?: string | null;
+  memo?: string | null;
+  period: AccountingPeriod;
+  lines: Array<{
+    id: string;
+    accountId: string;
+    debitMinor: number;
+    creditMinor: number;
+    memo?: string | null;
+    account: {
+      id: string;
+      code: string;
+      name: string;
+      accountType: string;
+    };
+    partner?: SalesPartner | null;
+    product?: {
+      id: string;
+      sku: string;
+      name: string;
+    } | null;
+  }>;
+};
+
+export type TrialBalance = {
+  period: {
+    startDate: string | null;
+    endDate: string | null;
+    asOfDate: string | null;
+  };
+  totalDebitMinor: number;
+  totalCreditMinor: number;
+  isBalanced: boolean;
+  accounts: Array<{
+    accountId: string;
+    code: string;
+    name: string;
+    accountType: string;
+    debitMinor: number;
+    creditMinor: number;
+    netDebitMinor: number;
+    netCreditMinor: number;
+  }>;
+};
+
+export type BankStatement = {
+  id: string;
+  reference: string;
+  periodStart: string;
+  periodEnd: string;
+  currencyCode: string;
+  openingBalanceMinor?: number | null;
+  closingBalanceMinor?: number | null;
+  status: string;
+  bankAccount: {
+    id: string;
+    name: string;
+    bankName?: string | null;
+    accountNumberMasked?: string | null;
+    currencyCode: string;
+  };
+  lines: Array<{
+    id: string;
+    transactionDate: string;
+    direction: string;
+    amountMinor: number;
+    matchedAmountMinor: number;
+    status: string;
+    description?: string | null;
+    externalReference?: string | null;
+  }>;
+};
+
+export type UsageSummary = {
+  tenantId: string;
+  generatedAt: string;
+  users: {
+    activeMemberships: number;
+    invitedMemberships: number;
+    disabledMemberships: number;
+  };
+  structure: {
+    activeBranches: number;
+    activeWarehouses: number;
+  };
+  masterData: {
+    stockedProducts: number;
+    serviceProducts: number;
+    activeCustomers: number;
+    activeSuppliers: number;
+  };
+  inventory: {
+    stockBalanceRows: number;
+    productsWithStockBalances: number;
+  };
+  operations: {
+    openSalesOrders: number;
+    openPurchaseOrders: number;
+    draftInvoices: number;
+    postedInvoices: number;
+    draftSupplierBills: number;
+    postedSupplierBills: number;
+  };
+  finance: {
+    openAccountingPeriods: number;
+    lockedAccountingPeriods: number;
+    postedJournals: number;
+  };
+  workload: {
+    backgroundJobs: Record<string, number>;
+    exportJobs: number;
+    documentRenders: number;
+    emailDispatches: number;
+    reportSnapshots: number;
+  };
+  storage: {
+    storedFiles: number;
+    storedFileSizeBytes: number;
+  };
+};
+
+export const ordraApi = {
+  login: (body: LoginRequest) =>
+    apiFetch<LoginResponse>("/auth/login", { method: "POST", body }),
+  me: (accessToken: string) =>
+    apiFetch<CurrentUserContext>("/auth/me", { accessToken }),
+  tenantHealth: (accessToken: string) =>
+    apiFetch<TenantHealthSummary>("/tenants/current/health-summary", {
+      accessToken,
+    }),
+  tenantMarketSettings: (accessToken: string) =>
+    apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
+      accessToken,
+    }),
+  tenantStructure: (accessToken: string) =>
+    apiFetch<TenantStructure>("/tenants/current/structure", { accessToken }),
+  masterDataCustomers: (accessToken: string) =>
+    apiFetch<MasterDataCustomer[]>("/master-data/customers", { accessToken }),
+  masterDataSuppliers: (accessToken: string) =>
+    apiFetch<MasterDataSupplier[]>("/master-data/suppliers", { accessToken }),
+  masterDataProducts: (accessToken: string) =>
+    apiFetch<MasterDataProduct[]>("/master-data/products", { accessToken }),
+  masterDataTaxCodes: (accessToken: string) =>
+    apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
+  inventoryAvailability: (accessToken: string) =>
+    apiFetch<InventoryAvailabilityRow[]>("/inventory/availability", {
+      accessToken,
+    }),
+  inventoryReservations: (accessToken: string) =>
+    apiFetch<InventoryReservation[]>("/inventory/reservations", {
+      accessToken,
+    }),
+  inventoryTransfers: (accessToken: string) =>
+    apiFetch<InventoryTransfer[]>("/inventory/transfers", { accessToken }),
+  inventoryCounts: (accessToken: string) =>
+    apiFetch<InventoryStockCount[]>("/inventory/counts", { accessToken }),
+  salesControlSummary: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<SalesControlSummary>("/sales/reports/control-summary", {
+      accessToken,
+      query,
+    }),
+  salesOrders: (accessToken: string) =>
+    apiFetch<SalesOrder[]>("/sales/orders", { accessToken }),
+  salesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}`, { accessToken }),
+  createSalesOrder: (accessToken: string, body: CreateSalesOrderRequest) =>
+    apiFetch<SalesOrder>("/sales/orders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  submitSalesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  approveSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  reserveSalesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<{
+      order: SalesOrder;
+      reservations: unknown[];
+      shortages: Array<{
+        availableQty: string;
+        productId: string;
+        requiredQty: string;
+        salesOrderLineId: string;
+      }>;
+    }>(`/sales/orders/${orderId}/reserve`, {
+      accessToken,
+      method: "POST",
+    }),
+  dispatchSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { note?: string; reference: string },
+  ) =>
+    apiFetch<unknown>(`/sales/orders/${orderId}/dispatch`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  generateInvoiceFromDispatch: (
+    accessToken: string,
+    dispatchId: string,
+    body: { dueDate?: string; invoiceDate?: string; reference: string },
+  ) =>
+    apiFetch<SalesInvoice>(`/sales/dispatches/${dispatchId}/invoice`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  salesInvoices: (accessToken: string) =>
+    apiFetch<SalesInvoice[]>("/sales/invoices", { accessToken }),
+  postSalesInvoice: (accessToken: string, invoiceId: string) =>
+    apiFetch<{ invoice: SalesInvoice; journal: unknown }>(
+      `/sales/invoices/${invoiceId}/post`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
+  recordInvoicePayment: (
+    accessToken: string,
+    invoiceId: string,
+    body: {
+      amountMinor: number;
+      method?: string;
+      note?: string;
+      paymentDate?: string;
+      reference: string;
+    },
+  ) =>
+    apiFetch<{ invoice: SalesInvoice; journal: unknown; payment: SalesPayment }>(
+      `/sales/invoices/${invoiceId}/payments`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
+  salesPayments: (accessToken: string) =>
+    apiFetch<SalesPayment[]>("/sales/payments", { accessToken }),
+  salesReturns: (accessToken: string) =>
+    apiFetch<SalesReturn[]>("/sales/returns", { accessToken }),
+  salesCreditNotes: (accessToken: string) =>
+    apiFetch<CreditNote[]>("/sales/credit-notes", { accessToken }),
+  salesFulfilmentExceptions: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<SalesFulfilmentExceptions>(
+      "/sales/reports/fulfilment-exceptions",
+      { accessToken, query },
+    ),
+  salesReceivablesAging: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<SalesReceivablesAging>("/sales/reports/receivables-aging", {
+      accessToken,
+      query,
+    }),
+  purchasingControlSummary: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<PurchasingControlSummary>(
+      "/purchasing/reports/control-summary",
+      {
+        accessToken,
+        query,
+      },
+    ),
+  purchaseOrders: (accessToken: string) =>
+    apiFetch<PurchaseOrder[]>("/purchasing/orders", { accessToken }),
+  createPurchaseOrder: (
+    accessToken: string,
+    body: CreatePurchaseOrderRequest,
+  ) =>
+    apiFetch<PurchaseOrder>("/purchasing/orders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  purchaseOrder: (accessToken: string, orderId: string) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, { accessToken }),
+  submitPurchaseOrder: (accessToken: string, orderId: string) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  approvePurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  receivePurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: ReceivePurchaseOrderRequest,
+  ) =>
+    apiFetch<{ order: PurchaseOrder; receipt: PurchaseReceipt }>(
+      `/purchasing/orders/${orderId}/receive`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
+  supplierBills: (accessToken: string) =>
+    apiFetch<SupplierBill[]>("/purchasing/supplier-bills", { accessToken }),
+  generateSupplierBillFromReceipt: (
+    accessToken: string,
+    receiptId: string,
+    body: GenerateSupplierBillRequest,
+  ) =>
+    apiFetch<SupplierBill>(`/purchasing/receipts/${receiptId}/bill`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  postSupplierBill: (accessToken: string, billId: string) =>
+    apiFetch<{ supplierBill: SupplierBill; journal: unknown }>(
+      `/purchasing/supplier-bills/${billId}/post`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
+  recordSupplierPayment: (
+    accessToken: string,
+    billId: string,
+    body: RecordSupplierPaymentRequest,
+  ) =>
+    apiFetch<{
+      journal: unknown;
+      payment: SupplierPayment;
+      supplierBill: SupplierBill;
+    }>(`/purchasing/supplier-bills/${billId}/payments`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  supplierPayments: (accessToken: string) =>
+    apiFetch<SupplierPayment[]>("/purchasing/payments", { accessToken }),
+  purchasingExceptions: (
+    accessToken: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<PurchasingExceptions>(
+      "/purchasing/reports/purchasing-exceptions",
+      { accessToken, query },
+    ),
+  payablesAging: (accessToken: string, query?: ApiFetchOptions["query"]) =>
+    apiFetch<PayablesAging>("/purchasing/reports/payables-aging", {
+      accessToken,
+      query,
+    }),
+  accountingPeriods: (accessToken: string) =>
+    apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),
+  financeJournals: (accessToken: string) =>
+    apiFetch<Journal[]>("/finance/journals", { accessToken }),
+  trialBalance: (accessToken: string, query?: ApiFetchOptions["query"]) =>
+    apiFetch<TrialBalance>("/finance/reports/trial-balance", {
+      accessToken,
+      query,
+    }),
+  bankStatements: (accessToken: string) =>
+    apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),
+  usageSummary: (accessToken: string) =>
+    apiFetch<UsageSummary>("/operations/usage-summary", { accessToken }),
 };

@@ -7,8 +7,7 @@ import {
   Building2,
   ClipboardCheck,
   ExternalLink,
-  LockKeyhole,
-  MapPin,
+  Globe2,
   PackageCheck,
   ShieldCheck,
   UsersRound,
@@ -74,9 +73,9 @@ const proof: Array<[string, string, LucideIcon]> = [
     ClipboardCheck,
   ],
   [
-    "Nigeria-ready",
-    "Naira values, local payment flows, branches, warehouses, and practical exports.",
-    MapPin,
+    "Market-aware",
+    "Currencies, payment providers, document rules, and tenant settings adapt by market.",
+    Globe2,
   ],
 ];
 
@@ -97,6 +96,57 @@ export function LandingPage() {
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--foreground)]">
+      <header
+        className={`${pageShell} fixed inset-x-0 top-4 z-[100] grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:left-[clamp(1.5rem,5vw,6.5rem)] max-[560px]:right-auto max-[560px]:w-auto max-[560px]:min-h-[58px] max-[560px]:grid-cols-[auto] max-[560px]:px-4`}
+        aria-label="Site header"
+      >
+        <a
+          href="#top"
+          className="inline-flex items-center"
+          aria-label="Ordra home"
+        >
+          <OrdraLogo
+            tone="primary"
+            priority
+            className="h-[68px] w-auto max-[860px]:h-[54px] max-[560px]:h-[46px]"
+          />
+        </a>
+        <nav
+          className="inline-flex items-center justify-center gap-6 max-[860px]:hidden"
+          aria-label="Primary navigation"
+        >
+          {[
+            ["#rail", "Handoff rail"],
+            ["#modules", "Modules"],
+            ["#proof", "Proof"],
+            ["#pilot", "Access"],
+          ].map(([href, label]) => (
+            <a
+              key={href}
+              className={`${displayFont} text-[1.05rem] font-medium text-[#596154] no-underline hover:text-[var(--ink)]`}
+              href={href}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="inline-flex items-center justify-end gap-2 max-[560px]:hidden">
+          <a
+            className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)]`}
+            href="/login"
+          >
+            Login
+            <ExternalLink size={15} aria-hidden="true" />
+          </a>
+          <a
+            className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`}
+            href="/request-access"
+          >
+            Request access
+            <ArrowRight size={16} aria-hidden="true" />
+          </a>
+        </div>
+      </header>
       <section
         className="relative isolate min-h-screen overflow-hidden bg-[var(--deep)] text-[var(--ivory)]"
         id="top"
@@ -117,58 +167,6 @@ export function LandingPage() {
         </video>
         <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_84%)_0%,rgb(5_12_9_/_62%)_46%,rgb(5_12_9_/_28%)_100%),linear-gradient(0deg,rgb(5_12_9_/_82%)_0%,transparent_42%,rgb(5_12_9_/_42%)_100%)]" />
 
-        <header
-          className={`${pageShell} fixed inset-x-0 top-4 z-20 grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:left-[clamp(1.5rem,5vw,6.5rem)] max-[560px]:right-auto max-[560px]:w-auto max-[560px]:min-h-[58px] max-[560px]:grid-cols-[auto] max-[560px]:px-4`}
-          aria-label="Site header"
-        >
-          <a
-            href="#top"
-            className="inline-flex items-center"
-            aria-label="Ordra home"
-          >
-            <OrdraLogo
-              tone="primary"
-              priority
-              className="h-[68px] w-auto max-[860px]:h-[54px] max-[560px]:h-[46px]"
-            />
-          </a>
-          <nav
-            className="inline-flex items-center justify-center gap-6 max-[860px]:hidden"
-            aria-label="Primary navigation"
-          >
-            {[
-              ["#rail", "Handoff rail"],
-              ["#modules", "Modules"],
-              ["#proof", "Proof"],
-              ["#pilot", "Access"],
-            ].map(([href, label]) => (
-              <a
-                key={href}
-                className={`${displayFont} text-[1.05rem] font-medium text-[#596154] no-underline hover:text-[var(--ink)]`}
-                href={href}
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
-          <div className="inline-flex items-center justify-end gap-2 max-[560px]:hidden">
-            <a
-              className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)]`}
-              href="/login"
-            >
-              Login
-              <ExternalLink size={15} aria-hidden="true" />
-            </a>
-            <a
-              className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`}
-              href="#pilot"
-            >
-              Request access
-              <ArrowRight size={16} aria-hidden="true" />
-            </a>
-          </div>
-        </header>
-
         <div
           className={`${pageShell} grid min-h-screen grid-cols-[minmax(0,0.68fr)_minmax(260px,0.32fr)] items-end gap-8 pt-40 pb-35 max-[1180px]:min-h-0 max-[1180px]:grid-cols-1 max-[860px]:gap-6 max-[860px]:pt-8 max-[860px]:pb-12`}
         >
@@ -180,7 +178,7 @@ export function LandingPage() {
               className={`${eyebrowClass} text-[var(--acid)] max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
             >
               <ShieldCheck size={16} aria-hidden="true" />
-              Nigeria-first operating system
+              Global-ready operating system
             </p>
             <h1
               className={`${displayFont} mt-4 max-w-[840px] text-[4.65rem] font-[430] leading-[1.02] tracking-0 text-[rgb(255_246_223_/_94%)] max-[1180px]:text-[4rem] max-[860px]:text-[3rem] max-[560px]:max-w-[11ch] max-[560px]:text-[2.34rem] max-[560px]:leading-[1.06]`}
@@ -196,9 +194,9 @@ export function LandingPage() {
             <div className="mt-10 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:max-w-[330px]">
               <a
                 className={`${actionBase} bg-[var(--green)] text-white max-[860px]:w-full`}
-                href="#pilot"
+                href="/request-access"
               >
-                Request pilot access
+                Request access
                 <ArrowRight size={16} aria-hidden="true" />
               </a>
               <a
@@ -277,9 +275,9 @@ export function LandingPage() {
               key={module.title}
               {...reveal(index, reduceMotion)}
             >
-              <div className="overflow-hidden rounded-[24px] border border-[rgb(0_123_95_/_10%)] bg-[#fff8e8] shadow-[inset_0_1px_0_rgb(255_255_255_/_80%)] transition duration-200 group-hover:scale-[1.015]">
+              <div className="grid min-h-[250px] place-items-center overflow-hidden rounded-[24px] border border-[rgb(0_123_95_/_10%)] bg-[#fff8e8] shadow-[inset_0_1px_0_rgb(255_255_255_/_80%)] transition duration-200 group-hover:scale-[1.015] max-[860px]:min-h-[220px]">
                 <Image
-                  className="h-auto w-full"
+                  className="h-auto w-[82%] max-w-[320px]"
                   src={module.iconSrc}
                   alt={`${module.title} module illustrated icon`}
                   width={420}
@@ -309,7 +307,7 @@ export function LandingPage() {
           <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px]">
             <Image
               src="/landing/ordra-operations-hero.png"
-              alt="Operations manager checking ERP information in a Nigerian wholesale workspace"
+              alt="Operations manager checking ERP information in a multi-branch workspace"
               fill
               sizes="(max-width: 980px) 100vw, 46vw"
               className="object-cover opacity-70 saturate-[0.72] contrast-[0.88]"
@@ -318,7 +316,7 @@ export function LandingPage() {
             <div className="absolute right-5 bottom-5 left-5 grid grid-cols-3 gap-3 max-[720px]:grid-cols-1">
               {[
                 ["Stock", "82% reserved"],
-                ["Cash", "NGN trail"],
+                ["Cash", "USD trail"],
                 ["Owner", "Ada next"],
               ].map(([label, value]) => (
                 <div
@@ -348,9 +346,9 @@ export function LandingPage() {
               Owners see the day. Staff see the next move.
             </h2>
             <p className="max-w-[630px] text-[1.05rem] leading-[1.7] text-[rgb(255_246_223_/_72%)]">
-              Ordra is shaped for teams that need accountable work, not another
-              spreadsheet to chase. Stock, invoices, approvals, branches, and
-              cash pressure stay connected.
+              Ordra is shaped for teams that need accountable work across
+              markets, not another spreadsheet to chase. Stock, invoices,
+              approvals, branches, and cash pressure stay connected.
             </p>
             <div className="mt-8 grid gap-4">
               {proof.map(([title, detail, Icon]) => (
@@ -375,99 +373,84 @@ export function LandingPage() {
       </section>
 
       <section
-        className={`${pageShell} grid grid-cols-[minmax(0,0.68fr)_minmax(0,1fr)] items-center gap-12 py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
+        className={`${pageShell} grid grid-cols-[minmax(0,0.58fr)_minmax(0,1.08fr)] items-center gap-12 py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
         id="pilot"
       >
-        <div>
+        <motion.div {...reveal(0, reduceMotion)}>
           <p
             className={`${eyebrowClass} max-[560px]:items-start max-[560px]:text-[0.72rem] max-[560px]:leading-[1.45]`}
           >
-            <MapPin size={16} aria-hidden="true" />
-            Pilot access
+            <Globe2 size={16} aria-hidden="true" />
+            First day inside Ordra
           </p>
           <h2 className={sectionHeadingClass}>
-            Request a controlled Ordra workspace for your first operating team.
+            Start from a prepared workspace, not a blank account.
           </h2>
           <p className="mt-5 max-w-[620px] text-[1.05rem] leading-[1.7] text-[var(--muted)]">
-            Ordra works best when the first tenant is configured with a real
-            owner, branch scope, warehouse reality, and one workflow worth
-            proving before the whole business moves in.
+            Ordra opens with the market, currency, locations, owner, payment
+            route, and first operating workflow already in place. The first user
+            sees what to control next instead of guessing where setup begins.
           </p>
-        </div>
-        <div className="rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_42%)] p-5 shadow-[0_28px_90px_rgb(45_35_18_/_12%)] backdrop-blur-xl">
-          <form className="grid gap-4">
-            <div className="grid gap-2">
-              <p
-                className={`${displayFont} m-0 text-[1.35rem] font-[420] text-[var(--ink)]`}
+          <div className="mt-8 grid gap-4">
+            {[
+              [
+                "Market profile",
+                "Country, currency, locale, and tax language are already set.",
+              ],
+              [
+                "First workflow",
+                "The team starts with one real lane, like stock promise to dispatch.",
+              ],
+              [
+                "Controlled invites",
+                "Owners, roles, locations, and warehouses are prepared before rollout.",
+              ],
+            ].map(([title, detail]) => (
+              <article
+                className="grid grid-cols-[10px_1fr] gap-4 border-t border-[rgb(16_20_15_/_12%)] pt-4"
+                key={title}
               >
-                Tenant setup request
-              </p>
-              <p className="m-0 max-w-[34rem] text-sm leading-[1.6] text-[var(--muted)]">
-                No open signup. We provision the workspace, attach the first
-                owner, and invite the branch team when the pilot lane is clear.
-              </p>
-            </div>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                First workflow to control
-              </span>
-              <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                <option>Stock promise to dispatch</option>
-                <option>Purchase approval to supplier payment</option>
-                <option>Invoice to bank reconciliation</option>
-                <option>Branch transfers and stock counts</option>
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-              <label className="grid gap-2">
-                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  First branch scope
-                </span>
-                <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                  <option>Main branch only</option>
-                  <option>Two to five branches</option>
-                  <option>Multi-state branches</option>
-                </select>
-              </label>
-              <label className="grid gap-2">
-                <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                  Stock reality
-                </span>
-                <select className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none focus:border-[var(--green)]">
-                  <option>Single warehouse</option>
-                  <option>Multiple warehouses</option>
-                  <option>Warehouse + shop floors</option>
-                </select>
-              </label>
-            </div>
-            <label className="grid gap-2">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                First workspace owner
-              </span>
-              <input
-                className="min-h-12 rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_34%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]"
-                placeholder="owner@company.com"
-                type="email"
-              />
-            </label>
-            <div className="rounded-[22px] border border-[rgb(0_123_95_/_18%)] bg-[rgb(255_250_240_/_30%)] p-4">
-              <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
-                What happens next
-              </span>
-              <p className="mt-2 mb-0 text-sm leading-[1.6] text-[var(--muted)]">
-                We create the tenant, confirm the first owner, prepare branch
-                and warehouse access, then send controlled invites to the team.
-              </p>
-            </div>
-            <button
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-0 bg-[var(--green)] text-white font-black shadow-[0_16px_40px_rgb(0_87_67_/_22%)]"
-              type="submit"
+                <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
+                <div>
+                  <h3 className="m-0 text-base font-semibold text-[var(--ink)]">
+                    {title}
+                  </h3>
+                  <p className="mt-1 mb-0 leading-[1.55] text-[var(--muted)]">
+                    {detail}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="mt-9 inline-flex flex-wrap gap-3 max-[560px]:w-full">
+            <a
+              className={`${actionBase} bg-[var(--green)] text-white max-[560px]:w-full`}
+              href="/request-access"
             >
-              <LockKeyhole size={16} aria-hidden="true" />
-              Request workspace invite
-            </button>
-          </form>
-        </div>
+              Request access
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+            <a
+              className={`${actionBase} text-[var(--green)] max-[560px]:w-full`}
+              href="/login"
+            >
+              Sign in
+            </a>
+          </div>
+        </motion.div>
+        <motion.div
+          className="overflow-hidden rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_52%)] p-3 shadow-[0_30px_100px_rgb(45_35_18_/_14%)] backdrop-blur-xl"
+          {...reveal(1, reduceMotion)}
+        >
+          <Image
+            className="block h-auto w-full rounded-[22px]"
+            src="/landing/ordra-first-day-workspace.png"
+            alt="Generated product screen showing Ordra workspace setup checklist, market profile, first workflow, and recent activity"
+            width={1536}
+            height={864}
+            sizes="(max-width: 1180px) 100vw, 58vw"
+          />
+        </motion.div>
       </section>
 
       <footer className="w-full border-t border-[rgb(255_246_223_/_16%)] bg-[var(--deep)] px-[clamp(1.5rem,5vw,6.5rem)] py-14 text-[var(--ivory)]">
@@ -475,9 +458,9 @@ export function LandingPage() {
           <div>
             <OrdraLogo tone="ivory" className="h-20 w-auto max-[560px]:h-16" />
             <p className="mt-5 mb-0 max-w-[650px] text-[1.02rem] leading-[1.68] text-[rgb(255_246_223_/_68%)]">
-              ERP for Nigerian businesses that need stock, sales, purchasing,
-              approvals, and cash visibility in one accountable operating
-              surface.
+              ERP for growing operators that need stock, sales, purchasing,
+              approvals, market-aware billing, and cash visibility in one
+              accountable operating surface.
             </p>
           </div>
           <div className="grid gap-5 justify-items-end max-[860px]:justify-items-start">
@@ -489,7 +472,7 @@ export function LandingPage() {
                 ["#rail", "Operating flow"],
                 ["#modules", "Modules"],
                 ["#proof", "Controls"],
-                ["#pilot", "Pilot access"],
+                ["#pilot", "First day"],
               ].map(([href, label]) => (
                 <a
                   className="font-extrabold text-[rgb(255_246_223_/_76%)] no-underline hover:text-[var(--acid)]"

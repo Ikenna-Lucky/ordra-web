@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   MailWarning,
   ReceiptText,
+  Search,
   Truck,
   UserCheck,
 } from "lucide-react";
@@ -41,11 +42,23 @@ type SuppliersData = {
   usage: UsageSummary;
 };
 
+type SupplierFilter = "all" | "open-payable" | "procurement-work" | "missing-contact" | "inactive";
+
+const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
+  { label: "All", value: "all" },
+  { label: "Open payable", value: "open-payable" },
+  { label: "Procurement work", value: "procurement-work" },
+  { label: "Missing contact", value: "missing-contact" },
+  { label: "Inactive", value: "inactive" },
+];
+
 export default function SuppliersPage() {
   const [data, setData] = useState<SuppliersData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>("all");
+  const [supplierQuery, setSupplierQuery] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -96,7 +109,10 @@ export default function SuppliersPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildSuppliersView(data), [data]);
+  const view = useMemo(
+    () => buildSuppliersView(data, supplierQuery, supplierFilter),
+    [data, supplierFilter, supplierQuery],
+  );
 
   return (
     <AppShell active="suppliers">
@@ -108,7 +124,7 @@ export default function SuppliersPage() {
         <Notice message="Sign in to load suppliers, payables, purchase orders, bills, and payments." />
       ) : null}
 
-      <section className="grid grid-cols-[minmax(0,0.64fr)_minmax(320px,0.36fr)] gap-4 max-[1120px]:grid-cols-1">
+      <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
             <div>
@@ -130,7 +146,7 @@ export default function SuppliersPage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
             {view.metrics.map(({ danger, Icon, label, note, value }) => (
               <article
                 className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
@@ -161,40 +177,84 @@ export default function SuppliersPage() {
           </div>
         </article>
 
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[var(--green-dark)] p-5 text-white shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
-                Payable age
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[rgb(255_246_223_/_70%)]">
-                Supplier balances by due window.
-              </p>
-            </div>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
-              {view.totalPayable}
-            </span>
-          </div>
-          <div className="grid gap-4">
-            {view.agingBars.map((bar) => (
-              <div className="grid gap-2" key={bar.label}>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-[rgb(255_246_223_/_72%)]">{bar.label}</span>
-                  <strong>{bar.value}</strong>
-                </div>
-                <span className="h-2 rounded-full bg-white/12">
-                  <span
-                    className="block h-2 rounded-full bg-[#8ee79d]"
-                    style={{ width: `${bar.weight}%` }}
-                  />
-                </span>
-              </div>
-            ))}
-          </div>
-        </article>
+        <WorkPanel
+          empty="No supplier work needs attention yet."
+          rows={view.procurementWork}
+          title="Procurement work to unblock"
+        />
       </section>
 
-      <section className="grid grid-cols-[minmax(300px,0.36fr)_minmax(0,0.64fr)] gap-4 max-[1120px]:grid-cols-1">
+      <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Supplier register
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Master record, terms, currency, open bills, and account state.
+              </p>
+            </div>
+            <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
+              {view.supplierRows.length} of {view.supplierTotal} visible
+            </span>
+          </div>
+
+          <div className="mb-4 grid gap-3">
+            <label className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-2 rounded-[12px] border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7] px-3 py-2 text-sm text-[var(--muted)]">
+              <Search size={16} aria-hidden="true" />
+              <input
+                className="min-w-0 bg-transparent text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
+                onChange={(event) => setSupplierQuery(event.target.value)}
+                placeholder="Search supplier, code, contact, country, or currency"
+                type="search"
+                value={supplierQuery}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {supplierFilters.map((filter) => (
+                <button
+                  className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                    supplierFilter === filter.value
+                      ? "border-[var(--green)] bg-[rgb(0_123_95_/_10%)] text-[var(--green-dark)]"
+                      : "border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] text-[var(--muted)] hover:border-[rgb(0_123_95_/_30%)] hover:text-[var(--green-dark)]"
+                  }`}
+                  key={filter.value}
+                  onClick={() => setSupplierFilter(filter.value)}
+                  type="button"
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {view.supplierRows.length > 0 ? (
+            <div className="grid gap-2">
+              {view.supplierRows.map((supplier) => (
+                <div
+                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  key={supplier.id}
+                >
+                  <div>
+                    <strong className="block">{supplier.name}</strong>
+                    <span className="text-[var(--muted)]">{supplier.code}</span>
+                  </div>
+                  <div>
+                    <strong className="block font-semibold">{supplier.contact}</strong>
+                    <span className="text-[var(--muted)]">{supplier.currency}</span>
+                  </div>
+                  <span className="font-semibold">{supplier.terms}</span>
+                  <span className="font-semibold">{supplier.open}</span>
+                  <StatusPill state={supplier.state} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="Suppliers will appear after the supplier master is configured." />
+          )}
+        </article>
+
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
@@ -225,55 +285,10 @@ export default function SuppliersPage() {
             ))}
           </div>
         </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Supplier register
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Master record, terms, currency, open bills, and account state.
-              </p>
-            </div>
-            <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
-              {view.supplierRows.length} visible
-            </span>
-          </div>
-
-          {view.supplierRows.length > 0 ? (
-            <div className="grid gap-2">
-              {view.supplierRows.map((supplier) => (
-                <div
-                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
-                  key={supplier.id}
-                >
-                  <div>
-                    <strong className="block">{supplier.name}</strong>
-                    <span className="text-[var(--muted)]">{supplier.code}</span>
-                  </div>
-                  <div>
-                    <strong className="block font-semibold">{supplier.contact}</strong>
-                    <span className="text-[var(--muted)]">{supplier.currency}</span>
-                  </div>
-                  <span className="font-semibold">{supplier.terms}</span>
-                  <span className="font-semibold">{supplier.open}</span>
-                  <StatusPill state={supplier.state} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState message="Suppliers will appear after the supplier master is configured." />
-          )}
-        </article>
       </section>
 
-      <section className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[1120px]:grid-cols-1">
-        <WorkPanel
-          empty="No supplier work needs attention yet."
-          rows={view.procurementWork}
-          title="Procurement work to unblock"
-        />
+      <section className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+        <PayableAgePanel bars={view.agingBars} total={view.totalPayable} />
         <WorkPanel
           empty="Supplier payments will appear after bills are paid."
           rows={view.paymentRows}
@@ -284,13 +299,33 @@ export default function SuppliersPage() {
   );
 }
 
-function buildSuppliersView(data: SuppliersData | null) {
+function buildSuppliersView(
+  data: SuppliersData | null,
+  supplierQuery: string,
+  supplierFilter: SupplierFilter,
+) {
   const suppliers = data?.suppliers ?? [];
   const activeSuppliers = suppliers.filter((supplier) => supplier.isActive);
   const missingContact = suppliers.filter((supplier) => !supplier.email && !supplier.phone);
   const noTerms = suppliers.filter((supplier) => supplier.paymentTermsDays <= 0);
   const currency = resolveCurrency(data);
   const exposure = supplierExposure(data?.aging.bills ?? [], currency);
+  const exposureBySupplierId = new Map(
+    exposure.map((item) => [item.supplierId, item]),
+  );
+  const procurementWorkSupplierNames = new Set([
+    ...(data?.exceptions.approvalQueue ?? []).map((item) => item.supplierName),
+    ...(data?.exceptions.receivingQueue ?? []).map((item) => item.supplierName),
+    ...(data?.exceptions.receivedNotBilled ?? []).map((item) => item.supplierName),
+    ...(data?.exceptions.overduePayables ?? []).map((item) => item.supplierName),
+  ]);
+  const filteredSuppliers = filterSuppliers(
+    suppliers,
+    supplierQuery,
+    supplierFilter,
+    exposureBySupplierId,
+    procurementWorkSupplierNames,
+  );
   const maxAge = Math.max(
     data?.aging.currentMinor ?? 0,
     data?.aging.days1To30Minor ?? 0,
@@ -420,8 +455,8 @@ function buildSuppliersView(data: SuppliersData | null) {
       },
     ],
     qualityScore,
-    supplierRows: suppliers.slice(0, 10).map((supplier) => {
-      const open = exposure.find((item) => item.supplierId === supplier.id);
+    supplierRows: filteredSuppliers.slice(0, 20).map((supplier) => {
+      const open = exposureBySupplierId.get(supplier.id);
 
       return {
         code: supplier.code ?? "No code",
@@ -437,8 +472,105 @@ function buildSuppliersView(data: SuppliersData | null) {
             : "Due now",
       };
     }),
+    supplierTotal: suppliers.length,
     totalPayable: formatCompactMoney(data?.aging.totalOutstandingMinor ?? 0, currency),
   };
+}
+
+function filterSuppliers(
+  suppliers: MasterDataSupplier[],
+  query: string,
+  filter: SupplierFilter,
+  exposureBySupplierId: Map<
+    string,
+    { count: number; oldestDays: number; supplierId: string; total: number }
+  >,
+  procurementWorkSupplierNames: Set<string>,
+) {
+  const needle = query.trim().toLowerCase();
+
+  return suppliers.filter((supplier) => {
+    const exposure = exposureBySupplierId.get(supplier.id);
+    const hasProcurementWork = procurementWorkSupplierNames.has(supplier.name);
+    const hasSearchMatch =
+      needle.length === 0 ||
+      [
+        supplier.name,
+        supplier.code,
+        supplier.email,
+        supplier.phone,
+        supplier.countryCode,
+        supplier.currencyCode,
+        exposure?.total ? "open payable" : undefined,
+        hasProcurementWork ? "procurement work" : undefined,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(needle));
+
+    if (!hasSearchMatch) {
+      return false;
+    }
+
+    if (filter === "open-payable") {
+      return (exposure?.total ?? 0) > 0;
+    }
+
+    if (filter === "procurement-work") {
+      return hasProcurementWork;
+    }
+
+    if (filter === "missing-contact") {
+      return !supplier.email && !supplier.phone;
+    }
+
+    if (filter === "inactive") {
+      return !supplier.isActive;
+    }
+
+    return true;
+  });
+}
+
+function PayableAgePanel({
+  bars,
+  total,
+}: {
+  bars: Array<{ label: string; value: string; weight: number }>;
+  total: string;
+}) {
+  return (
+    <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[var(--green-dark)] p-5 text-white shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div>
+          <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
+            Payable age
+          </h2>
+          <p className="mt-1 mb-0 text-sm text-[rgb(255_246_223_/_70%)]">
+            Supplier balances by due window.
+          </p>
+        </div>
+        <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+          {total}
+        </span>
+      </div>
+      <div className="grid gap-4">
+        {bars.map((bar) => (
+          <div className="grid gap-2" key={bar.label}>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[rgb(255_246_223_/_72%)]">{bar.label}</span>
+              <strong>{bar.value}</strong>
+            </div>
+            <span className="h-2 rounded-full bg-white/12">
+              <span
+                className="block h-2 rounded-full bg-[#8ee79d]"
+                style={{ width: `${bar.weight}%` }}
+              />
+            </span>
+          </div>
+        ))}
+      </div>
+    </article>
+  );
 }
 
 function WorkPanel({

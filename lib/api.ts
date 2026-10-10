@@ -257,6 +257,8 @@ export type MasterDataCustomer = {
   isActive: boolean;
 };
 
+export type MasterDataSupplier = MasterDataCustomer;
+
 export type MasterDataProduct = {
   id: string;
   sku: string;
@@ -795,6 +797,23 @@ export type GenerateSupplierBillRequest = {
   dueDate?: string;
 };
 
+export type CreatePurchaseOrderRequest = {
+  reference: string;
+  supplierId: string;
+  branchId: string;
+  warehouseId: string;
+  orderDate?: string;
+  expectedDate?: string;
+  currencyCode?: string;
+  lines: Array<{
+    productId: string;
+    orderedQty: number;
+    unitId?: string;
+    unitCostMinor: number;
+    taxCodeId?: string;
+  }>;
+};
+
 export type RecordSupplierPaymentRequest = {
   amountMinor: number;
   bankAccountId?: string;
@@ -929,6 +948,8 @@ export const ordraApi = {
     apiFetch<TenantStructure>("/tenants/current/structure", { accessToken }),
   masterDataCustomers: (accessToken: string) =>
     apiFetch<MasterDataCustomer[]>("/master-data/customers", { accessToken }),
+  masterDataSuppliers: (accessToken: string) =>
+    apiFetch<MasterDataSupplier[]>("/master-data/suppliers", { accessToken }),
   masterDataProducts: (accessToken: string) =>
     apiFetch<MasterDataProduct[]>("/master-data/products", { accessToken }),
   masterDataTaxCodes: (accessToken: string) =>
@@ -1072,6 +1093,15 @@ export const ordraApi = {
     ),
   purchaseOrders: (accessToken: string) =>
     apiFetch<PurchaseOrder[]>("/purchasing/orders", { accessToken }),
+  createPurchaseOrder: (
+    accessToken: string,
+    body: CreatePurchaseOrderRequest,
+  ) =>
+    apiFetch<PurchaseOrder>("/purchasing/orders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   purchaseOrder: (accessToken: string, orderId: string) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, { accessToken }),
   submitPurchaseOrder: (accessToken: string, orderId: string) =>

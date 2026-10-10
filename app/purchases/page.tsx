@@ -106,14 +106,13 @@ export default function PurchasesPage() {
               payable.
             </h1>
           </div>
-          <button
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55"
-            disabled
-            type="button"
+          <Link
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_16%)]"
+            href="/purchases/new"
           >
             <FileSpreadsheet size={16} aria-hidden="true" />
             New purchase order
-          </button>
+          </Link>
         </div>
 
         <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">

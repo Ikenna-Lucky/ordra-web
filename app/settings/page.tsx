@@ -3,16 +3,19 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  Building2,
+  CheckCircle2,
   Globe2,
+  KeyRound,
+  ListChecks,
+  MapPinned,
   Plus,
   Save,
-  ShieldCheck,
-  Warehouse,
+  SlidersHorizontal,
+  UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { AppShell } from "@/components/app/app-shell";
-import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
   CurrentUserContext,
@@ -51,6 +54,8 @@ type StructureForm = {
   warehouseName: string;
 };
 
+type SettingsPanel = "workspace" | "market" | "structure" | "access" | "health";
+
 const emptyStructureForm: StructureForm = {
   branchCode: "",
   branchName: "",
@@ -59,7 +64,46 @@ const emptyStructureForm: StructureForm = {
   warehouseName: "",
 };
 
+const settingsPanels: Array<{
+  detail: string;
+  Icon: LucideIcon;
+  key: SettingsPanel;
+  label: string;
+}> = [
+  {
+    detail: "Identity, tenant status, and setup signal",
+    Icon: SlidersHorizontal,
+    key: "workspace",
+    label: "Workspace",
+  },
+  {
+    detail: "Country, currency, tax, payment route",
+    Icon: Globe2,
+    key: "market",
+    label: "Market profile",
+  },
+  {
+    detail: "Branches, warehouses, operating reach",
+    Icon: MapPinned,
+    key: "structure",
+    label: "Structure",
+  },
+  {
+    detail: "Roles, scopes, permissions, session",
+    Icon: UsersRound,
+    key: "access",
+    label: "Roles & access",
+  },
+  {
+    detail: "Jobs, queues, users, background work",
+    Icon: ListChecks,
+    key: "health",
+    label: "System health",
+  },
+];
+
 export default function SettingsPage() {
+  const [activePanel, setActivePanel] = useState<SettingsPanel>("workspace");
   const [data, setData] = useState<SettingsData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
@@ -235,68 +279,358 @@ export default function SettingsPage() {
 
       {message ? <Notice message={message} /> : null}
 
-      <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+      <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 max-[860px]:grid-cols-1">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Workspace settings
+              Admin settings
             </p>
             <h1
-              className={`${displayFont} mt-3 mb-0 max-w-[890px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
+              className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[2.22rem] font-[390] leading-[1.08] tracking-normal max-[760px]:text-[1.85rem]`}
             >
-              Confirm the market, structure, access, and system health behind every workflow.
+              Control the workspace rules behind every location, role, document,
+              approval, and money movement.
             </h1>
           </div>
+          <div className="grid min-w-[250px] gap-2 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3 text-sm max-[860px]:min-w-0">
+            <StatusLine label="Workspace" value={view.workspaceName} />
+            <StatusLine label="Status" value={view.accessStatus} />
+            <StatusLine label="Market" value={view.marketSummary} />
+          </div>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
-            {view.metrics.map(({ danger, Icon, label, note, value }) => (
-              <article
-                className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
-                  danger
-                    ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
-                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
-                }`}
-                key={label}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-                    {label}
-                  </p>
-                  <MetricSymbol danger={danger} Icon={Icon} />
-                </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
-                </strong>
-                <p
-                  className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+      <section className="grid grid-cols-[286px_minmax(0,1fr)] gap-4 max-[980px]:grid-cols-1">
+        <aside className="sticky top-24 h-fit rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-3 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-3 px-2">
+            <p className="m-0 text-xs font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+              Settings
+            </p>
+          </div>
+          <nav className="grid gap-1" aria-label="Settings sections">
+            {settingsPanels.map(({ detail, Icon, key, label }) => {
+              const active = activePanel === key;
+
+              return (
+                <button
+                  aria-current={active ? "page" : undefined}
+                  className={`grid min-h-[66px] cursor-pointer grid-cols-[36px_minmax(0,1fr)] items-center gap-3 rounded-[10px] px-3 text-left transition ${
+                    active
+                      ? "bg-[var(--green-dark)] text-white shadow-[0_10px_24px_rgb(0_48_34_/_18%)]"
+                      : "text-[var(--ink)] hover:bg-[#fff6e4]"
                   }`}
+                  key={key}
+                  onClick={() => setActivePanel(key)}
+                  type="button"
                 >
-                  {note}
-                </p>
-              </article>
+                  <span
+                    className={`grid size-9 place-items-center rounded-[9px] ${
+                      active ? "bg-white/12" : "bg-[rgb(0_123_95_/_7%)]"
+                    }`}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-sm">{label}</strong>
+                    <span
+                      className={`mt-0.5 block truncate text-xs ${
+                        active
+                          ? "text-[rgb(255_246_223_/_72%)]"
+                          : "text-[var(--muted)]"
+                      }`}
+                    >
+                      {detail}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <div className="min-w-0">
+          {activePanel === "workspace" ? <WorkspacePanel view={view} /> : null}
+
+          {activePanel === "market" ? (
+            <PanelShell
+              action={
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={formState !== "idle"}
+                  onClick={saveMarketSettings}
+                  type="button"
+                >
+                  <Save size={16} aria-hidden="true" />
+                  {formState === "saving-market" ? "Saving" : "Save market"}
+                </button>
+              }
+              kicker="Market profile"
+              title="Localization and commercial defaults"
+            >
+              <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+                <FormField
+                  label="Market code"
+                  onChange={(value) =>
+                    setMarketForm((current) => ({
+                      ...current,
+                      marketCode: value,
+                    }))
+                  }
+                  value={marketForm.marketCode}
+                />
+                <FormField
+                  label="Country"
+                  onChange={(value) =>
+                    setMarketForm((current) => ({
+                      ...current,
+                      countryCode: value,
+                    }))
+                  }
+                  value={marketForm.countryCode}
+                />
+                <FormField
+                  label="Base currency"
+                  onChange={(value) =>
+                    setMarketForm((current) => ({
+                      ...current,
+                      baseCurrency: value,
+                    }))
+                  }
+                  value={marketForm.baseCurrency}
+                />
+                <FormField
+                  label="Locale"
+                  onChange={(value) =>
+                    setMarketForm((current) => ({ ...current, locale: value }))
+                  }
+                  value={marketForm.locale}
+                />
+                <FormField
+                  label="Timezone"
+                  onChange={(value) =>
+                    setMarketForm((current) => ({
+                      ...current,
+                      timezone: value,
+                    }))
+                  }
+                  value={marketForm.timezone}
+                />
+                <FormField
+                  label="Tax label"
+                  onChange={(value) =>
+                    setMarketForm((current) => ({
+                      ...current,
+                      taxLabel: value,
+                    }))
+                  }
+                  value={marketForm.taxLabel}
+                />
+                <div className="col-span-2 max-[720px]:col-auto">
+                  <FormField
+                    label="Payment providers"
+                    onChange={(value) =>
+                      setMarketForm((current) => ({
+                        ...current,
+                        enabledPaymentProviders: value,
+                      }))
+                    }
+                    value={marketForm.enabledPaymentProviders}
+                  />
+                </div>
+              </div>
+            </PanelShell>
+          ) : null}
+
+          {activePanel === "structure" ? (
+            <PanelShell
+              kicker={view.structureMeta}
+              title="Branches and warehouses"
+            >
+              <div className="grid gap-4">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
+                  <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+                    <FormField
+                      label="Branch code"
+                      onChange={(value) =>
+                        setStructureForm((current) => ({
+                          ...current,
+                          branchCode: value,
+                        }))
+                      }
+                      value={structureForm.branchCode}
+                    />
+                    <FormField
+                      label="Branch name"
+                      onChange={(value) =>
+                        setStructureForm((current) => ({
+                          ...current,
+                          branchName: value,
+                        }))
+                      }
+                      value={structureForm.branchName}
+                    />
+                  </div>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !structureForm.branchCode.trim() ||
+                      !structureForm.branchName.trim()
+                    }
+                    onClick={createBranch}
+                    type="button"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    {formState === "creating-branch" ? "Creating" : "Add branch"}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
+                  <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
+                    <FormField
+                      label="Warehouse code"
+                      onChange={(value) =>
+                        setStructureForm((current) => ({
+                          ...current,
+                          warehouseCode: value,
+                        }))
+                      }
+                      value={structureForm.warehouseCode}
+                    />
+                    <FormField
+                      label="Warehouse name"
+                      onChange={(value) =>
+                        setStructureForm((current) => ({
+                          ...current,
+                          warehouseName: value,
+                        }))
+                      }
+                      value={structureForm.warehouseName}
+                    />
+                    <FormSelect
+                      label="Branch"
+                      onChange={(value) =>
+                        setStructureForm((current) => ({
+                          ...current,
+                          warehouseBranchId: value,
+                        }))
+                      }
+                      options={view.branchOptions}
+                      value={structureForm.warehouseBranchId}
+                    />
+                  </div>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !structureForm.warehouseCode.trim() ||
+                      !structureForm.warehouseName.trim()
+                    }
+                    onClick={createWarehouse}
+                    type="button"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    {formState === "creating-warehouse"
+                      ? "Creating"
+                      : "Add warehouse"}
+                  </button>
+                </div>
+
+                <div className="grid gap-2">
+                  {view.structureRows.length > 0 ? (
+                    view.structureRows.map((row) => (
+                      <div
+                        className="grid grid-cols-[minmax(145px,0.44fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                        key={`${row.kind}-${row.code}`}
+                      >
+                        <div>
+                          <strong className="block">{row.code}</strong>
+                          <span className="text-[var(--muted)]">{row.kind}</span>
+                        </div>
+                        <strong className="font-semibold">{row.name}</strong>
+                        <StatusPill state={row.state} />
+                      </div>
+                    ))
+                  ) : (
+                    <EmptyState message="Branches and warehouses will appear after structure setup." />
+                  )}
+                </div>
+              </div>
+            </PanelShell>
+          ) : null}
+
+          {activePanel === "access" ? <AccessPanel view={view} /> : null}
+
+          {activePanel === "health" ? (
+            <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
+              <HealthPanel title="System health" rows={view.healthRows} />
+              <HealthPanel title="Queued work" rows={view.queueRows} />
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </AppShell>
+  );
+}
+
+function WorkspacePanel({
+  view,
+}: {
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker="Workspace" title="Tenant command profile">
+      <div className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[980px]:grid-cols-1">
+        <SettingGroup title="Workspace details">
+          {view.workspaceRows.map((row) => (
+            <SettingRow
+              detail={row.detail}
+              key={row.label}
+              label={row.label}
+              value={row.value}
+            />
+          ))}
+        </SettingGroup>
+
+        <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+            Setup posture
+          </h3>
+          <div className="mt-3 grid gap-2">
+            {view.setupRows.map((row) => (
+              <div
+                className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
+                key={row.label}
+              >
+                <CheckCircle2
+                  className={
+                    row.done ? "text-[var(--green-dark)]" : "text-[var(--muted)]"
+                  }
+                  size={18}
+                  aria-hidden="true"
+                />
+                <div>
+                  <strong className="block text-sm">{row.label}</strong>
+                  <span className="text-sm text-[var(--muted)]">
+                    {row.detail}
+                  </span>
+                </div>
+                <StatusPill state={row.done ? "Active" : "Pending"} />
+              </div>
             ))}
           </div>
-        </article>
+        </div>
+      </div>
 
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[var(--green-dark)] p-5 text-white shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
-                Current access
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[rgb(255_246_223_/_70%)]">
-                Signed-in user, role, scopes, and session timing.
-              </p>
-            </div>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
-              {view.accessStatus}
-            </span>
-          </div>
-          <div className="grid gap-3">
+      <div className="mt-4 grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[980px]:grid-cols-1">
+        <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[var(--green-dark)] p-4 text-white">
+          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+            Current session
+          </h3>
+          <div className="mt-3 grid gap-2">
             {view.accessRows.map((row) => (
               <div
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-white/10 bg-white/[0.06] p-3 text-sm"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.06] p-3 text-sm"
                 key={row.label}
               >
                 <div>
@@ -309,214 +643,235 @@ export default function SettingsPage() {
               </div>
             ))}
           </div>
-        </article>
-      </section>
+        </div>
 
-      <section className="grid grid-cols-[minmax(300px,0.36fr)_minmax(0,0.64fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Market profile
-            </h2>
-            <button
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
-              disabled={formState !== "idle"}
-              onClick={saveMarketSettings}
-              type="button"
-            >
-              <Save size={16} aria-hidden="true" />
-              {formState === "saving-market" ? "Saving" : "Save market"}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-            <FormField
-              label="Market code"
-              onChange={(value) =>
-                setMarketForm((current) => ({ ...current, marketCode: value }))
-              }
-              value={marketForm.marketCode}
-            />
-            <FormField
-              label="Country"
-              onChange={(value) =>
-                setMarketForm((current) => ({ ...current, countryCode: value }))
-              }
-              value={marketForm.countryCode}
-            />
-            <FormField
-              label="Base currency"
-              onChange={(value) =>
-                setMarketForm((current) => ({ ...current, baseCurrency: value }))
-              }
-              value={marketForm.baseCurrency}
-            />
-            <FormField
-              label="Locale"
-              onChange={(value) =>
-                setMarketForm((current) => ({ ...current, locale: value }))
-              }
-              value={marketForm.locale}
-            />
-            <FormField
-              label="Timezone"
-              onChange={(value) =>
-                setMarketForm((current) => ({ ...current, timezone: value }))
-              }
-              value={marketForm.timezone}
-            />
-            <FormField
-              label="Tax label"
-              onChange={(value) =>
-                setMarketForm((current) => ({ ...current, taxLabel: value }))
-              }
-              value={marketForm.taxLabel}
-            />
-            <div className="max-[720px]:col-auto col-span-2">
-              <FormField
-                label="Payment providers"
-                onChange={(value) =>
-                  setMarketForm((current) => ({
-                    ...current,
-                    enabledPaymentProviders: value,
-                  }))
-                }
-                value={marketForm.enabledPaymentProviders}
-              />
-            </div>
-          </div>
-        </article>
+        <SettingGroup title="Controls connected to this workspace">
+          <SettingRow
+            detail="Country, currency, locale, timezone, tax label"
+            label="Market profile"
+            value={view.marketSummary}
+          />
+          <SettingRow
+            detail="Branches and warehouses registered for operations"
+            label="Operating structure"
+            value={view.structureMeta}
+          />
+          <SettingRow
+            detail="Roles, scopes, and permission keys returned by the backend"
+            label="Access model"
+            value={view.accessSummary}
+          />
+          <SettingRow
+            detail="Background jobs, exports, document renders, report snapshots"
+            label="System work"
+            tone={view.failedWork > 0 ? "warn" : "calm"}
+            value={view.failedWork > 0 ? "Review" : "Clear"}
+          />
+        </SettingGroup>
+      </div>
+    </PanelShell>
+  );
+}
 
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Operating structure
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Branches and warehouses available to this workspace.
-              </p>
+function AccessPanel({
+  view,
+}: {
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell
+      action={<StatusPill state="Read-only" />}
+      kicker="Roles & access"
+      title="Who can operate what"
+    >
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
+          <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Assigned roles
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {view.roleRows.length > 0 ? (
+                view.roleRows.map((role) => (
+                  <div
+                    className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3 text-sm"
+                    key={role.name}
+                  >
+                    <span className="grid size-9 place-items-center rounded-[9px] bg-[rgb(0_123_95_/_7%)] text-[var(--green-dark)]">
+                      <KeyRound size={17} aria-hidden="true" />
+                    </span>
+                    <span>
+                      <strong className="block">{role.name}</strong>
+                      <span className="text-[var(--muted)]">{role.detail}</span>
+                    </span>
+                    <StatusPill state={role.kind} />
+                  </div>
+                ))
+              ) : (
+                <EmptyState message="Roles assigned to the current member will appear here." />
+              )}
             </div>
-            <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
-              {view.structureMeta}
+          </article>
+
+          <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Location scopes
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {view.scopeRows.length > 0 ? (
+                view.scopeRows.map((scope) => (
+                  <div
+                    className="grid grid-cols-[minmax(100px,0.34fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] px-3 py-2 text-sm max-[620px]:grid-cols-1"
+                    key={`${scope.kind}-${scope.code}`}
+                  >
+                    <strong>{scope.kind}</strong>
+                    <span className="text-[var(--muted)]">
+                      {scope.code} - {scope.name}
+                    </span>
+                    <StatusPill state={scope.state} />
+                  </div>
+                ))
+              ) : (
+                <EmptyState message="Branch and warehouse scopes will appear when the membership is scoped." />
+              )}
+            </div>
+          </article>
+        </div>
+
+        <SettingGroup title="Access summary">
+          {view.accessSummaryRows.map((row) => (
+            <SettingRow
+              detail={row.detail}
+              key={row.label}
+              label={row.label}
+              value={row.value}
+            />
+          ))}
+        </SettingGroup>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Permission map
+            </h3>
+            <span className="rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] px-3 py-1 text-xs font-bold text-[var(--muted)]">
+              {view.permissionCount} permissions
             </span>
           </div>
-
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
-            <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
-              <FormField
-                label="Branch code"
-                onChange={(value) =>
-                  setStructureForm((current) => ({
-                    ...current,
-                    branchCode: value,
-                  }))
-                }
-                value={structureForm.branchCode}
-              />
-              <FormField
-                label="Branch name"
-                onChange={(value) =>
-                  setStructureForm((current) => ({
-                    ...current,
-                    branchName: value,
-                  }))
-                }
-                value={structureForm.branchName}
-              />
-            </div>
-            <button
-              className="inline-flex min-h-10 items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !structureForm.branchCode.trim() ||
-                !structureForm.branchName.trim()
-              }
-              onClick={createBranch}
-              type="button"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {formState === "creating-branch" ? "Creating" : "Add branch"}
-            </button>
-          </div>
-
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
-            <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
-              <FormField
-                label="Warehouse code"
-                onChange={(value) =>
-                  setStructureForm((current) => ({
-                    ...current,
-                    warehouseCode: value,
-                  }))
-                }
-                value={structureForm.warehouseCode}
-              />
-              <FormField
-                label="Warehouse name"
-                onChange={(value) =>
-                  setStructureForm((current) => ({
-                    ...current,
-                    warehouseName: value,
-                  }))
-                }
-                value={structureForm.warehouseName}
-              />
-              <FormSelect
-                label="Branch"
-                onChange={(value) =>
-                  setStructureForm((current) => ({
-                    ...current,
-                    warehouseBranchId: value,
-                  }))
-                }
-                options={view.branchOptions}
-                value={structureForm.warehouseBranchId}
-              />
-            </div>
-            <button
-              className="inline-flex min-h-10 items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !structureForm.warehouseCode.trim() ||
-                !structureForm.warehouseName.trim()
-              }
-              onClick={createWarehouse}
-              type="button"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {formState === "creating-warehouse"
-                ? "Creating"
-                : "Add warehouse"}
-            </button>
-          </div>
-
-          <div className="grid gap-3">
-            {view.structureRows.length > 0 ? (
-              view.structureRows.map((row) => (
+          <div className="mt-3 grid grid-cols-2 gap-3 max-[860px]:grid-cols-1">
+            {view.permissionGroups.length > 0 ? (
+              view.permissionGroups.map((group) => (
                 <div
-                  className="grid grid-cols-[minmax(150px,0.6fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
-                  key={`${row.kind}-${row.code}`}
+                  className="rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3"
+                  key={group.label}
                 >
-                  <div>
-                    <strong className="block">{row.code}</strong>
-                    <span className="text-[var(--muted)]">{row.kind}</span>
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <strong className="text-sm">{group.label}</strong>
+                    <span className="text-xs font-bold text-[var(--muted)]">
+                      {group.items.length}
+                    </span>
                   </div>
-                  <strong className="font-semibold">{row.name}</strong>
-                  <StatusPill state={row.state} />
+                  <div className="flex flex-wrap gap-2">
+                    {group.items.map((permission) => (
+                      <span
+                        className="rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                        key={permission}
+                      >
+                        {permission}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               ))
             ) : (
-              <EmptyState message="Branches and warehouses will appear after structure setup." />
+              <EmptyState message="Permissions returned by the backend will be grouped here." />
             )}
           </div>
         </article>
-      </section>
+      </div>
+    </PanelShell>
+  );
+}
 
-      <section className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[1120px]:grid-cols-1">
-        <HealthPanel title="System health" rows={view.healthRows} />
-        <HealthPanel title="Queued work" rows={view.queueRows} />
-      </section>
-    </AppShell>
+function PanelShell({
+  action,
+  children,
+  kicker,
+  title,
+}: {
+  action?: ReactNode;
+  children: ReactNode;
+  kicker: string;
+  title: string;
+}) {
+  return (
+    <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+      <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+        <div>
+          <p className="m-0 text-xs font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+            {kicker}
+          </p>
+          <h2
+            className={`${displayFont} mt-2 mb-0 text-[1.45rem] font-[420] leading-tight tracking-normal`}
+          >
+            {title}
+          </h2>
+        </div>
+        {action ? <div>{action}</div> : null}
+      </div>
+      {children}
+    </article>
+  );
+}
+
+function SettingGroup({
+  children,
+  title,
+}: {
+  children: ReactNode;
+  title: string;
+}) {
+  return (
+    <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+      <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+        {title}
+      </h3>
+      <div className="mt-3 divide-y divide-[rgb(16_20_15_/_7%)]">
+        {children}
+      </div>
+    </article>
+  );
+}
+
+function SettingRow({
+  detail,
+  label,
+  tone = "neutral",
+  value,
+}: {
+  detail: string;
+  label: string;
+  tone?: "calm" | "neutral" | "warn";
+  value: string;
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(120px,auto)] items-center gap-4 py-3 text-sm max-[620px]:grid-cols-1">
+      <div>
+        <strong className="block">{label}</strong>
+        <span className="text-[var(--muted)]">{detail}</span>
+      </div>
+      <span
+        className={`justify-self-end rounded-full px-3 py-1 text-xs font-bold max-[620px]:justify-self-start ${
+          tone === "calm"
+            ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
+            : tone === "warn"
+              ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+              : "border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] text-[var(--muted)]"
+        }`}
+      >
+        {value}
+      </span>
+    </div>
   );
 }
 
@@ -529,10 +884,17 @@ function buildSettingsView(data: SettingsData | null) {
     (data?.health.queuedWork.queuedExportCount ?? 0) +
     (data?.health.queuedWork.queuedDocumentRenderCount ?? 0) +
     (data?.health.queuedWork.queuedReportSnapshotCount ?? 0);
-  const activeBranches = data?.structure.branches.filter((branch) => branch.isActive).length ?? 0;
+  const activeBranches =
+    data?.structure.branches.filter((branch) => branch.isActive).length ?? 0;
   const activeWarehouses =
-    data?.structure.warehouses.filter((warehouse) => warehouse.isActive).length ?? 0;
+    data?.structure.warehouses.filter((warehouse) => warehouse.isActive)
+      .length ?? 0;
   const roles = data?.context.membership.roles ?? [];
+  const permissions = data?.context.permissions ?? [];
+  const permissionGroups = groupPermissions(permissions);
+  const marketSummary = `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`;
+  const structureMeta = `${activeBranches} branches / ${activeWarehouses} warehouses`;
+  const accessSummary = `${roles.length} roles / ${permissions.length} permissions`;
 
   return {
     accessRows: [
@@ -557,6 +919,29 @@ function buildSettingsView(data: SettingsData | null) {
           : "No active session",
         label: "Session",
         value: data?.context.membership.status ?? "-",
+      },
+    ],
+    accessSummary,
+    accessSummaryRows: [
+      {
+        detail: "Users currently enabled in this workspace",
+        label: "Active members",
+        value: String(data?.health.users.activeMembershipCount ?? 0),
+      },
+      {
+        detail: "Memberships retained but unable to operate",
+        label: "Disabled members",
+        value: String(data?.health.users.disabledMembershipCount ?? 0),
+      },
+      {
+        detail: "Roles currently attached to your membership",
+        label: "Assigned roles",
+        value: String(roles.length),
+      },
+      {
+        detail: "Permission keys returned by /auth/me",
+        label: "Permission keys",
+        value: String(permissions.length),
       },
     ],
     accessStatus: data?.context.membership.status ?? "Unknown",
@@ -590,73 +975,10 @@ function buildSettingsView(data: SettingsData | null) {
         value: String(data?.health.users.disabledMembershipCount ?? 0),
       },
     ],
-    marketLabel:
-      data?.market.market?.name ??
-      data?.market.marketProfile?.name ??
-      data?.market.countryCode ??
-      "Market",
-    marketRows: [
-      {
-        label: "Country",
-        value: data?.market.countryCode ?? "-",
-      },
-      {
-        label: "Base currency",
-        value: data?.market.baseCurrency ?? "-",
-      },
-      {
-        label: "Locale",
-        value: data?.market.locale ?? "-",
-      },
-      {
-        label: "Timezone",
-        value: data?.market.timezone ?? "-",
-      },
-      {
-        label: "Tax label",
-        value: data?.market.taxLabel ?? "-",
-      },
-      {
-        label: "Payment providers",
-        value: data?.market.enabledPaymentProviders?.join(", ") || "Not configured",
-      },
-    ],
-    metrics: [
-      {
-        Icon: Building2,
-        danger: !data?.health.tenant.status,
-        label: "Tenant status",
-        note: data?.health.tenant.slug ?? "No workspace loaded",
-        value: data?.health.tenant.status ?? "-",
-      },
-      {
-        Icon: Globe2,
-        danger: false,
-        label: "Market",
-        note: data?.market.locale ?? "No locale",
-        value: data?.market.baseCurrency ?? "-",
-      },
-      {
-        Icon: Warehouse,
-        danger: activeWarehouses === 0,
-        label: "Locations",
-        note: `${activeBranches} active branches`,
-        value: String(activeWarehouses),
-      },
-      {
-        Icon: ShieldCheck,
-        danger: failedWork > 0,
-        label: "System risk",
-        note: `${queuedWork} queued work items`,
-        value: failedWork > 0 ? "Review" : "Clear",
-      },
-    ] satisfies Array<{
-      danger: boolean;
-      Icon: LucideIcon;
-      label: string;
-      note: string;
-      value: string;
-    }>,
+    failedWork,
+    marketSummary,
+    permissionCount: permissions.length,
+    permissionGroups,
     queueRows: [
       {
         danger: (data?.health.jobs.queuedJobCount ?? 0) > 0,
@@ -683,7 +1005,48 @@ function buildSettingsView(data: SettingsData | null) {
         value: String(data?.health.queuedWork.queuedReportSnapshotCount ?? 0),
       },
     ],
-    structureMeta: `${activeBranches} branches / ${activeWarehouses} warehouses`,
+    roleRows: roles.map((role) => ({
+      detail: role.description ?? "Workspace access role",
+      kind: role.isSystem ? "System" : "Custom",
+      name: role.name,
+    })),
+    scopeRows: [
+      ...(data?.context.membership.branchScopes ?? []).map((branch) => ({
+        code: branch.code,
+        kind: "Branch",
+        name: branch.name,
+        state: branch.isActive ? "Active" : "Inactive",
+      })),
+      ...(data?.context.membership.warehouseScopes ?? []).map((warehouse) => ({
+        code: warehouse.code,
+        kind: "Warehouse",
+        name: warehouse.name,
+        state: warehouse.isActive ? "Active" : "Inactive",
+      })),
+    ],
+    setupRows: [
+      {
+        detail: `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`,
+        done: Boolean(data?.market.countryCode && data?.market.baseCurrency),
+        label: "Market settings",
+      },
+      {
+        detail: `${activeBranches} branches and ${activeWarehouses} warehouses`,
+        done: activeBranches > 0 && activeWarehouses > 0,
+        label: "Operating structure",
+      },
+      {
+        detail: `${roles.length} roles and ${permissions.length} permissions`,
+        done: roles.length > 0 && permissions.length > 0,
+        label: "Access controls",
+      },
+      {
+        detail: `${failedWork} failed work items`,
+        done: failedWork === 0,
+        label: "System health",
+      },
+    ],
+    structureMeta,
     structureRows: [
       ...(data?.structure.branches ?? []).map((branch) => ({
         code: branch.code,
@@ -698,6 +1061,29 @@ function buildSettingsView(data: SettingsData | null) {
         state: warehouse.isActive ? "Active" : "Inactive",
       })),
     ],
+    workspaceRows: [
+      {
+        detail: "Tenant name loaded from the current authenticated context",
+        label: "Workspace name",
+        value: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+      },
+      {
+        detail: "URL-friendly tenant identifier used by login and routing",
+        label: "Workspace slug",
+        value: data?.health.tenant.slug ?? data?.context.tenant.slug ?? "-",
+      },
+      {
+        detail: "Current tenant membership and operating state",
+        label: "Tenant status",
+        value: data?.health.tenant.status ?? "-",
+      },
+      {
+        detail: "Queued background jobs and async work waiting to run",
+        label: "Queued work",
+        value: String(queuedWork),
+      },
+    ],
+    workspaceName: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
   };
 }
 
@@ -783,6 +1169,34 @@ function splitCodes(value: string) {
     .filter(Boolean);
 }
 
+function groupPermissions(permissions: string[]) {
+  const groups = permissions.reduce<Record<string, string[]>>(
+    (grouped, permission) => {
+      const key = permissionArea(permission);
+      grouped[key] = [...(grouped[key] ?? []), permission];
+      return grouped;
+    },
+    {},
+  );
+
+  return Object.entries(groups)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([label, items]) => ({
+      items: items.sort(),
+      label,
+    }));
+}
+
+function permissionArea(permission: string) {
+  const [area] = permission.split(/[.:]/);
+
+  return area
+    ? area
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    : "General";
+}
+
 function errorMessage(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
     return error.message;
@@ -851,12 +1265,24 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function StatusLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-3">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <strong className="truncate text-right">{value}</strong>
+    </div>
+  );
+}
+
 function StatusPill({ state }: { state: string }) {
-  const calm = state.toLowerCase() === "active";
+  const calm =
+    state.toLowerCase() === "active" ||
+    state.toLowerCase() === "system" ||
+    state.toLowerCase() === "read-only";
 
   return (
     <span
-      className={`rounded-full px-3 py-1 text-xs font-bold ${
+      className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${
         calm
           ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
           : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"

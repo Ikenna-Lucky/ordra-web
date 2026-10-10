@@ -883,6 +883,98 @@ export type PayablesAging = {
   }>;
 };
 
+export type AccountingPeriod = {
+  id: string;
+  name: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  lockedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Journal = {
+  id: string;
+  reference: string;
+  journalType: string;
+  status: string;
+  sourceType: string;
+  sourceId?: string | null;
+  journalDate: string;
+  postedAt?: string | null;
+  memo?: string | null;
+  period: AccountingPeriod;
+  lines: Array<{
+    id: string;
+    accountId: string;
+    debitMinor: number;
+    creditMinor: number;
+    memo?: string | null;
+    account: {
+      id: string;
+      code: string;
+      name: string;
+      accountType: string;
+    };
+    partner?: SalesPartner | null;
+    product?: {
+      id: string;
+      sku: string;
+      name: string;
+    } | null;
+  }>;
+};
+
+export type TrialBalance = {
+  period: {
+    startDate: string | null;
+    endDate: string | null;
+    asOfDate: string | null;
+  };
+  totalDebitMinor: number;
+  totalCreditMinor: number;
+  isBalanced: boolean;
+  accounts: Array<{
+    accountId: string;
+    code: string;
+    name: string;
+    accountType: string;
+    debitMinor: number;
+    creditMinor: number;
+    netDebitMinor: number;
+    netCreditMinor: number;
+  }>;
+};
+
+export type BankStatement = {
+  id: string;
+  reference: string;
+  periodStart: string;
+  periodEnd: string;
+  currencyCode: string;
+  openingBalanceMinor?: number | null;
+  closingBalanceMinor?: number | null;
+  status: string;
+  bankAccount: {
+    id: string;
+    name: string;
+    bankName?: string | null;
+    accountNumberMasked?: string | null;
+    currencyCode: string;
+  };
+  lines: Array<{
+    id: string;
+    transactionDate: string;
+    direction: string;
+    amountMinor: number;
+    matchedAmountMinor: number;
+    status: string;
+    description?: string | null;
+    externalReference?: string | null;
+  }>;
+};
+
 export type UsageSummary = {
   tenantId: string;
   generatedAt: string;
@@ -1181,6 +1273,17 @@ export const ordraApi = {
       accessToken,
       query,
     }),
+  accountingPeriods: (accessToken: string) =>
+    apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),
+  financeJournals: (accessToken: string) =>
+    apiFetch<Journal[]>("/finance/journals", { accessToken }),
+  trialBalance: (accessToken: string, query?: ApiFetchOptions["query"]) =>
+    apiFetch<TrialBalance>("/finance/reports/trial-balance", {
+      accessToken,
+      query,
+    }),
+  bankStatements: (accessToken: string) =>
+    apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),
   usageSummary: (accessToken: string) =>
     apiFetch<UsageSummary>("/operations/usage-summary", { accessToken }),
 };

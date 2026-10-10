@@ -717,6 +717,7 @@ export type PurchaseOrder = {
 export type PurchaseReceipt = {
   id: string;
   reference: string;
+  purchaseOrderId?: string;
   status: string;
   receivedAt: string;
   note?: string | null;
@@ -770,6 +771,37 @@ export type SupplierPayment = {
   amountMinor: number;
   unappliedMinor: number;
   supplier: PurchasePartner;
+  allocations?: Array<{
+    id: string;
+    amountMinor: number;
+    supplierBill: SupplierBill;
+  }>;
+};
+
+export type ReceivePurchaseOrderRequest = {
+  reference: string;
+  receivedAt?: string;
+  note?: string;
+  lines: Array<{
+    purchaseOrderLineId: string;
+    receivedQty: number;
+  }>;
+};
+
+export type GenerateSupplierBillRequest = {
+  reference: string;
+  supplierInvoiceReference?: string;
+  billDate?: string;
+  dueDate?: string;
+};
+
+export type RecordSupplierPaymentRequest = {
+  amountMinor: number;
+  bankAccountId?: string;
+  method?: string;
+  note?: string;
+  paymentDate?: string;
+  reference: string;
 };
 
 export type PurchasingExceptions = {
@@ -1040,8 +1072,70 @@ export const ordraApi = {
     ),
   purchaseOrders: (accessToken: string) =>
     apiFetch<PurchaseOrder[]>("/purchasing/orders", { accessToken }),
+  purchaseOrder: (accessToken: string, orderId: string) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, { accessToken }),
+  submitPurchaseOrder: (accessToken: string, orderId: string) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  approvePurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  receivePurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: ReceivePurchaseOrderRequest,
+  ) =>
+    apiFetch<{ order: PurchaseOrder; receipt: PurchaseReceipt }>(
+      `/purchasing/orders/${orderId}/receive`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   supplierBills: (accessToken: string) =>
     apiFetch<SupplierBill[]>("/purchasing/supplier-bills", { accessToken }),
+  generateSupplierBillFromReceipt: (
+    accessToken: string,
+    receiptId: string,
+    body: GenerateSupplierBillRequest,
+  ) =>
+    apiFetch<SupplierBill>(`/purchasing/receipts/${receiptId}/bill`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  postSupplierBill: (accessToken: string, billId: string) =>
+    apiFetch<{ supplierBill: SupplierBill; journal: unknown }>(
+      `/purchasing/supplier-bills/${billId}/post`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
+  recordSupplierPayment: (
+    accessToken: string,
+    billId: string,
+    body: RecordSupplierPaymentRequest,
+  ) =>
+    apiFetch<{
+      journal: unknown;
+      payment: SupplierPayment;
+      supplierBill: SupplierBill;
+    }>(`/purchasing/supplier-bills/${billId}/payments`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   supplierPayments: (accessToken: string) =>
     apiFetch<SupplierPayment[]>("/purchasing/payments", { accessToken }),
   purchasingExceptions: (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -166,8 +167,9 @@ export default function PurchasesPage() {
           {view.orders.length > 0 ? (
             <div className="grid gap-2">
               {view.orders.map((order) => (
-                <div
-                  className="grid grid-cols-[1fr_0.8fr_auto] items-center gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                <Link
+                  className="grid grid-cols-[1fr_0.8fr_auto] items-center gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)] max-[760px]:grid-cols-1"
+                  href={`/purchases/${order.id}`}
                   key={order.id}
                 >
                   <div>
@@ -184,7 +186,7 @@ export default function PurchasesPage() {
                     <StatusPill state={order.tone}>{order.stateLabel}</StatusPill>
                     <strong>{order.total}</strong>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (

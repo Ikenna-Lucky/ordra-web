@@ -1,0 +1,653 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  FileText,
+  Landmark,
+  ReceiptText,
+  ShieldCheck,
+  Truck,
+  UserRound,
+  Warehouse,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { AppShell } from "@/components/app/app-shell";
+import { Panel } from "@/components/app/panel";
+import {
+  ApiError,
+  PurchaseOrder,
+  SupplierBill,
+  SupplierPayment,
+  ordraApi,
+} from "@/lib/api";
+import { readSession } from "@/lib/session";
+
+const displayFont =
+  "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
+
+type LoadState = "loading" | "ready" | "signed-out" | "error";
+type ActionState = "idle" | "running" | "success" | "error";
+type DetailData = {
+  bills: SupplierBill[];
+  order: PurchaseOrder;
+  payments: SupplierPayment[];
+};
+
+export default function PurchaseOrderDetailPage() {
+  const params = useParams<{ orderId: string }>();
+  const orderId = params.orderId;
+  const [data, setData] = useState<DetailData | null>(null);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [actionState, setActionState] = useState<ActionState>("idle");
+  const [message, setMessage] = useState("");
+
+  const loadOrder = useCallback(async () => {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    try {
+      const [order, bills, payments] = await Promise.all([
+        ordraApi.purchaseOrder(session.accessToken, orderId),
+        ordraApi.supplierBills(session.accessToken),
+        ordraApi.supplierPayments(session.accessToken),
+      ]);
+      setData({ bills, order, payments });
+      setLoadState("ready");
+    } catch {
+      setLoadState("error");
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadOrder);
+  }, [loadOrder]);
+
+  const view = useMemo(() => buildPurchaseOrderView(data), [data]);
+
+  async function runAction(
+    label: string,
+    action: (accessToken: string) => Promise<unknown>,
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setActionState("error");
+      setMessage("Sign in before changing this purchase order.");
+      return;
+    }
+
+    setActionState("running");
+    setMessage("");
+
+    try {
+      await action(session.accessToken);
+      await loadOrder();
+      setActionState("success");
+      setMessage(`${label} completed.`);
+    } catch (error) {
+      setActionState("error");
+      setMessage(
+        error instanceof ApiError
+          ? error.message
+          : `${label} could not be completed.`,
+      );
+    }
+  }
+
+  return (
+    <AppShell active="purchases">
+      {loadState === "error" ? (
+        <Notice message="This purchase order could not be loaded from the backend." />
+      ) : null}
+
+      {loadState === "signed-out" ? (
+        <Notice message="Sign in to view and work this purchase order." />
+      ) : null}
+
+      {message ? (
+        <Notice
+          message={message}
+          tone={actionState === "success" ? "success" : "warning"}
+        />
+      ) : null}
+
+      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
+        <div>
+          <Link
+            className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[var(--muted)] no-underline"
+            href="/purchases"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            Purchases
+          </Link>
+          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+            Purchase order
+          </p>
+          <h1
+            className={`${displayFont} mt-3 mb-0 max-w-[860px] text-[2.85rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.2rem]`}
+          >
+            {view.reference}
+          </h1>
+          <p className="mt-3 mb-0 max-w-[780px] text-[1.02rem] leading-[1.55] text-[var(--muted)]">
+            {view.subtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          {view.canSubmit ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={ArrowRight}
+              label="Submit"
+              onClick={() =>
+                runAction("Submit", (accessToken) =>
+                  ordraApi.submitPurchaseOrder(accessToken, orderId),
+                )
+              }
+            />
+          ) : null}
+          {view.canApprove ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={ShieldCheck}
+              label="Approve"
+              onClick={() =>
+                runAction("Approve", (accessToken) =>
+                  ordraApi.approvePurchaseOrder(accessToken, orderId, {
+                    decisionNote: "Approved from Ordra workspace.",
+                  }),
+                )
+              }
+            />
+          ) : null}
+          {view.canReceive ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Truck}
+              label="Receive"
+              onClick={() =>
+                runAction("Receive", (accessToken) =>
+                  ordraApi.receivePurchaseOrder(accessToken, orderId, {
+                    lines: view.receiveLines,
+                    note: "Received from Ordra workspace.",
+                    reference: suggestedReceiptReference(view.reference),
+                  }),
+                )
+              }
+            />
+          ) : null}
+          {view.receiptToBillId ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={ReceiptText}
+              label="Generate bill"
+              onClick={() =>
+                runAction("Generate bill", (accessToken) =>
+                  ordraApi.generateSupplierBillFromReceipt(
+                    accessToken,
+                    view.receiptToBillId,
+                    {
+                      reference: suggestedBillReference(view.reference),
+                    },
+                  ),
+                )
+              }
+            />
+          ) : null}
+          {view.billToPostId ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={FileText}
+              label="Post bill"
+              onClick={() =>
+                runAction("Post bill", (accessToken) =>
+                  ordraApi.postSupplierBill(accessToken, view.billToPostId),
+                )
+              }
+            />
+          ) : null}
+          {view.billToPay ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Landmark}
+              label="Record payment"
+              onClick={() =>
+                runAction("Record payment", (accessToken) =>
+                  ordraApi.recordSupplierPayment(
+                    accessToken,
+                    view.billToPay!.id,
+                    {
+                      amountMinor: view.billToPay!.outstandingMinor,
+                      method: "BANK_TRANSFER",
+                      note: "Recorded from Ordra workspace.",
+                      reference: suggestedPaymentReference(
+                        view.billToPay!.reference,
+                      ),
+                    },
+                  ),
+                )
+              }
+            />
+          ) : null}
+        </div>
+      </section>
+
+      <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
+        {view.metrics.map(({ label, tone, value }) => (
+          <article
+            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
+              tone === "warning"
+                ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
+            } text-[var(--ink)]`}
+            key={label}
+          >
+            <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+              {label}
+            </p>
+            <strong className="mt-2 block text-[2rem] leading-none">
+              {value}
+            </strong>
+          </article>
+        ))}
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(340px,0.42fr)] gap-4 max-[1100px]:grid-cols-1">
+        <Panel title="Supplier commitment" meta={view.statusMeta}>
+          <div className="grid gap-4">
+            {view.workflow.map(({ Icon, active, detail, label }) => (
+              <div
+                className={`grid grid-cols-[42px_1fr] gap-3 rounded-[12px] border p-4 ${
+                  active
+                    ? "border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_7%)]"
+                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+                }`}
+                key={label}
+              >
+                <span className="inline-flex size-10 items-center justify-center rounded-[13px] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <div>
+                  <strong className="block text-sm">{label}</strong>
+                  <span className="text-sm text-[var(--muted)]">{detail}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel title="Workspace facts" meta={view.currency}>
+          <div className="grid gap-3">
+            {view.facts.map(({ Icon, label, value }) => (
+              <div className="grid grid-cols-[36px_1fr] gap-3" key={label}>
+                <Icon size={20} className="text-[var(--muted)]" />
+                <div>
+                  <span className="block text-xs font-black uppercase tracking-[0.08em] text-[var(--muted)]">
+                    {label}
+                  </span>
+                  <strong className="mt-1 block text-sm">{value}</strong>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.42fr)] gap-4 pb-4 max-[1180px]:grid-cols-1">
+        <Panel title="Order lines" meta={`${view.lines.length} lines`}>
+          {view.lines.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
+                    <th className="py-3 pr-4">Product</th>
+                    <th className="py-3 pr-4">Ordered</th>
+                    <th className="py-3 pr-4">Received</th>
+                    <th className="py-3 pr-4">Remaining</th>
+                    <th className="py-3 pr-4">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.lines.map((line) => (
+                    <tr
+                      className="border-b border-[rgb(16_20_15_/_8%)]"
+                      key={line.id}
+                    >
+                      <td className="py-4 pr-4">
+                        <strong className="block">{line.product}</strong>
+                        <span className="text-[var(--muted)]">{line.sku}</span>
+                      </td>
+                      <td className="py-4 pr-4 font-bold">{line.ordered}</td>
+                      <td className="py-4 pr-4 font-bold">{line.received}</td>
+                      <td className="py-4 pr-4 font-bold">{line.remaining}</td>
+                      <td className="py-4 pr-4 font-bold">{line.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState message="No purchase order lines are available." />
+          )}
+        </Panel>
+
+        <div className="grid gap-4">
+          <Panel title="Receipts" meta={view.receiptMeta} tone="warm">
+            {view.receipts.length > 0 ? (
+              <Timeline items={view.receipts} />
+            ) : (
+              <EmptyState message="Posted purchase receipts will appear here." />
+            )}
+          </Panel>
+
+          <Panel title="Bills and payments" meta={view.payableMeta}>
+            {view.payables.length > 0 ? (
+              <Timeline items={view.payables} />
+            ) : (
+              <EmptyState message="Supplier bills and payments will appear here." />
+            )}
+          </Panel>
+        </div>
+      </section>
+    </AppShell>
+  );
+}
+
+function ActionButton({
+  disabled,
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  disabled: boolean;
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55"
+      disabled={disabled}
+      onClick={onClick}
+      type="button"
+    >
+      <Icon size={16} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
+function Timeline({
+  items,
+}: {
+  items: Array<{ detail: string; id: string; meta: string; title: string }>;
+}) {
+  return (
+    <div className="grid gap-4">
+      {items.map(({ detail, id, meta, title }) => (
+        <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
+          <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
+          <div>
+            <div className="flex items-start justify-between gap-3">
+              <strong className="text-sm">{title}</strong>
+              <span className="text-xs font-black text-[var(--green)]">
+                {meta}
+              </span>
+            </div>
+            <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+              {detail}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Notice({
+  message,
+  tone = "warning",
+}: {
+  message: string;
+  tone?: "success" | "warning";
+}) {
+  return (
+    <section
+      className={`rounded-[14px] border p-4 text-sm font-semibold ${
+        tone === "success"
+          ? "border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
+          : "border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] text-[var(--amber)]"
+      }`}
+    >
+      {message}
+    </section>
+  );
+}
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="grid min-h-[150px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
+      {message}
+    </div>
+  );
+}
+
+function buildPurchaseOrderView(data: DetailData | null) {
+  const order = data?.order;
+  const bills = (data?.bills ?? []).filter(
+    (bill) => bill.purchaseOrder.id === order?.id,
+  );
+  const payments = (data?.payments ?? []).filter((payment) =>
+    payment.allocations?.some((allocation) =>
+      bills.some((bill) => bill.id === allocation.supplierBill.id),
+    ),
+  );
+  const receipts = order?.receipts ?? [];
+  const currency = order?.currencyCode ?? bills[0]?.currencyCode ?? "USD";
+  const receiveLines =
+    order?.lines
+      .map((line) => ({
+        purchaseOrderLineId: line.id,
+        receivedQty:
+          toNumber(line.orderedQty) -
+          toNumber(line.receivedQty) -
+          toNumber(line.cancelledQty),
+      }))
+      .filter((line) => line.receivedQty > 0) ?? [];
+  const receiptToBill = receipts.find((receipt) => !receipt.supplierBill);
+  const billToPost = bills.find((bill) => bill.status === "DRAFT");
+  const billToPay = bills.find(
+    (bill) => bill.status === "POSTED" && bill.outstandingMinor > 0,
+  );
+
+  return {
+    billToPay,
+    billToPostId: billToPost?.id ?? "",
+    canApprove:
+      order?.status === "AWAITING_APPROVAL" &&
+      order.approvalStatus === "PENDING",
+    canReceive:
+      Boolean(order) &&
+      ["APPROVED", "PARTIALLY_RECEIVED"].includes(order!.status) &&
+      receiveLines.length > 0,
+    canSubmit: order?.status === "DRAFT",
+    currency,
+    facts: [
+      {
+        Icon: UserRound,
+        label: "Supplier",
+        value: order?.supplier.name ?? "Supplier",
+      },
+      {
+        Icon: Warehouse,
+        label: "Warehouse",
+        value: order?.warehouse.name ?? "Warehouse",
+      },
+      {
+        Icon: CheckCircle2,
+        label: "Approval",
+        value: humanize(order?.approvalStatus ?? "NOT_READY"),
+      },
+      {
+        Icon: Landmark,
+        label: "Payable",
+        value:
+          billToPay !== undefined
+            ? formatMoney(billToPay.outstandingMinor, billToPay.currencyCode)
+            : "No open payable",
+      },
+    ],
+    lines:
+      order?.lines.map((line) => {
+        const remaining = Math.max(
+          0,
+          toNumber(line.orderedQty) -
+            toNumber(line.receivedQty) -
+            toNumber(line.cancelledQty),
+        );
+
+        return {
+          id: line.id,
+          ordered: `${formatQuantity(line.orderedQty)} ${line.unit.code}`,
+          product: line.product.name,
+          received: `${formatQuantity(line.receivedQty)} ${line.unit.code}`,
+          remaining: `${formatQuantity(remaining)} ${line.unit.code}`,
+          sku: line.product.sku,
+          total: formatMoney(line.lineTotalMinor, currency),
+        };
+      }) ?? [],
+    metrics: [
+      {
+        label: "Order total",
+        tone: "good" as const,
+        value: formatMoney(order?.grandTotalMinor, currency),
+      },
+      {
+        label: "Lines",
+        tone: "good" as const,
+        value: formatCount(order?.lines.length),
+      },
+      {
+        label: "Receipts",
+        tone: receipts.length > 0 ? ("good" as const) : ("warning" as const),
+        value: formatCount(receipts.length),
+      },
+      {
+        label: "Outstanding",
+        tone: billToPay ? ("warning" as const) : ("good" as const),
+        value: formatMoney(billToPay?.outstandingMinor, currency),
+      },
+    ],
+    payableMeta: bills.length > 0 ? `${bills.length} bills` : "No bills",
+    payables: [
+      ...bills.map((bill) => ({
+        detail: `${humanize(bill.status)} - ${humanize(bill.paymentStatus)}`,
+        id: `bill-${bill.id}`,
+        meta: formatMoney(bill.outstandingMinor, bill.currencyCode),
+        title: bill.reference,
+      })),
+      ...payments.map((payment) => ({
+        detail: `${payment.supplier.name} - ${humanize(payment.method)}`,
+        id: `payment-${payment.id}`,
+        meta: formatMoney(payment.amountMinor, payment.currencyCode),
+        title: payment.reference,
+      })),
+    ],
+    receiptMeta: receipts.length > 0 ? `${receipts.length} posted` : "None",
+    receiptToBillId: receiptToBill?.id ?? "",
+    receipts: receipts.map((receipt) => ({
+      detail: `${receipt.warehouse.name} - ${receipt.lines?.length ?? 0} lines`,
+      id: receipt.id,
+      meta: humanize(receipt.status),
+      title: receipt.reference,
+    })),
+    receiveLines,
+    reference: order?.reference ?? "Purchase order",
+    statusMeta: order ? humanize(order.status) : "Loading",
+    subtitle: order
+      ? `${order.supplier.name} into ${order.warehouse.name}.`
+      : "Loading supplier commitment from the backend.",
+    workflow: [
+      {
+        active: Boolean(order && order.status !== "DRAFT"),
+        detail: "Supplier commitment submitted for approval.",
+        Icon: ArrowRight,
+        label: "Submit",
+      },
+      {
+        active: order?.approvalStatus === "APPROVED",
+        detail: "Owner or buyer approval recorded.",
+        Icon: ShieldCheck,
+        label: "Approve",
+      },
+      {
+        active: receipts.length > 0,
+        detail: "Warehouse received stock against the order.",
+        Icon: Truck,
+        label: "Receive",
+      },
+      {
+        active: bills.length > 0,
+        detail: "Supplier bill generated and tracked for payment.",
+        Icon: ReceiptText,
+        label: "Bill",
+      },
+    ] satisfies Array<{
+      active: boolean;
+      detail: string;
+      Icon: LucideIcon;
+      label: string;
+    }>,
+  };
+}
+
+function suggestedReceiptReference(reference: string) {
+  return `GRN-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
+}
+
+function suggestedBillReference(reference: string) {
+  return `BILL-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
+}
+
+function suggestedPaymentReference(reference: string) {
+  return `SPAY-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
+}
+
+function toNumber(value: number | string | null | undefined) {
+  return Number(value ?? 0);
+}
+
+function humanize(value: string) {
+  return value
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatMoney(valueMinor: number | undefined, currencyCode: string) {
+  return new Intl.NumberFormat("en", {
+    currency: currencyCode,
+    maximumFractionDigits: 0,
+    style: "currency",
+  }).format((valueMinor ?? 0) / 100);
+}
+
+function formatQuantity(value: number | string | null | undefined) {
+  return new Intl.NumberFormat("en", {
+    maximumFractionDigits: 2,
+  }).format(toNumber(value));
+}
+
+function formatCount(value: number | undefined) {
+  return new Intl.NumberFormat("en").format(value ?? 0);
+}

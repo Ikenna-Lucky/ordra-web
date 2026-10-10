@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Building2,
   Globe2,
+  Plus,
+  Save,
   ShieldCheck,
   Warehouse,
 } from "lucide-react";
@@ -12,6 +14,7 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
+  ApiError,
   CurrentUserContext,
   TenantHealthSummary,
   TenantMarketSettings,
@@ -30,11 +33,62 @@ type SettingsData = {
   structure: TenantStructure;
 };
 
+type MarketForm = {
+  baseCurrency: string;
+  countryCode: string;
+  enabledPaymentProviders: string;
+  locale: string;
+  marketCode: string;
+  taxLabel: string;
+  timezone: string;
+};
+
+type StructureForm = {
+  branchCode: string;
+  branchName: string;
+  warehouseBranchId: string;
+  warehouseCode: string;
+  warehouseName: string;
+};
+
+const emptyStructureForm: StructureForm = {
+  branchCode: "",
+  branchName: "",
+  warehouseBranchId: "",
+  warehouseCode: "",
+  warehouseName: "",
+};
+
 export default function SettingsPage() {
   const [data, setData] = useState<SettingsData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [formState, setFormState] = useState<
+    "idle" | "saving-market" | "creating-branch" | "creating-warehouse"
+  >("idle");
+  const [marketForm, setMarketForm] = useState<MarketForm>({
+    baseCurrency: "",
+    countryCode: "",
+    enabledPaymentProviders: "",
+    locale: "",
+    marketCode: "",
+    taxLabel: "",
+    timezone: "",
+  });
+  const [message, setMessage] = useState("");
+  const [structureForm, setStructureForm] =
+    useState<StructureForm>(emptyStructureForm);
+
+  function applyLoadedSettings(settings: SettingsData) {
+    setData(settings);
+    setMarketForm(marketFormFromSettings(settings));
+    setStructureForm((current) => ({
+      ...current,
+      warehouseBranchId:
+        current.warehouseBranchId || settings.structure.branches[0]?.id || "",
+    }));
+  }
 
   useEffect(() => {
     let isMounted = true;
@@ -49,18 +103,13 @@ export default function SettingsPage() {
       return;
     }
 
-    Promise.all([
-      ordraApi.me(session.accessToken),
-      ordraApi.tenantHealth(session.accessToken),
-      ordraApi.tenantMarketSettings(session.accessToken),
-      ordraApi.tenantStructure(session.accessToken),
-    ])
-      .then(([context, health, market, structure]) => {
+    loadSettings(session.accessToken)
+      .then((settings) => {
         if (!isMounted) {
           return;
         }
 
-        setData({ context, health, market, structure });
+        applyLoadedSettings(settings);
         setLoadState("ready");
       })
       .catch(() => {
@@ -76,6 +125,104 @@ export default function SettingsPage() {
 
   const view = useMemo(() => buildSettingsView(data), [data]);
 
+  async function refreshSettings(accessToken: string) {
+    const settings = await loadSettings(accessToken);
+    applyLoadedSettings(settings);
+    setLoadState("ready");
+  }
+
+  async function saveMarketSettings() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-market");
+    setMessage("");
+
+    try {
+      await ordraApi.updateTenantMarketSettings(session.accessToken, {
+        baseCurrency: marketForm.baseCurrency.trim().toUpperCase(),
+        countryCode: marketForm.countryCode.trim().toUpperCase(),
+        enabledPaymentProviders: splitCodes(marketForm.enabledPaymentProviders),
+        locale: marketForm.locale.trim(),
+        marketCode: marketForm.marketCode.trim().toUpperCase(),
+        supportedCurrencyCodes: [marketForm.baseCurrency.trim().toUpperCase()],
+        taxLabel: marketForm.taxLabel.trim(),
+        timezone: marketForm.timezone.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setMessage("Market settings saved.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Market settings could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createBranch() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-branch");
+    setMessage("");
+
+    try {
+      await ordraApi.createTenantBranch(session.accessToken, {
+        code: structureForm.branchCode.trim().toUpperCase(),
+        name: structureForm.branchName.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setStructureForm((current) => ({
+        ...current,
+        branchCode: "",
+        branchName: "",
+      }));
+      setMessage("Branch created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Branch could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createWarehouse() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-warehouse");
+    setMessage("");
+
+    try {
+      await ordraApi.createTenantWarehouse(session.accessToken, {
+        branchId: structureForm.warehouseBranchId || undefined,
+        code: structureForm.warehouseCode.trim().toUpperCase(),
+        name: structureForm.warehouseName.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setStructureForm((current) => ({
+        ...current,
+        warehouseCode: "",
+        warehouseName: "",
+      }));
+      setMessage("Warehouse created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Warehouse could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   return (
     <AppShell active="settings">
       {loadState === "error" ? (
@@ -85,6 +232,8 @@ export default function SettingsPage() {
       {loadState === "signed-out" ? (
         <Notice message="Sign in to load workspace identity, market settings, structure, and health." />
       ) : null}
+
+      {message ? <Notice message={message} /> : null}
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -165,18 +314,75 @@ export default function SettingsPage() {
 
       <section className="grid grid-cols-[minmax(300px,0.36fr)_minmax(0,0.64fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Market profile
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.marketLabel}
-            </span>
+            <button
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
+              disabled={formState !== "idle"}
+              onClick={saveMarketSettings}
+              type="button"
+            >
+              <Save size={16} aria-hidden="true" />
+              {formState === "saving-market" ? "Saving" : "Save market"}
+            </button>
           </div>
-          <div className="grid gap-3">
-            {view.marketRows.map((row) => (
-              <InfoRow key={row.label} row={row} />
-            ))}
+          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+            <FormField
+              label="Market code"
+              onChange={(value) =>
+                setMarketForm((current) => ({ ...current, marketCode: value }))
+              }
+              value={marketForm.marketCode}
+            />
+            <FormField
+              label="Country"
+              onChange={(value) =>
+                setMarketForm((current) => ({ ...current, countryCode: value }))
+              }
+              value={marketForm.countryCode}
+            />
+            <FormField
+              label="Base currency"
+              onChange={(value) =>
+                setMarketForm((current) => ({ ...current, baseCurrency: value }))
+              }
+              value={marketForm.baseCurrency}
+            />
+            <FormField
+              label="Locale"
+              onChange={(value) =>
+                setMarketForm((current) => ({ ...current, locale: value }))
+              }
+              value={marketForm.locale}
+            />
+            <FormField
+              label="Timezone"
+              onChange={(value) =>
+                setMarketForm((current) => ({ ...current, timezone: value }))
+              }
+              value={marketForm.timezone}
+            />
+            <FormField
+              label="Tax label"
+              onChange={(value) =>
+                setMarketForm((current) => ({ ...current, taxLabel: value }))
+              }
+              value={marketForm.taxLabel}
+            />
+            <div className="max-[720px]:col-auto col-span-2">
+              <FormField
+                label="Payment providers"
+                onChange={(value) =>
+                  setMarketForm((current) => ({
+                    ...current,
+                    enabledPaymentProviders: value,
+                  }))
+                }
+                value={marketForm.enabledPaymentProviders}
+              />
+            </div>
           </div>
         </article>
 
@@ -193,6 +399,95 @@ export default function SettingsPage() {
             <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
               {view.structureMeta}
             </span>
+          </div>
+
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
+            <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+              <FormField
+                label="Branch code"
+                onChange={(value) =>
+                  setStructureForm((current) => ({
+                    ...current,
+                    branchCode: value,
+                  }))
+                }
+                value={structureForm.branchCode}
+              />
+              <FormField
+                label="Branch name"
+                onChange={(value) =>
+                  setStructureForm((current) => ({
+                    ...current,
+                    branchName: value,
+                  }))
+                }
+                value={structureForm.branchName}
+              />
+            </div>
+            <button
+              className="inline-flex min-h-10 items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !structureForm.branchCode.trim() ||
+                !structureForm.branchName.trim()
+              }
+              onClick={createBranch}
+              type="button"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {formState === "creating-branch" ? "Creating" : "Add branch"}
+            </button>
+          </div>
+
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
+            <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
+              <FormField
+                label="Warehouse code"
+                onChange={(value) =>
+                  setStructureForm((current) => ({
+                    ...current,
+                    warehouseCode: value,
+                  }))
+                }
+                value={structureForm.warehouseCode}
+              />
+              <FormField
+                label="Warehouse name"
+                onChange={(value) =>
+                  setStructureForm((current) => ({
+                    ...current,
+                    warehouseName: value,
+                  }))
+                }
+                value={structureForm.warehouseName}
+              />
+              <FormSelect
+                label="Branch"
+                onChange={(value) =>
+                  setStructureForm((current) => ({
+                    ...current,
+                    warehouseBranchId: value,
+                  }))
+                }
+                options={view.branchOptions}
+                value={structureForm.warehouseBranchId}
+              />
+            </div>
+            <button
+              className="inline-flex min-h-10 items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !structureForm.warehouseCode.trim() ||
+                !structureForm.warehouseName.trim()
+              }
+              onClick={createWarehouse}
+              type="button"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {formState === "creating-warehouse"
+                ? "Creating"
+                : "Add warehouse"}
+            </button>
           </div>
 
           <div className="grid gap-3">
@@ -265,6 +560,10 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     accessStatus: data?.context.membership.status ?? "Unknown",
+    branchOptions: (data?.structure.branches ?? []).map((branch) => ({
+      label: `${branch.code} - ${branch.name}`,
+      value: branch.id,
+    })),
     healthRows: [
       {
         danger: failedWork > 0,
@@ -402,13 +701,94 @@ function buildSettingsView(data: SettingsData | null) {
   };
 }
 
-function InfoRow({ row }: { row: { label: string; value: string } }) {
+async function loadSettings(accessToken: string): Promise<SettingsData> {
+  const [context, health, market, structure] = await Promise.all([
+    ordraApi.me(accessToken),
+    ordraApi.tenantHealth(accessToken),
+    ordraApi.tenantMarketSettings(accessToken),
+    ordraApi.tenantStructure(accessToken),
+  ]);
+
+  return { context, health, market, structure };
+}
+
+function marketFormFromSettings(settings: SettingsData): MarketForm {
+  return {
+    baseCurrency: settings.market.baseCurrency ?? "",
+    countryCode: settings.market.countryCode ?? "",
+    enabledPaymentProviders:
+      settings.market.enabledPaymentProviders?.join(", ") ?? "",
+    locale: settings.market.locale ?? "",
+    marketCode:
+      settings.market.market?.code ?? settings.market.marketProfile?.code ?? "",
+    taxLabel: settings.market.taxLabel ?? "",
+    timezone: settings.market.timezone ?? "",
+  };
+}
+
+function FormField({
+  label,
+  onChange,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  value: string;
+}) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm">
-      <span className="font-semibold text-[var(--muted)]">{row.label}</span>
-      <strong className="text-right">{row.value}</strong>
-    </div>
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <input
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      />
+    </label>
   );
+}
+
+function FormSelect({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  options: Array<{ label: string; value: string }>;
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <select
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function splitCodes(value: string) {
+  return value
+    .split(",")
+    .map((item) => item.trim().toUpperCase())
+    .filter(Boolean);
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return fallback;
 }
 
 function HealthPanel({

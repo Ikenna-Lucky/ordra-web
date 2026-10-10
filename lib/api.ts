@@ -184,6 +184,28 @@ export type TenantMarketSettings = {
   } | null;
 };
 
+export type UpdateTenantMarketSettingsRequest = {
+  baseCurrency?: string;
+  countryCode?: string;
+  enabledPaymentProviders?: string[];
+  locale?: string;
+  marketCode?: string;
+  supportedCurrencyCodes?: string[];
+  taxLabel?: string;
+  timezone?: string;
+};
+
+export type CreateTenantBranchRequest = {
+  code: string;
+  name: string;
+};
+
+export type CreateTenantWarehouseRequest = {
+  branchId?: string;
+  code: string;
+  name: string;
+};
+
 export type TenantHealthSummary = {
   tenant: {
     id: string;
@@ -1095,8 +1117,35 @@ export const ordraApi = {
     apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
       accessToken,
     }),
+  updateTenantMarketSettings: (
+    accessToken: string,
+    body: UpdateTenantMarketSettingsRequest,
+  ) =>
+    apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   tenantStructure: (accessToken: string) =>
     apiFetch<TenantStructure>("/tenants/current/structure", { accessToken }),
+  createTenantBranch: (accessToken: string, body: CreateTenantBranchRequest) =>
+    apiFetch<TenantStructure["branches"][number]>("/tenants/current/branches", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createTenantWarehouse: (
+    accessToken: string,
+    body: CreateTenantWarehouseRequest,
+  ) =>
+    apiFetch<TenantStructure["warehouses"][number]>(
+      "/tenants/current/warehouses",
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   masterDataCustomers: (accessToken: string) =>
     apiFetch<MasterDataCustomer[]>("/master-data/customers", { accessToken }),
   masterDataSuppliers: (accessToken: string) =>

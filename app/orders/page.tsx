@@ -39,7 +39,7 @@ type OrdersData = {
   summary: SalesControlSummary;
 };
 
-type RailFilter = "all" | "approve" | "reserve" | "dispatch" | "invoice";
+type RailFilter = "all" | "approve" | "reserve" | "dispatch" | "invoice" | "payment";
 
 export default function OrdersPage() {
   const [data, setData] = useState<OrdersData | null>(null);
@@ -161,48 +161,31 @@ export default function OrdersPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-5 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Promise rail
+              Order work queue
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.railMeta}
+              {view.queueMeta}
             </span>
           </div>
 
-          <div className="grid gap-0">
-            {view.promiseRail.map(({ count, detail, filter, Icon, title, tone }, index) => {
+          <div className="grid gap-2">
+            {view.queueTabs.map(({ count, detail, filter, Icon, title, tone }) => {
               const isActive = filter === selectedFilter;
 
               return (
               <button
                 aria-pressed={isActive}
-                className={`grid min-h-[78px] grid-cols-[28px_42px_1fr] gap-3 rounded-[12px] border-0 bg-transparent p-0 text-left transition ${
+                className={`grid min-h-[74px] grid-cols-[42px_1fr_auto] items-center gap-3 rounded-[12px] border px-3 py-3 text-left transition ${
                   isActive
-                    ? "bg-[rgb(0_123_95_/_7%)]"
-                    : "hover:bg-[rgb(16_20_15_/_4%)]"
+                    ? "border-[rgb(0_123_95_/_22%)] bg-[rgb(0_123_95_/_8%)]"
+                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] hover:border-[rgb(0_123_95_/_20%)] hover:bg-[rgb(0_123_95_/_4%)]"
                 }`}
                 key={title}
                 onClick={() => setSelectedFilter(filter)}
                 type="button"
               >
-                <span className="relative flex h-full justify-center">
-                  {index !== 0 ? (
-                    <span className="absolute top-0 h-1/2 w-px bg-[rgb(16_20_15_/_15%)]" />
-                  ) : null}
-                  {index !== view.promiseRail.length - 1 ? (
-                    <span className="absolute bottom-0 h-1/2 w-px bg-[rgb(16_20_15_/_15%)]" />
-                  ) : null}
-                  <span
-                    className={`relative z-10 mt-5 size-3 rounded-full ${
-                      isActive
-                        ? "bg-[var(--green-dark)]"
-                        : tone === "warning"
-                          ? "bg-[var(--amber)]"
-                          : "bg-[var(--green)]"
-                    }`}
-                  />
-                </span>
                 <span
-                  className={`mt-2 inline-flex size-10 items-center justify-center rounded-[13px] ${
+                  className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
                     tone === "warning"
                       ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
                       : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
@@ -210,17 +193,15 @@ export default function OrdersPage() {
                 >
                   <Icon size={19} aria-hidden="true" />
                 </span>
-                <div className="border-b border-[rgb(16_20_15_/_8%)] pb-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <strong className="text-sm">{title}</strong>
-                    <span className="text-sm font-black text-[var(--ink)]">
-                      {count}
-                    </span>
-                  </div>
+                <div>
+                  <strong className="text-sm">{title}</strong>
                   <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
                     {detail}
                   </p>
                 </div>
+                <span className="rounded-full bg-[rgb(16_20_15_/_6%)] px-3 py-1 text-sm font-black text-[var(--ink)]">
+                  {count}
+                </span>
               </button>
             );
             })}
@@ -445,6 +426,22 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
       .filter((invoice) => invoice.outstandingMinor > 0)
       .map((invoice) => invoice.salesOrder.id),
   );
+  const queueCounts = {
+    all: orders.length,
+    approve: orders.filter((order) =>
+      orderMatchesFilter(order, "approve", openInvoiceOrderIds),
+    ).length,
+    dispatch: orders.filter((order) =>
+      orderMatchesFilter(order, "dispatch", openInvoiceOrderIds),
+    ).length,
+    invoice: orders.filter((order) =>
+      orderMatchesFilter(order, "invoice", openInvoiceOrderIds),
+    ).length,
+    payment: payments.length,
+    reserve: orders.filter((order) =>
+      orderMatchesFilter(order, "reserve", openInvoiceOrderIds),
+    ).length,
+  };
   const filteredOrders = orders.filter((order) =>
     orderMatchesFilter(order, filter, openInvoiceOrderIds),
   );
@@ -515,23 +512,25 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
     })),
   ].slice(0, 6);
   const filteredCashItems =
-    filter === "invoice" || filter === "all" ? cashItems : [];
+    filter === "invoice" || filter === "payment" || filter === "all"
+      ? cashItems
+      : [];
 
   return {
     actionEmpty: emptyForFilter(filter),
     actionTitle: filter === "all" ? "Action queue" : `${filterLabel(filter)} queue`,
     cashEmpty:
-      filter === "invoice"
+      filter === "invoice" || filter === "payment"
         ? "Open invoices and customer payments for this step will appear here."
-        : "Cash trail appears when All work or Invoice is selected.",
+        : "Cash trail appears when All work, Invoice, or Payment is selected.",
     cashItems: filteredCashItems,
     cashMeta:
-      filter !== "all" && filter !== "invoice"
+      filter !== "all" && filter !== "invoice" && filter !== "payment"
         ? "Hidden"
         : (aging?.totalOutstandingMinor ?? 0) > 0
         ? formatMoney(aging?.totalOutstandingMinor, currency)
         : "Clear",
-    cashTitle: filter === "invoice" ? "Invoice cash trail" : "Cash trail",
+    cashTitle: filter === "invoice" || filter === "payment" ? "Cash follow-up" : "Cash trail",
     exceptionItems,
     exceptionMeta:
       filter === "all"
@@ -588,28 +587,37 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
       total: formatMoney(order.grandTotalMinor, order.currencyCode),
       warehouse: order.warehouse.name,
     })),
-    promiseRail: [
+    queueMeta: pressureCount > 0 ? "Needs attention" : "Clear",
+    queueTabs: [
       {
-        count: formatCount(summary?.pendingApprovalCount),
+        count: formatCount(queueCounts.all),
+        detail: "All customer order work in the current workspace.",
+        filter: "all" as const,
+        Icon: FileText,
+        title: "All work",
+        tone: "good",
+      },
+      {
+        count: formatCount(queueCounts.approve),
         detail: "Commercial checks before stock is promised.",
         filter: "approve" as const,
         Icon: ClipboardCheck,
-        title: "Approve",
-        tone: (summary?.pendingApprovalCount ?? 0) > 0 ? "warning" : "good",
+        title: "Approval",
+        tone: queueCounts.approve > 0 ? "warning" : "good",
       },
       {
-        count: formatCount(summary?.approvedAwaitingReservationCount),
+        count: formatCount(queueCounts.reserve),
         detail: "Approved orders waiting for warehouse commitment.",
         filter: "reserve" as const,
         Icon: PackageCheck,
-        title: "Reserve",
+        title: "Stock",
         tone:
-          (summary?.approvedAwaitingReservationCount ?? 0) > 0
+          queueCounts.reserve > 0
             ? "warning"
             : "good",
       },
       {
-        count: formatCount(summary?.dispatchCount),
+        count: formatCount(queueCounts.dispatch),
         detail: "Orders released from warehouse in the period.",
         filter: "dispatch" as const,
         Icon: Truck,
@@ -617,12 +625,20 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
         tone: "good",
       },
       {
-        count: formatCount(summary?.openInvoiceCount),
+        count: formatCount(queueCounts.invoice),
         detail: "Customer invoices still open for collection.",
         filter: "invoice" as const,
         Icon: ReceiptText,
         title: "Invoice",
-        tone: (summary?.openInvoiceCount ?? 0) > 0 ? "warning" : "good",
+        tone: queueCounts.invoice > 0 ? "warning" : "good",
+      },
+      {
+        count: formatCount(queueCounts.payment),
+        detail: "Payments recorded against customer invoices.",
+        filter: "payment" as const,
+        Icon: CreditCard,
+        title: "Payment",
+        tone: (aging?.totalOutstandingMinor ?? 0) > 0 ? "warning" : "good",
       },
     ] satisfies Array<{
       count: string;
@@ -632,7 +648,6 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
       title: string;
       tone: "good" | "warning";
     }>,
-    railMeta: pressureCount > 0 ? "Active" : "Clear",
   };
 }
 
@@ -659,7 +674,11 @@ function orderMatchesFilter(
     return order.status.includes("DISPATCH") || order.status.includes("SHIP");
   }
 
-  return openInvoiceOrderIds.has(order.id);
+  if (filter === "invoice" || filter === "payment") {
+    return openInvoiceOrderIds.has(order.id);
+  }
+
+  return true;
 }
 
 function itemsForFilter(
@@ -683,7 +702,7 @@ function itemsForFilter(
     return items.dispatchItems;
   }
 
-  if (filter === "invoice") {
+  if (filter === "invoice" || filter === "payment") {
     return [...items.dispatchItems, ...items.returnItems].slice(0, 7);
   }
 
@@ -711,6 +730,7 @@ function filterLabel(filter: RailFilter) {
     reserve: "Stock",
     dispatch: "Dispatch",
     invoice: "Invoice",
+    payment: "Payment",
   }[filter];
 }
 
@@ -721,6 +741,7 @@ function emptyForFilter(filter: RailFilter) {
     reserve: "No approved orders are waiting for stock reservation.",
     dispatch: "No dispatches are waiting for invoice follow-up.",
     invoice: "No invoice or credit follow-up is waiting here.",
+    payment: "No payment follow-up is waiting here.",
   }[filter];
 }
 

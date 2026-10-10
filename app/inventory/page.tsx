@@ -6,7 +6,6 @@ import {
   ClipboardList,
   Filter,
   PackageCheck,
-  Plus,
   Search,
   ShieldAlert,
   Truck,
@@ -34,11 +33,15 @@ type InventoryData = {
   transfers: InventoryTransfer[];
 };
 
+type StockFilter = "all" | "low" | "reserved";
+
 export default function InventoryPage() {
   const [data, setData] = useState<InventoryData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const [stockSearch, setStockSearch] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -78,7 +81,10 @@ export default function InventoryPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildInventoryView(data), [data]);
+  const view = useMemo(
+    () => buildInventoryView(data, stockSearch, stockFilter),
+    [data, stockFilter, stockSearch],
+  );
 
   return (
     <AppShell active="inventory">
@@ -103,10 +109,9 @@ export default function InventoryPage() {
               location.
             </h1>
           </div>
-          <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)]">
-            <Plus size={16} aria-hidden="true" />
-            New count
-          </button>
+          <span className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--muted)]">
+            Live warehouse data
+          </span>
         </div>
 
         <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
@@ -201,14 +206,32 @@ export default function InventoryPage() {
               </p>
             </div>
             <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
-              <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
+              <label className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
                 <Search size={16} aria-hidden="true" />
-                Search SKU
-              </button>
-              <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
+                <input
+                  className="w-[150px] border-0 bg-transparent p-0 text-sm font-bold text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
+                  onChange={(event) => setStockSearch(event.target.value)}
+                  placeholder="Search SKU"
+                  value={stockSearch}
+                />
+              </label>
+              <span className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-bold text-[var(--muted)]">
                 <Filter size={16} aria-hidden="true" />
-                Filter
-              </button>
+                {(["all", "low", "reserved"] as const).map((filter) => (
+                  <button
+                    className={`rounded-full px-3 py-1 text-xs font-black capitalize ${
+                      stockFilter === filter
+                        ? "bg-[rgb(0_123_95_/_10%)] text-[var(--green-dark)]"
+                        : "text-[var(--muted)]"
+                    }`}
+                    key={filter}
+                    onClick={() => setStockFilter(filter)}
+                    type="button"
+                  >
+                    {filter}
+                  </button>
+                ))}
+              </span>
             </div>
           </div>
 
@@ -420,7 +443,11 @@ function StatusPill({
   );
 }
 
-function buildInventoryView(data: InventoryData | null) {
+function buildInventoryView(
+  data: InventoryData | null,
+  searchQuery: string,
+  filter: StockFilter,
+) {
   const availability = data?.availability ?? [];
   const reservations = data?.reservations ?? [];
   const transfers = data?.transfers ?? [];
@@ -442,6 +469,7 @@ function buildInventoryView(data: InventoryData | null) {
   );
   const lowRows = availability.filter((row) => stockState(row) === "warning");
   const watchRows = availability.filter((row) => stockState(row) === "neutral");
+  const visibleStockRows = filterStockRows(availability, searchQuery, filter);
   const stockProductCount = new Set(
     availability.map((row) => row.productId),
   ).size;
@@ -544,8 +572,10 @@ function buildInventoryView(data: InventoryData | null) {
     ],
     movements: buildMovements(activeReservations, openTransfers, activeCounts),
     stockMeta:
-      data === null ? "Waiting for data" : `${availability.length} balances`,
-    stockRows: availability.slice(0, 9).map((row) => ({
+      data === null
+        ? "Waiting for data"
+        : `${visibleStockRows.length} of ${availability.length} balances`,
+    stockRows: visibleStockRows.slice(0, 9).map((row) => ({
       available: formatQuantity(row.availableQty),
       id: row.id,
       location: `${row.warehouse.name} (${row.warehouse.code})`,
@@ -561,6 +591,29 @@ function buildInventoryView(data: InventoryData | null) {
         : "No balances",
     warehouses: buildWarehouseCards(availability, lowRows, watchRows),
   };
+}
+
+function filterStockRows(
+  rows: InventoryAvailabilityRow[],
+  searchQuery: string,
+  filter: StockFilter,
+) {
+  const query = searchQuery.trim().toLowerCase();
+
+  return rows.filter((row) => {
+    const matchesQuery =
+      query.length === 0 ||
+      row.product.sku.toLowerCase().includes(query) ||
+      row.product.name.toLowerCase().includes(query) ||
+      row.warehouse.name.toLowerCase().includes(query) ||
+      row.warehouse.code.toLowerCase().includes(query);
+    const matchesFilter =
+      filter === "all" ||
+      (filter === "low" && stockState(row) === "warning") ||
+      (filter === "reserved" && toNumber(row.reservedQty) > 0);
+
+    return matchesQuery && matchesFilter;
+  });
 }
 
 function buildWarehouseCards(

@@ -176,7 +176,7 @@ export default function SalesPage() {
         </article>
 
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[var(--green-dark)] p-5 text-white shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-5 flex items-center justify-between gap-3">
+          <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
                 Cash conversion
@@ -185,7 +185,7 @@ export default function SalesPage() {
                 Invoice value compared with received payments.
               </p>
             </div>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+            <span className="whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold leading-none">
               {view.conversionRate}
             </span>
           </div>
@@ -194,7 +194,9 @@ export default function SalesPage() {
               <div className="grid gap-2" key={bar.label}>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-[rgb(255_246_223_/_72%)]">{bar.label}</span>
-                  <strong>{bar.value}</strong>
+                  <strong className="min-w-0 max-w-[150px] truncate text-right tabular-nums">
+                    {bar.value}
+                  </strong>
                 </div>
                 <span className="h-2 rounded-full bg-white/12">
                   <span
@@ -326,17 +328,17 @@ function buildSalesView(data: SalesData | null) {
     cashBars: [
       {
         label: "Invoiced",
-        value: formatMoney(invoiced, currency),
+        value: formatCompactMoney(invoiced, currency),
         weight: Math.max(6, Math.round((invoiced / maxCash) * 100)),
       },
       {
         label: "Collected",
-        value: formatMoney(paid, currency),
+        value: formatCompactMoney(paid, currency),
         weight: Math.max(6, Math.round((paid / maxCash) * 100)),
       },
       {
         label: "Still open",
-        value: formatMoney(outstanding, currency),
+        value: formatCompactMoney(outstanding, currency),
         weight: Math.max(6, Math.round((outstanding / maxCash) * 100)),
       },
     ],
@@ -558,7 +560,7 @@ function resolveCurrency(data: SalesData | null) {
 }
 
 function formatMoney(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat("en", {
+  return new Intl.NumberFormat(localeForCurrency(currency), {
     currency,
     maximumFractionDigits: 0,
     style: "currency",
@@ -566,12 +568,16 @@ function formatMoney(amountMinor: number, currency: string) {
 }
 
 function formatCompactMoney(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat("en", {
+  return new Intl.NumberFormat(localeForCurrency(currency), {
     currency,
     maximumFractionDigits: 1,
     notation: "compact",
     style: "currency",
   }).format(amountMinor / 100);
+}
+
+function localeForCurrency(currency: string) {
+  return currency === "NGN" ? "en-NG" : "en";
 }
 
 function formatDate(value: string) {

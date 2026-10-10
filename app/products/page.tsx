@@ -105,50 +105,7 @@ export default function ProductsPage() {
         <Notice message="Sign in to load products, stock availability, tax codes, and product readiness." />
       ) : null}
 
-      <section className="grid grid-cols-[minmax(0,0.6fr)_minmax(320px,0.4fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div>
-            <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Product master
-            </p>
-            <h1
-              className={`${displayFont} mt-3 mb-0 max-w-[850px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
-            >
-              Keep every SKU ready for stock, pricing, tax, and fulfilment.
-            </h1>
-          </div>
-
-          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
-            {view.metrics.map(({ danger, Icon, label, note, value }) => (
-              <article
-                className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
-                  danger
-                    ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
-                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
-                }`}
-                key={label}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-                    {label}
-                  </p>
-                  <MetricSymbol danger={danger} Icon={Icon} />
-                </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
-                </strong>
-                <p
-                  className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
-                  }`}
-                >
-                  {note}
-                </p>
-              </article>
-            ))}
-          </div>
-        </article>
-
+      <section className="grid grid-cols-[minmax(320px,0.38fr)_minmax(0,0.62fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
@@ -181,6 +138,49 @@ export default function ProductsPage() {
                 </div>
                 <StatusPill state={item.state} />
               </div>
+            ))}
+          </div>
+        </article>
+
+        <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div>
+            <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+              Product master
+            </p>
+            <h1
+              className={`${displayFont} mt-3 mb-0 max-w-[850px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
+            >
+              Keep every SKU ready for stock, pricing, tax, and fulfilment.
+            </h1>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
+            {view.metrics.map(({ danger, Icon, label, note, value }) => (
+              <article
+                className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
+                  danger
+                    ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+                }`}
+                key={label}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+                    {label}
+                  </p>
+                  <MetricSymbol danger={danger} Icon={Icon} />
+                </div>
+                <strong className="mt-2 block text-[1.85rem] leading-none">
+                  {value}
+                </strong>
+                <p
+                  className={`mt-2 mb-0 text-sm font-semibold ${
+                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                  }`}
+                >
+                  {note}
+                </p>
+              </article>
             ))}
           </div>
         </article>

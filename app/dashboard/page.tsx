@@ -16,14 +16,19 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { Panel } from "@/components/app/panel";
 import { SparkBars } from "@/components/app/spark-bars";
 import {
   CurrentUserContext,
   InventoryAvailabilityRow,
+  PurchaseOrder,
+  SalesInvoice,
   SalesControlSummary,
+  SalesOrder,
+  SalesPayment,
+  SupplierBill,
+  SupplierPayment,
   TenantHealthSummary,
   TenantMarketSettings,
   UsageSummary,
@@ -34,19 +39,18 @@ import { readSession } from "@/lib/session";
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
-const workflow: Array<[string, boolean, LucideIcon]> = [
-  ["Check stock", true, FileText],
-  ["Create sales order", false, ReceiptText],
-  ["Pick, pack and dispatch", false, Truck],
-  ["Confirm delivery", false, CheckCircle2],
-];
-
 type DashboardData = {
   availability: InventoryAvailabilityRow[];
   health: TenantHealthSummary;
+  invoices: SalesInvoice[];
   marketSettings: TenantMarketSettings;
   me: CurrentUserContext;
+  purchaseOrders: PurchaseOrder[];
   sales: SalesControlSummary;
+  salesOrders: SalesOrder[];
+  salesPayments: SalesPayment[];
+  supplierBills: SupplierBill[];
+  supplierPayments: SupplierPayment[];
   usage: UsageSummary;
 };
 
@@ -76,13 +80,45 @@ export default function DashboardPage() {
       ordraApi.usageSummary(session.accessToken),
       ordraApi.inventoryAvailability(session.accessToken),
       ordraApi.salesControlSummary(session.accessToken),
+      ordraApi.salesOrders(session.accessToken),
+      ordraApi.salesInvoices(session.accessToken),
+      ordraApi.salesPayments(session.accessToken),
+      ordraApi.purchaseOrders(session.accessToken),
+      ordraApi.supplierBills(session.accessToken),
+      ordraApi.supplierPayments(session.accessToken),
     ])
-      .then(([me, health, marketSettings, usage, availability, sales]) => {
+      .then(([
+        me,
+        health,
+        marketSettings,
+        usage,
+        availability,
+        sales,
+        salesOrders,
+        invoices,
+        salesPayments,
+        purchaseOrders,
+        supplierBills,
+        supplierPayments,
+      ]) => {
         if (!isMounted) {
           return;
         }
 
-        setData({ availability, health, marketSettings, me, sales, usage });
+        setData({
+          availability,
+          health,
+          invoices,
+          marketSettings,
+          me,
+          purchaseOrders,
+          sales,
+          salesOrders,
+          salesPayments,
+          supplierBills,
+          supplierPayments,
+          usage,
+        });
         setLoadState("ready");
       })
       .catch(() => {
@@ -131,7 +167,7 @@ export default function DashboardPage() {
           <div className="mb-5 flex items-center justify-between gap-4">
             <h2 className="m-0 text-lg font-semibold">Workspace details</h2>
             <Link
-              href="#"
+              href="/settings"
               className="text-sm font-semibold text-[var(--muted)] underline underline-offset-2"
             >
               Edit
@@ -210,22 +246,22 @@ export default function DashboardPage() {
           </div>
         </Panel>
 
-        <Panel title="Start your first workflow" meta="Recommended">
+        <Panel title="Live workflow" meta={view.workflowMeta}>
           <div className="grid grid-cols-[52px_1fr] gap-4">
             <span className="inline-flex size-12 items-center justify-center rounded-full border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7]">
               <Package size={25} aria-hidden="true" />
             </span>
             <div>
               <h2 className="m-0 text-lg font-semibold">
-                Stock promise to dispatch
+                Stock promise to cash
               </h2>
               <p className="mt-1 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-                From stock check to customer delivery.
+                Counts from stock, order, dispatch, invoice, and payment records.
               </p>
             </div>
           </div>
           <div className="mt-6 grid gap-0">
-            {workflow.map(([label, active, Icon], index) => (
+            {view.workflow.map(({ active, count, Icon, label }, index) => (
               <div
                 className="grid min-h-[46px] grid-cols-[26px_34px_1fr] items-center gap-3"
                 key={label}
@@ -234,7 +270,7 @@ export default function DashboardPage() {
                   {index !== 0 ? (
                     <span className="absolute top-0 h-1/2 w-px bg-[rgb(16_20_15_/_18%)]" />
                   ) : null}
-                  {index !== workflow.length - 1 ? (
+                  {index !== view.workflow.length - 1 ? (
                     <span className="absolute bottom-0 h-1/2 w-px bg-[rgb(16_20_15_/_18%)]" />
                   ) : null}
                   <span
@@ -254,31 +290,60 @@ export default function DashboardPage() {
                 >
                   <Icon size={19} aria-hidden="true" />
                 </span>
-                <span className="text-sm font-medium text-[var(--ink)]">
-                  {label}
+                <span className="flex items-center justify-between gap-3 text-sm font-medium text-[var(--ink)]">
+                  <span>{label}</span>
+                  <strong className="text-[var(--muted)]">{count}</strong>
                 </span>
               </div>
             ))}
           </div>
-          <button className="mt-6 inline-flex min-h-11 min-w-[185px] items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_12%)]">
+          <Link
+            className="mt-6 inline-flex min-h-11 min-w-[185px] items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[inset_0_1px_0_rgb(255_255_255_/_12%)]"
+            href="/orders/new"
+          >
             Start workflow
             <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          </Link>
         </Panel>
 
         <Panel title="Recent activity" meta="Live feed">
-          <div className="grid min-h-[280px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center">
-            <div>
-              <span className="mx-auto mb-3 inline-flex size-12 items-center justify-center rounded-full bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
-                <FileText size={21} aria-hidden="true" />
-              </span>
-              <strong className="block text-sm">No activity yet</strong>
-              <span className="mt-1 block text-sm leading-[1.5] text-[var(--muted)]">
-                Orders, invoices, payments, and stock movements will appear here
-                as your team works.
-              </span>
+          {view.activity.length > 0 ? (
+            <div className="grid gap-2">
+              {view.activity.map((item) => (
+                <Link
+                  className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-3 py-3 text-sm text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_30%)] hover:bg-[rgb(0_123_95_/_5%)]"
+                  href={item.href}
+                  key={`${item.kind}-${item.reference}`}
+                >
+                  <span className="inline-flex size-8 items-center justify-center rounded-full bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]">
+                    <item.Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block truncate">{item.title}</strong>
+                    <span className="block truncate text-[var(--muted)]">
+                      {item.detail}
+                    </span>
+                  </span>
+                  <span className="text-xs font-bold text-[var(--muted)]">
+                    {item.date}
+                  </span>
+                </Link>
+              ))}
             </div>
-          </div>
+          ) : (
+            <div className="grid min-h-[280px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center">
+              <div>
+                <span className="mx-auto mb-3 inline-flex size-12 items-center justify-center rounded-full bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+                  <FileText size={21} aria-hidden="true" />
+                </span>
+                <strong className="block text-sm">No activity yet</strong>
+                <span className="mt-1 block text-sm leading-[1.5] text-[var(--muted)]">
+                  Orders, invoices, payments, and supplier bills will appear
+                  here as your team works.
+                </span>
+              </div>
+            </div>
+          )}
         </Panel>
       </section>
 
@@ -367,6 +432,7 @@ function buildDashboardView(data: DashboardData | null) {
   const completedChecklistItems = checklist.filter((item) => item.done).length;
 
   return {
+    activity: recentActivity(data),
     checklist,
     checklistMeta: `${completedChecklistItems} / ${checklist.length}`,
     locationLabel:
@@ -405,7 +471,108 @@ function buildDashboardView(data: DashboardData | null) {
         : "Your workspace is set up. Here's what to do next.",
     teamLabel: teamCount === 1 ? "1 team member" : `${teamCount} team members`,
     tenantName,
+    workflow: [
+      {
+        Icon: FileText,
+        active: data !== null && data.availability.length > 0,
+        count: formatCount(data?.availability.length),
+        label: "Stock rows checked",
+      },
+      {
+        Icon: ReceiptText,
+        active: (data?.salesOrders.length ?? 0) > 0,
+        count: formatCount(data?.salesOrders.length),
+        label: "Sales orders created",
+      },
+      {
+        Icon: Truck,
+        active: (data?.sales.dispatchCount ?? 0) > 0,
+        count: formatCount(data?.sales.dispatchCount),
+        label: "Dispatches posted",
+      },
+      {
+        Icon: CheckCircle2,
+        active: (data?.salesPayments.length ?? 0) > 0,
+        count: formatCount(data?.salesPayments.length),
+        label: "Payments received",
+      },
+    ],
+    workflowMeta:
+      data === null
+        ? "Waiting"
+        : `${data.salesOrders.length} orders / ${data.invoices.length} invoices`,
   };
+}
+
+function recentActivity(data: DashboardData | null) {
+  if (!data) {
+    return [];
+  }
+
+  return [
+    ...data.salesOrders.map((order) => ({
+      Icon: ReceiptText,
+      date: formatShortDate(order.createdAt),
+      detail: `${order.customer.name} - ${formatMoney(order.grandTotalMinor, order.currencyCode)}`,
+      href: `/orders/${order.id}`,
+      kind: "Sales order",
+      reference: order.reference,
+      timestamp: order.createdAt,
+      title: `Order ${order.reference}`,
+    })),
+    ...data.invoices.map((invoice) => ({
+      Icon: FileText,
+      date: formatShortDate(invoice.invoiceDate),
+      detail: `${invoice.customer.name} - ${formatMoney(invoice.grandTotalMinor, invoice.currencyCode)}`,
+      href: `/orders/${invoice.salesOrder.id}`,
+      kind: "Invoice",
+      reference: invoice.reference,
+      timestamp: invoice.invoiceDate,
+      title: `Invoice ${invoice.reference}`,
+    })),
+    ...data.salesPayments.map((payment) => ({
+      Icon: CheckCircle2,
+      date: formatShortDate(payment.paymentDate),
+      detail: `${payment.customer.name} - ${formatMoney(payment.amountMinor, payment.currencyCode)}`,
+      href: "/sales",
+      kind: "Customer payment",
+      reference: payment.reference,
+      timestamp: payment.paymentDate,
+      title: `Payment ${payment.reference}`,
+    })),
+    ...data.purchaseOrders.map((order) => ({
+      Icon: Package,
+      date: formatShortDate(order.createdAt),
+      detail: `${order.supplier.name} - ${formatMoney(order.grandTotalMinor, order.currencyCode)}`,
+      href: `/purchases/${order.id}`,
+      kind: "Purchase order",
+      reference: order.reference,
+      timestamp: order.createdAt,
+      title: `Purchase ${order.reference}`,
+    })),
+    ...data.supplierBills.map((bill) => ({
+      Icon: FileText,
+      date: formatShortDate(bill.billDate),
+      detail: `${bill.supplier.name} - ${formatMoney(bill.grandTotalMinor, bill.currencyCode)}`,
+      href: `/purchases/${bill.purchaseOrder.id}`,
+      kind: "Supplier bill",
+      reference: bill.reference,
+      timestamp: bill.billDate,
+      title: `Bill ${bill.reference}`,
+    })),
+    ...data.supplierPayments.map((payment) => ({
+      Icon: Check,
+      date: formatShortDate(payment.paymentDate),
+      detail: `${payment.supplier.name} - ${formatMoney(payment.amountMinor, payment.currencyCode)}`,
+      href: "/purchases",
+      kind: "Supplier payment",
+      reference: payment.reference,
+      timestamp: payment.paymentDate,
+      title: `Supplier payment ${payment.reference}`,
+    })),
+  ]
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 5);
 }
 
 function sumQuantity(
@@ -425,4 +592,11 @@ function formatMoney(valueMinor: number | undefined, currencyCode: string) {
     maximumFractionDigits: 0,
     style: "currency",
   }).format((valueMinor ?? 0) / 100);
+}
+
+function formatShortDate(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(value));
 }

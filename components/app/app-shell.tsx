@@ -36,6 +36,7 @@ type AppShellProps = {
     | "purchases"
     | "reports"
     | "sales"
+    | "settings"
     | "suppliers";
   children: React.ReactNode;
 };
@@ -139,8 +140,12 @@ export function AppShell({ active, children }: AppShellProps) {
 
           <div className="mt-auto border-t border-[rgb(255_246_223_/_14%)] pt-6">
             <Link
-              className="grid min-h-[52px] grid-cols-[42px_1fr] items-center rounded-[9px] px-3 text-[0.98rem] font-medium text-[rgb(255_246_223_/_82%)] no-underline hover:bg-[rgb(255_246_223_/_8%)] hover:text-[var(--ivory)]"
-              href="#"
+              className={`grid min-h-[52px] grid-cols-[42px_1fr] items-center rounded-[9px] px-3 text-[0.98rem] font-medium no-underline transition ${
+                active === "settings"
+                  ? "bg-[rgb(255_246_223_/_15%)] text-[var(--ivory)] shadow-[inset_0_1px_0_rgb(255_255_255_/_10%)]"
+                  : "text-[rgb(255_246_223_/_82%)] hover:bg-[rgb(255_246_223_/_8%)] hover:text-[var(--ivory)]"
+              }`}
+              href="/settings"
             >
               <Settings size={24} strokeWidth={2.1} aria-hidden="true" />
               Settings

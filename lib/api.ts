@@ -164,6 +164,76 @@ export type CurrentUserContext = {
   };
 };
 
+export type AccessPermission = {
+  id: string;
+  key: string;
+  description?: string | null;
+};
+
+export type AccessRole = {
+  id: string;
+  tenantId: string;
+  name: string;
+  description?: string | null;
+  isSystem: boolean;
+  permissions: Array<{
+    permission: AccessPermission;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IdentityMember = {
+  id: string;
+  tenantId: string;
+  userId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+  };
+  roles: Array<{
+    role: {
+      id: string;
+      name: string;
+      description?: string | null;
+      isSystem: boolean;
+    };
+  }>;
+  branchScopes: Array<{
+    branch: {
+      id: string;
+      code: string;
+      name: string;
+      isActive: boolean;
+    };
+  }>;
+  warehouseScopes: Array<{
+    warehouse: {
+      id: string;
+      branchId: string;
+      code: string;
+      name: string;
+      isActive: boolean;
+    };
+  }>;
+};
+
+export type InviteMemberRequest = {
+  branchIds?: string[];
+  displayName: string;
+  email: string;
+  roleIds?: string[];
+  warehouseIds?: string[];
+};
+
+export type AssignMemberRoleRequest = {
+  roleId: string;
+};
+
 export type TenantMarketSettings = {
   countryCode: string;
   baseCurrency: string;
@@ -1109,6 +1179,38 @@ export const ordraApi = {
     apiFetch<LoginResponse>("/auth/login", { method: "POST", body }),
   me: (accessToken: string) =>
     apiFetch<CurrentUserContext>("/auth/me", { accessToken }),
+  accessPermissions: (accessToken: string) =>
+    apiFetch<AccessPermission[]>("/access/permissions", { accessToken }),
+  accessRoles: (accessToken: string) =>
+    apiFetch<AccessRole[]>("/access/roles", { accessToken }),
+  identityMembers: (accessToken: string) =>
+    apiFetch<IdentityMember[]>("/identity/members", { accessToken }),
+  inviteIdentityMember: (accessToken: string, body: InviteMemberRequest) =>
+    apiFetch<IdentityMember>("/identity/members", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  activateIdentityMember: (accessToken: string, membershipId: string) =>
+    apiFetch<IdentityMember>(`/identity/members/${membershipId}/activate`, {
+      accessToken,
+      method: "PATCH",
+    }),
+  disableIdentityMember: (accessToken: string, membershipId: string) =>
+    apiFetch<IdentityMember>(`/identity/members/${membershipId}/disable`, {
+      accessToken,
+      method: "PATCH",
+    }),
+  assignIdentityMemberRole: (
+    accessToken: string,
+    membershipId: string,
+    body: AssignMemberRoleRequest,
+  ) =>
+    apiFetch<unknown>(`/identity/members/${membershipId}/roles`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   tenantHealth: (accessToken: string) =>
     apiFetch<TenantHealthSummary>("/tenants/current/health-summary", {
       accessToken,

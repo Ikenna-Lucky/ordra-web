@@ -14,11 +14,14 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import {
   ApiError,
+  AccessPermission,
+  AccessRole,
   CurrentUserContext,
+  IdentityMember,
   TenantHealthSummary,
   TenantMarketSettings,
   TenantStructure,
@@ -32,7 +35,10 @@ const displayFont =
 type SettingsData = {
   context: CurrentUserContext;
   health: TenantHealthSummary;
+  members: IdentityMember[];
   market: TenantMarketSettings;
+  permissions: AccessPermission[];
+  roles: AccessRole[];
   structure: TenantStructure;
 };
 
@@ -54,6 +60,19 @@ type StructureForm = {
   warehouseName: string;
 };
 
+type InviteForm = {
+  branchId: string;
+  displayName: string;
+  email: string;
+  roleId: string;
+  warehouseId: string;
+};
+
+type RoleAssignmentForm = {
+  membershipId: string;
+  roleId: string;
+};
+
 type SettingsPanel = "workspace" | "market" | "structure" | "access" | "health";
 
 const emptyStructureForm: StructureForm = {
@@ -62,6 +81,14 @@ const emptyStructureForm: StructureForm = {
   warehouseBranchId: "",
   warehouseCode: "",
   warehouseName: "",
+};
+
+const emptyInviteForm: InviteForm = {
+  branchId: "",
+  displayName: "",
+  email: "",
+  roleId: "",
+  warehouseId: "",
 };
 
 const settingsPanels: Array<{
@@ -109,8 +136,16 @@ export default function SettingsPage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [formState, setFormState] = useState<
-    "idle" | "saving-market" | "creating-branch" | "creating-warehouse"
+    | "activating-member"
+    | "assigning-role"
+    | "creating-branch"
+    | "creating-warehouse"
+    | "disabling-member"
+    | "idle"
+    | "inviting-member"
+    | "saving-market"
   >("idle");
+  const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
   const [marketForm, setMarketForm] = useState<MarketForm>({
     baseCurrency: "",
     countryCode: "",
@@ -123,6 +158,11 @@ export default function SettingsPage() {
   const [message, setMessage] = useState("");
   const [structureForm, setStructureForm] =
     useState<StructureForm>(emptyStructureForm);
+  const [roleAssignmentForm, setRoleAssignmentForm] =
+    useState<RoleAssignmentForm>({
+      membershipId: "",
+      roleId: "",
+    });
 
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
@@ -131,6 +171,17 @@ export default function SettingsPage() {
       ...current,
       warehouseBranchId:
         current.warehouseBranchId || settings.structure.branches[0]?.id || "",
+    }));
+    setInviteForm((current) => ({
+      ...current,
+      branchId: current.branchId || settings.structure.branches[0]?.id || "",
+      roleId: current.roleId || settings.roles[0]?.id || "",
+      warehouseId:
+        current.warehouseId || settings.structure.warehouses[0]?.id || "",
+    }));
+    setRoleAssignmentForm((current) => ({
+      membershipId: current.membershipId || settings.members[0]?.id || "",
+      roleId: current.roleId || settings.roles[0]?.id || "",
     }));
   }
 
@@ -262,6 +313,112 @@ export default function SettingsPage() {
       setMessage("Warehouse created.");
     } catch (error) {
       setMessage(errorMessage(error, "Warehouse could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function inviteMember() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("inviting-member");
+    setMessage("");
+
+    try {
+      await ordraApi.inviteIdentityMember(session.accessToken, {
+        branchIds: inviteForm.branchId ? [inviteForm.branchId] : undefined,
+        displayName: inviteForm.displayName.trim(),
+        email: inviteForm.email.trim().toLowerCase(),
+        roleIds: inviteForm.roleId ? [inviteForm.roleId] : undefined,
+        warehouseIds: inviteForm.warehouseId
+          ? [inviteForm.warehouseId]
+          : undefined,
+      });
+      await refreshSettings(session.accessToken);
+      setInviteForm((current) => ({
+        ...emptyInviteForm,
+        branchId: current.branchId,
+        roleId: current.roleId,
+        warehouseId: current.warehouseId,
+      }));
+      setMessage("Member invited.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Member could not be invited."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function assignMemberRole() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("assigning-role");
+    setMessage("");
+
+    try {
+      await ordraApi.assignIdentityMemberRole(
+        session.accessToken,
+        roleAssignmentForm.membershipId,
+        { roleId: roleAssignmentForm.roleId },
+      );
+      await refreshSettings(session.accessToken);
+      setMessage("Role assigned.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Role could not be assigned."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function activateMember(membershipId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("activating-member");
+    setMessage("");
+
+    try {
+      await ordraApi.activateIdentityMember(session.accessToken, membershipId);
+      await refreshSettings(session.accessToken);
+      setMessage("Member activated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Member could not be activated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function disableMember(membershipId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("disabling-member");
+    setMessage("");
+
+    try {
+      await ordraApi.disableIdentityMember(session.accessToken, membershipId);
+      await refreshSettings(session.accessToken);
+      setMessage("Member disabled.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Member could not be disabled."));
     } finally {
       setFormState("idle");
     }
@@ -559,7 +716,20 @@ export default function SettingsPage() {
             </PanelShell>
           ) : null}
 
-          {activePanel === "access" ? <AccessPanel view={view} /> : null}
+          {activePanel === "access" ? (
+            <AccessPanel
+              activateMember={activateMember}
+              assignMemberRole={assignMemberRole}
+              disableMember={disableMember}
+              formState={formState}
+              inviteForm={inviteForm}
+              inviteMember={inviteMember}
+              roleAssignmentForm={roleAssignmentForm}
+              setInviteForm={setInviteForm}
+              setRoleAssignmentForm={setRoleAssignmentForm}
+              view={view}
+            />
+          ) : null}
 
           {activePanel === "health" ? (
             <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
@@ -674,80 +844,214 @@ function WorkspacePanel({
 }
 
 function AccessPanel({
+  activateMember,
+  assignMemberRole,
+  disableMember,
+  formState,
+  inviteForm,
+  inviteMember,
+  roleAssignmentForm,
+  setInviteForm,
+  setRoleAssignmentForm,
   view,
 }: {
+  activateMember: (membershipId: string) => void;
+  assignMemberRole: () => void;
+  disableMember: (membershipId: string) => void;
+  formState: string;
+  inviteForm: InviteForm;
+  inviteMember: () => void;
+  roleAssignmentForm: RoleAssignmentForm;
+  setInviteForm: Dispatch<SetStateAction<InviteForm>>;
+  setRoleAssignmentForm: Dispatch<SetStateAction<RoleAssignmentForm>>;
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
     <PanelShell
-      action={<StatusPill state="Read-only" />}
+      action={<StatusPill state="Live controls" />}
       kicker="Roles & access"
-      title="Who can operate what"
+      title="Members, roles, and permission coverage"
     >
       <div className="grid gap-4">
-        <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
-          <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Assigned roles
+              Invite member
             </h3>
-            <div className="mt-3 grid gap-2">
-              {view.roleRows.length > 0 ? (
-                view.roleRows.map((role) => (
-                  <div
-                    className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3 text-sm"
-                    key={role.name}
-                  >
-                    <span className="grid size-9 place-items-center rounded-[9px] bg-[rgb(0_123_95_/_7%)] text-[var(--green-dark)]">
-                      <KeyRound size={17} aria-hidden="true" />
-                    </span>
-                    <span>
-                      <strong className="block">{role.name}</strong>
-                      <span className="text-[var(--muted)]">{role.detail}</span>
-                    </span>
-                    <StatusPill state={role.kind} />
-                  </div>
-                ))
-              ) : (
-                <EmptyState message="Roles assigned to the current member will appear here." />
-              )}
-            </div>
-          </article>
-
-          <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Location scopes
-            </h3>
-            <div className="mt-3 grid gap-2">
-              {view.scopeRows.length > 0 ? (
-                view.scopeRows.map((scope) => (
-                  <div
-                    className="grid grid-cols-[minmax(100px,0.34fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] px-3 py-2 text-sm max-[620px]:grid-cols-1"
-                    key={`${scope.kind}-${scope.code}`}
-                  >
-                    <strong>{scope.kind}</strong>
-                    <span className="text-[var(--muted)]">
-                      {scope.code} - {scope.name}
-                    </span>
-                    <StatusPill state={scope.state} />
-                  </div>
-                ))
-              ) : (
-                <EmptyState message="Branch and warehouse scopes will appear when the membership is scoped." />
-              )}
-            </div>
-          </article>
-        </div>
-
-        <SettingGroup title="Access summary">
-          {view.accessSummaryRows.map((row) => (
-            <SettingRow
-              detail={row.detail}
-              key={row.label}
-              label={row.label}
-              value={row.value}
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !inviteForm.email.trim() ||
+                !inviteForm.displayName.trim()
+              }
+              onClick={inviteMember}
+              type="button"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {formState === "inviting-member" ? "Inviting" : "Invite member"}
+            </button>
+          </div>
+          <div className="grid grid-cols-5 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
+            <FormField
+              label="Name"
+              onChange={(value) =>
+                setInviteForm((current) => ({ ...current, displayName: value }))
+              }
+              value={inviteForm.displayName}
             />
-          ))}
-        </SettingGroup>
+            <FormField
+              label="Email"
+              onChange={(value) =>
+                setInviteForm((current) => ({ ...current, email: value }))
+              }
+              value={inviteForm.email}
+            />
+            <FormSelect
+              label="Role"
+              onChange={(value) =>
+                setInviteForm((current) => ({ ...current, roleId: value }))
+              }
+              options={view.roleOptions}
+              value={inviteForm.roleId}
+            />
+            <FormSelect
+              label="Branch"
+              onChange={(value) =>
+                setInviteForm((current) => ({ ...current, branchId: value }))
+              }
+              options={view.branchOptionsWithAny}
+              value={inviteForm.branchId}
+            />
+            <FormSelect
+              label="Warehouse"
+              onChange={(value) =>
+                setInviteForm((current) => ({ ...current, warehouseId: value }))
+              }
+              options={view.warehouseOptionsWithAny}
+              value={inviteForm.warehouseId}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Assign role
+            </h3>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !roleAssignmentForm.membershipId ||
+                !roleAssignmentForm.roleId
+              }
+              onClick={assignMemberRole}
+              type="button"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+              {formState === "assigning-role" ? "Assigning" : "Assign role"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+            <FormSelect
+              label="Member"
+              onChange={(value) =>
+                setRoleAssignmentForm((current) => ({
+                  ...current,
+                  membershipId: value,
+                }))
+              }
+              options={view.memberOptions}
+              value={roleAssignmentForm.membershipId}
+            />
+            <FormSelect
+              label="Role"
+              onChange={(value) =>
+                setRoleAssignmentForm((current) => ({
+                  ...current,
+                  roleId: value,
+                }))
+              }
+              options={view.roleOptions}
+              value={roleAssignmentForm.roleId}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+            Members
+          </h3>
+          <div className="mt-3 grid gap-2">
+            {view.memberRows.length > 0 ? (
+              view.memberRows.map((member) => (
+                <div
+                  className="grid grid-cols-[minmax(180px,0.32fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] px-3 py-3 text-sm max-[920px]:grid-cols-1"
+                  key={member.id}
+                >
+                  <div>
+                    <strong className="block">{member.name}</strong>
+                    <span className="text-[var(--muted)]">{member.email}</span>
+                  </div>
+                  <span className="text-[var(--muted)]">{member.detail}</span>
+                  <StatusPill state={member.status} />
+                  <div className="flex justify-end gap-2 max-[920px]:justify-start">
+                    {member.status === "DISABLED" ? (
+                      <button
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={formState !== "idle"}
+                        onClick={() => activateMember(member.id)}
+                        type="button"
+                      >
+                        Activate
+                      </button>
+                    ) : (
+                      <button
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={formState !== "idle" || member.isCurrent}
+                        onClick={() => disableMember(member.id)}
+                        type="button"
+                      >
+                        Disable
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <EmptyState message="Members will appear here when the backend returns identity records." />
+            )}
+          </div>
+        </article>
+
+        <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
+          <SettingGroup title="Roles">
+            {view.roleRows.length > 0 ? (
+              view.roleRows.map((role) => (
+                <SettingRow
+                  detail={role.detail}
+                  key={role.name}
+                  label={role.name}
+                  value={role.kind}
+                />
+              ))
+            ) : (
+              <EmptyState message="Roles will appear after access setup." />
+            )}
+          </SettingGroup>
+
+          <SettingGroup title="Access summary">
+            {view.accessSummaryRows.map((row) => (
+              <SettingRow
+                detail={row.detail}
+                key={row.label}
+                label={row.label}
+                value={row.value}
+              />
+            ))}
+          </SettingGroup>
+        </div>
 
         <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
@@ -889,8 +1193,12 @@ function buildSettingsView(data: SettingsData | null) {
   const activeWarehouses =
     data?.structure.warehouses.filter((warehouse) => warehouse.isActive)
       .length ?? 0;
-  const roles = data?.context.membership.roles ?? [];
-  const permissions = data?.context.permissions ?? [];
+  const assignedRoles = data?.context.membership.roles ?? [];
+  const roles = data?.roles ?? [];
+  const permissions =
+    data?.permissions.map((permission) => permission.key) ??
+    data?.context.permissions ??
+    [];
   const permissionGroups = groupPermissions(permissions);
   const marketSummary = `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`;
   const structureMeta = `${activeBranches} branches / ${activeWarehouses} warehouses`;
@@ -904,9 +1212,9 @@ function buildSettingsView(data: SettingsData | null) {
         value: data?.context.user.email ?? "-",
       },
       {
-        detail: `${roles.length} assigned roles`,
+        detail: `${assignedRoles.length} assigned roles`,
         label: "Role",
-        value: roles[0]?.name ?? "-",
+        value: assignedRoles[0]?.name ?? "-",
       },
       {
         detail: "Branches and warehouses visible to this membership",
@@ -934,8 +1242,8 @@ function buildSettingsView(data: SettingsData | null) {
         value: String(data?.health.users.disabledMembershipCount ?? 0),
       },
       {
-        detail: "Roles currently attached to your membership",
-        label: "Assigned roles",
+        detail: "Roles configured for this workspace",
+        label: "Workspace roles",
         value: String(roles.length),
       },
       {
@@ -949,6 +1257,13 @@ function buildSettingsView(data: SettingsData | null) {
       label: `${branch.code} - ${branch.name}`,
       value: branch.id,
     })),
+    branchOptionsWithAny: [
+      { label: "All branches", value: "" },
+      ...(data?.structure.branches ?? []).map((branch) => ({
+        label: `${branch.code} - ${branch.name}`,
+        value: branch.id,
+      })),
+    ],
     healthRows: [
       {
         danger: failedWork > 0,
@@ -1005,8 +1320,28 @@ function buildSettingsView(data: SettingsData | null) {
         value: String(data?.health.queuedWork.queuedReportSnapshotCount ?? 0),
       },
     ],
+    memberOptions: (data?.members ?? []).map((member) => ({
+      label: `${member.user.displayName ?? member.user.email} - ${member.status}`,
+      value: member.id,
+    })),
+    memberRows: (data?.members ?? []).map((member) => ({
+      detail: [
+        `${member.roles.length} roles`,
+        `${member.branchScopes.length} branches`,
+        `${member.warehouseScopes.length} warehouses`,
+      ].join(" / "),
+      email: member.user.email,
+      id: member.id,
+      isCurrent: member.id === data?.context.membership.id,
+      name: member.user.displayName ?? member.user.email,
+      status: member.status,
+    })),
+    roleOptions: roles.map((role) => ({
+      label: role.name,
+      value: role.id,
+    })),
     roleRows: roles.map((role) => ({
-      detail: role.description ?? "Workspace access role",
+      detail: `${role.permissions.length} permissions - ${role.description ?? "Workspace access role"}`,
       kind: role.isSystem ? "System" : "Custom",
       name: role.name,
     })),
@@ -1061,6 +1396,13 @@ function buildSettingsView(data: SettingsData | null) {
         state: warehouse.isActive ? "Active" : "Inactive",
       })),
     ],
+    warehouseOptionsWithAny: [
+      { label: "All warehouses", value: "" },
+      ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+        label: `${warehouse.code} - ${warehouse.name}`,
+        value: warehouse.id,
+      })),
+    ],
     workspaceRows: [
       {
         detail: "Tenant name loaded from the current authenticated context",
@@ -1088,14 +1430,18 @@ function buildSettingsView(data: SettingsData | null) {
 }
 
 async function loadSettings(accessToken: string): Promise<SettingsData> {
-  const [context, health, market, structure] = await Promise.all([
+  const [context, health, market, structure, members, roles, permissions] =
+    await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
     ordraApi.tenantMarketSettings(accessToken),
     ordraApi.tenantStructure(accessToken),
+    ordraApi.identityMembers(accessToken),
+    ordraApi.accessRoles(accessToken),
+    ordraApi.accessPermissions(accessToken),
   ]);
 
-  return { context, health, market, structure };
+  return { context, health, market, members, permissions, roles, structure };
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {

@@ -4,20 +4,18 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   ClipboardCheck,
+  CreditCard,
   FileText,
   PackageCheck,
   Plus,
   ReceiptText,
-  Search,
   ShieldCheck,
   Truck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
-import { Panel } from "@/components/app/panel";
 import {
   SalesControlSummary,
   SalesFulfilmentExceptions,
@@ -41,11 +39,14 @@ type OrdersData = {
   summary: SalesControlSummary;
 };
 
+type RailFilter = "all" | "approve" | "reserve" | "dispatch" | "invoice";
+
 export default function OrdersPage() {
   const [data, setData] = useState<OrdersData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [selectedFilter, setSelectedFilter] = useState<RailFilter>("all");
 
   useEffect(() => {
     let isMounted = true;
@@ -87,7 +88,10 @@ export default function OrdersPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildOrdersView(data), [data]);
+  const view = useMemo(
+    () => buildOrdersView(data, selectedFilter),
+    [data, selectedFilter],
+  );
 
   return (
     <AppShell active="orders">
@@ -99,209 +103,276 @@ export default function OrdersPage() {
         <Notice message="Sign in to load order, invoice, and payment data." />
       ) : null}
 
-      <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
-        <div>
-          <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-            Orders control
-          </p>
-          <h1
-            className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[3rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.25rem]`}
-          >
-            Sales promises, stock decisions, invoices, and cash in one view.
-          </h1>
-          <p className="mt-3 mb-0 max-w-[790px] text-[1.02rem] leading-[1.55] text-[var(--muted)]">
-            Follow each order from draft to approval, reservation, dispatch,
-            invoice, and payment without losing the money trail.
-          </p>
-        </div>
-        <Link
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_16%)]"
-          href="/orders/new"
-        >
-          <Plus size={16} aria-hidden="true" />
-          New order
-        </Link>
-      </section>
-
-      <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.metrics.map(({ danger, Icon, label, note, value }) => (
-          <article
-            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
-              danger
-                ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
-                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
-            } text-[var(--ink)]`}
-            key={label}
-          >
-            <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-              {label}
+      <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
+          <div>
+            <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
+              Order control tower
             </p>
-            <div className="mt-2 flex items-end justify-between gap-4">
-              <strong className="text-[2rem] leading-none">{value}</strong>
-              <MetricSymbol danger={danger} Icon={Icon} />
-            </div>
-            <p
-              className={`mt-3 mb-0 text-sm font-semibold ${
-                danger ? "text-[var(--amber)]" : "text-[#15934a]"
-              }`}
+            <h1
+              className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[2.75rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
             >
-              {note}
-            </p>
-          </article>
-        ))}
+              Watch every customer promise move from approval to cash.
+            </h1>
+          </div>
+          <Link
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_16%)]"
+            href="/orders/new"
+          >
+            <Plus size={16} aria-hidden="true" />
+            New order
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          {view.metrics.map(({ danger, Icon, label, note, value }) => (
+            <article
+              className={`min-h-[118px] rounded-[12px] border p-4 ${
+                danger
+                  ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                  : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+              }`}
+              key={label}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+                    {label}
+                  </p>
+                  <strong className="mt-2 block text-[1.85rem] leading-none">
+                    {value}
+                  </strong>
+                </div>
+                <MetricSymbol danger={danger} Icon={Icon} />
+              </div>
+              <p
+                className={`mt-3 mb-0 text-sm font-semibold ${
+                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                }`}
+              >
+                {note}
+              </p>
+            </article>
+          ))}
+        </div>
       </section>
 
-      <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.42fr)] gap-4 max-[1180px]:grid-cols-1">
-        <Panel title="Order queue" meta={view.orderMeta}>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-              <Search size={16} aria-hidden="true" />
-              Search order
-            </button>
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-              <ShieldCheck size={16} aria-hidden="true" />
-              Approval state
-            </button>
+      <section className="grid grid-cols-[320px_minmax(0,1fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Promise rail
+            </h2>
+            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              {view.railMeta}
+            </span>
+          </div>
+
+          <div className="grid gap-0">
+            {view.promiseRail.map(({ count, detail, filter, Icon, title, tone }, index) => {
+              const isActive = filter === selectedFilter;
+
+              return (
+              <button
+                aria-pressed={isActive}
+                className={`grid min-h-[78px] grid-cols-[28px_42px_1fr] gap-3 rounded-[12px] border-0 bg-transparent p-0 text-left transition ${
+                  isActive
+                    ? "bg-[rgb(0_123_95_/_7%)]"
+                    : "hover:bg-[rgb(16_20_15_/_4%)]"
+                }`}
+                key={title}
+                onClick={() => setSelectedFilter(filter)}
+                type="button"
+              >
+                <span className="relative flex h-full justify-center">
+                  {index !== 0 ? (
+                    <span className="absolute top-0 h-1/2 w-px bg-[rgb(16_20_15_/_15%)]" />
+                  ) : null}
+                  {index !== view.promiseRail.length - 1 ? (
+                    <span className="absolute bottom-0 h-1/2 w-px bg-[rgb(16_20_15_/_15%)]" />
+                  ) : null}
+                  <span
+                    className={`relative z-10 mt-5 size-3 rounded-full ${
+                      isActive
+                        ? "bg-[var(--green-dark)]"
+                        : tone === "warning"
+                          ? "bg-[var(--amber)]"
+                          : "bg-[var(--green)]"
+                    }`}
+                  />
+                </span>
+                <span
+                  className={`mt-2 inline-flex size-10 items-center justify-center rounded-[13px] ${
+                    tone === "warning"
+                      ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                      : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
+                  }`}
+                >
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <div className="border-b border-[rgb(16_20_15_/_8%)] pb-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <strong className="text-sm">{title}</strong>
+                    <span className="text-sm font-black text-[var(--ink)]">
+                      {count}
+                    </span>
+                  </div>
+                  <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+                    {detail}
+                  </p>
+                </div>
+              </button>
+            );
+            })}
+          </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[720px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Order board
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                {view.orderMeta}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 max-[720px]:justify-start">
+              <button
+                className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-bold ${
+                  selectedFilter === "all"
+                    ? "border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_9%)] text-[var(--green-dark)]"
+                    : "border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] text-[var(--muted)]"
+                }`}
+                onClick={() => setSelectedFilter("all")}
+                type="button"
+              >
+                All work
+              </button>
+              <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
+                <ShieldCheck size={16} aria-hidden="true" />
+                {view.filterLabel}
+              </button>
+            </div>
           </div>
 
           {view.orders.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
-                    <th className="py-3 pr-4">Order</th>
-                    <th className="py-3 pr-4">Customer</th>
-                    <th className="py-3 pr-4">Warehouse</th>
-                    <th className="py-3 pr-4">Approval</th>
-                    <th className="py-3 pr-4">Stock</th>
-                    <th className="py-3 pr-4">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.orders.map((order) => (
-                    <tr
-                      className="border-b border-[rgb(16_20_15_/_8%)]"
-                      key={order.id}
-                    >
-                      <td className="py-4 pr-4">
-                        <Link
-                          className="block font-bold text-[var(--ink)] underline-offset-2 hover:underline"
-                          href={`/orders/${order.id}`}
-                        >
-                          {order.reference}
-                        </Link>
-                        <span className="text-[var(--muted)]">
-                          {order.statusLabel}
-                        </span>
-                      </td>
-                      <td className="py-4 pr-4 text-[var(--muted)]">
+            <div className="grid grid-cols-2 gap-3 max-[880px]:grid-cols-1">
+              {view.orders.map((order) => (
+                <Link
+                  className="rounded-[13px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)]"
+                  href={`/orders/${order.id}`}
+                  key={order.id}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <strong className="block">{order.reference}</strong>
+                      <span className="text-sm text-[var(--muted)]">
                         {order.customer}
-                      </td>
-                      <td className="py-4 pr-4 text-[var(--muted)]">
-                        {order.warehouse}
-                      </td>
-                      <td className="py-4 pr-4">
-                        <StatusPill state={order.approvalTone}>
-                          {order.approvalStatus}
-                        </StatusPill>
-                      </td>
-                      <td className="py-4 pr-4">
-                        <StatusPill state={order.stockTone}>
-                          {order.reservationStatus}
-                        </StatusPill>
-                      </td>
-                      <td className="py-4 pr-4 font-bold">{order.total}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </span>
+                    </div>
+                    <StatusPill state={order.tone}>{order.stage}</StatusPill>
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
+                    <MiniStat label="Warehouse" value={order.warehouse} />
+                    <MiniStat label="Stock" value={order.reservationStatus} />
+                    <MiniStat label="Total" value={order.total} />
+                  </div>
+                </Link>
+              ))}
             </div>
           ) : (
             <EmptyState message="No sales orders have been created yet." />
           )}
-        </Panel>
-
-        <div className="grid gap-4">
-          <Panel title="Workflow pressure" meta={view.pressureMeta}>
-            <div className="grid gap-3">
-              {view.pressure.map(({ detail, Icon, tone, title }) => (
-                <div
-                  className="grid grid-cols-[42px_1fr_auto] items-center gap-3"
-                  key={title}
-                >
-                  <span
-                    className={`inline-flex size-10 items-center justify-center rounded-2xl ${
-                      tone === "warning"
-                        ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
-                        : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-                    }`}
-                  >
-                    <Icon size={19} aria-hidden="true" />
-                  </span>
-                  <div>
-                    <strong className="block text-sm">{title}</strong>
-                    <span className="text-sm text-[var(--muted)]">
-                      {detail}
-                    </span>
-                  </div>
-                  <ArrowRight
-                    size={15}
-                    className="text-[var(--muted)]"
-                    aria-hidden="true"
-                  />
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title="Cash follow-up" meta={view.cashMeta} tone="warm">
-            {view.cashItems.length > 0 ? (
-              <div className="grid gap-4">
-                {view.cashItems.map(({ detail, id, meta, title }) => (
-                  <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
-                    <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <strong className="text-sm">{title}</strong>
-                        <span className="text-xs font-black text-[var(--green)]">
-                          {meta}
-                        </span>
-                      </div>
-                      <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
-                        {detail}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState message="Open invoices and recent payments will appear here." />
-            )}
-          </Panel>
-        </div>
+        </article>
       </section>
 
-      <section className="grid grid-cols-4 gap-4 pb-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
-        {view.workflow.map(({ active, Icon, label, subtext }) => (
-          <article
-            className={`rounded-[14px] border p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)] ${
-              active
-                ? "border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_7%)]"
-                : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
-            }`}
-            key={label}
-          >
-            <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
-              <Icon size={22} aria-hidden="true" />
-            </span>
-            <h2 className="mt-4 mb-0 text-base font-semibold">{label}</h2>
-            <p className="mt-1 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-              {subtext}
-            </p>
-          </article>
-        ))}
+      <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(340px,0.42fr)] gap-4 pb-4 max-[1080px]:grid-cols-1">
+        <ActionPanel
+          empty={view.actionEmpty}
+          items={view.exceptionItems}
+          meta={view.exceptionMeta}
+          title={view.actionTitle}
+        />
+        <ActionPanel
+          empty={view.cashEmpty}
+          items={view.cashItems}
+          meta={view.cashMeta}
+          title={view.cashTitle}
+          warm
+        />
       </section>
     </AppShell>
+  );
+}
+
+function ActionPanel({
+  empty,
+  items,
+  meta,
+  title,
+  warm = false,
+}: {
+  empty: string;
+  items: Array<{
+    detail: string;
+    Icon: LucideIcon;
+    id: string;
+    meta: string;
+    title: string;
+    tone: "good" | "neutral" | "warning";
+  }>;
+  meta: string;
+  title: string;
+  warm?: boolean;
+}) {
+  return (
+    <article
+      className={`rounded-[14px] border p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] ${
+        warm
+          ? "border-[rgb(81_61_30_/_12%)] bg-[#f4ead8]"
+          : "border-[rgb(16_20_15_/_9%)] bg-[#fffaf1]"
+      }`}
+    >
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+          {title}
+        </h2>
+        <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+          {meta}
+        </span>
+      </div>
+
+      {items.length > 0 ? (
+        <div className="grid gap-3">
+          {items.map(({ detail, Icon, id, meta: itemMeta, title: itemTitle, tone }) => (
+            <div
+              className="grid grid-cols-[42px_1fr_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
+              key={id}
+            >
+              <span
+                className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
+                  tone === "warning"
+                    ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                    : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
+                }`}
+              >
+                <Icon size={19} aria-hidden="true" />
+              </span>
+              <div>
+                <strong className="block text-sm">{itemTitle}</strong>
+                <span className="text-sm text-[var(--muted)]">{detail}</span>
+              </div>
+              <span className="text-xs font-black text-[var(--green)]">
+                {itemMeta}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message={empty} />
+      )}
+    </article>
   );
 }
 
@@ -318,6 +389,17 @@ function EmptyState({ message }: { message: string }) {
     <div className="grid min-h-[190px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
       {message}
     </div>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <span>
+      <span className="block text-[0.68rem] font-black uppercase tracking-[0.08em] text-[var(--muted)]">
+        {label}
+      </span>
+      <strong className="mt-1 block truncate text-sm">{value}</strong>
+    </span>
   );
 }
 
@@ -341,7 +423,7 @@ function StatusPill({
   );
 }
 
-function buildOrdersView(data: OrdersData | null) {
+function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
   const orders = data?.orders ?? [];
   const invoices = data?.invoices ?? [];
   const payments = data?.payments ?? [];
@@ -358,162 +440,321 @@ function buildOrdersView(data: OrdersData | null) {
     (exceptions?.reservationQueue.length ?? 0) +
     (exceptions?.shippedNotInvoiced.length ?? 0) +
     (exceptions?.returnsAwaitingCredit.length ?? 0);
+  const openInvoiceOrderIds = new Set(
+    invoices
+      .filter((invoice) => invoice.outstandingMinor > 0)
+      .map((invoice) => invoice.salesOrder.id),
+  );
+  const filteredOrders = orders.filter((order) =>
+    orderMatchesFilter(order, filter, openInvoiceOrderIds),
+  );
+  const approvalItems =
+    exceptions?.approvalQueue.slice(0, 3).map((order) => ({
+      detail: `${order.customerName} - ${order.warehouseName}`,
+      Icon: ClipboardCheck,
+      id: `approval-${order.orderId}`,
+      meta: formatMoney(order.grandTotalMinor, currency),
+      title: order.reference,
+      tone: "warning" as const,
+    })) ?? [];
+  const reservationItems =
+    exceptions?.reservationQueue.slice(0, 3).map((order) => ({
+      detail: `${order.customerName} - ${humanize(order.reservationStatus)}`,
+      Icon: PackageCheck,
+      id: `reservation-${order.orderId}`,
+      meta: formatMoney(order.grandTotalMinor, currency),
+      title: order.reference,
+      tone: "warning" as const,
+    })) ?? [];
+  const dispatchItems =
+    exceptions?.shippedNotInvoiced.slice(0, 3).map((dispatch) => ({
+      detail: `${dispatch.orderReference} - ${dispatch.warehouseName}`,
+      Icon: Truck,
+      id: `dispatch-${dispatch.dispatchId}`,
+      meta: "Invoice",
+      title: dispatch.reference,
+      tone: "neutral" as const,
+    })) ?? [];
+  const returnItems =
+    exceptions?.returnsAwaitingCredit.slice(0, 2).map((returnItem) => ({
+      detail: returnItem.customerName,
+      Icon: AlertTriangle,
+      id: `return-${returnItem.returnId}`,
+      meta: "Credit",
+      title: returnItem.reference,
+      tone: "warning" as const,
+    })) ?? [];
+  const exceptionItems = itemsForFilter(filter, {
+    approvalItems,
+    dispatchItems,
+    reservationItems,
+    returnItems,
+  });
+  const cashItems = [
+    ...invoices
+      .filter((invoice) => invoice.outstandingMinor > 0)
+      .slice(0, 3)
+      .map((invoice) => ({
+        detail: `${invoice.customer.name} - ${humanize(invoice.paymentStatus)}`,
+        Icon: ReceiptText,
+        id: `invoice-${invoice.id}`,
+        meta: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
+        title: invoice.reference,
+        tone:
+          invoice.outstandingMinor > 0
+            ? ("warning" as const)
+            : ("good" as const),
+      })),
+    ...payments.slice(0, 3).map((payment) => ({
+      detail: `${payment.customer.name} - ${humanize(payment.method)}`,
+      Icon: CreditCard,
+      id: `payment-${payment.id}`,
+      meta: formatMoney(payment.amountMinor, payment.currencyCode),
+      title: payment.reference,
+      tone: "good" as const,
+    })),
+  ].slice(0, 6);
+  const filteredCashItems =
+    filter === "invoice" || filter === "all" ? cashItems : [];
 
   return {
-    cashItems: [
-      ...invoices
-        .filter((invoice) => invoice.outstandingMinor > 0)
-        .slice(0, 2)
-        .map((invoice) => ({
-          detail: `${invoice.customer.name} - ${invoice.paymentStatus.toLowerCase()}`,
-          id: `invoice-${invoice.id}`,
-          meta: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
-          title: invoice.reference,
-        })),
-      ...payments.slice(0, 2).map((payment) => ({
-        detail: `${payment.customer.name} - ${payment.method.toLowerCase()}`,
-        id: `payment-${payment.id}`,
-        meta: formatMoney(payment.amountMinor, payment.currencyCode),
-        title: payment.reference,
-      })),
-    ].slice(0, 4),
+    actionEmpty: emptyForFilter(filter),
+    actionTitle: filter === "all" ? "Action queue" : `${filterLabel(filter)} queue`,
+    cashEmpty:
+      filter === "invoice"
+        ? "Open invoices and customer payments for this step will appear here."
+        : "Cash trail appears when All work or Invoice is selected.",
+    cashItems: filteredCashItems,
     cashMeta:
-      (aging?.totalOutstandingMinor ?? 0) > 0
+      filter !== "all" && filter !== "invoice"
+        ? "Hidden"
+        : (aging?.totalOutstandingMinor ?? 0) > 0
         ? formatMoney(aging?.totalOutstandingMinor, currency)
         : "Clear",
+    cashTitle: filter === "invoice" ? "Invoice cash trail" : "Cash trail",
+    exceptionItems,
+    exceptionMeta:
+      filter === "all"
+        ? pressureCount > 0
+          ? `${pressureCount} open`
+          : "Clear"
+        : exceptionItems.length > 0
+          ? `${exceptionItems.length} open`
+          : "Clear",
+    filterLabel: filterLabel(filter),
     metrics: [
       {
         danger: false,
-        Icon: ReceiptText,
-        label: "Orders",
+        Icon: FileText,
+        label: "Orders opened",
         note: `${summary?.pendingApprovalCount ?? 0} awaiting approval`,
         value: formatCount(summary?.orderCount),
       },
       {
         danger: (summary?.approvedAwaitingReservationCount ?? 0) > 0,
         Icon: PackageCheck,
-        label: "Reservation queue",
-        note: "Approved orders needing stock",
+        label: "Awaiting stock",
+        note: "Approved orders needing reservation",
         value: formatCount(summary?.approvedAwaitingReservationCount),
       },
       {
         danger: false,
-        Icon: FileText,
-        label: "Payments received",
+        Icon: Truck,
+        label: "Dispatches",
         note: `${summary?.openInvoiceCount ?? 0} open invoices`,
-        value: formatMoney(summary?.paymentReceivedMinor, currency),
+        value: formatCount(summary?.dispatchCount),
       },
       {
         danger: (summary?.overdueInvoiceCount ?? 0) > 0,
-        Icon: AlertTriangle,
+        Icon: CreditCard,
         label: "Outstanding",
         note: `${summary?.overdueInvoiceCount ?? 0} overdue invoices`,
         value: formatMoney(summary?.invoiceOutstandingMinor, currency),
       },
     ],
-    orderMeta: data === null ? "Waiting for data" : `${orders.length} orders`,
-    orders: orders.slice(0, 9).map((order) => ({
-      approvalStatus: humanize(order.approvalStatus),
-      approvalTone: toneForApproval(order.approvalStatus),
+    orderMeta:
+      data === null
+        ? "Waiting for data"
+        : filter === "all"
+          ? `${orders.length} orders`
+          : `${filteredOrders.length} ${filterLabel(filter).toLowerCase()} orders`,
+    orders: filteredOrders.slice(0, 8).map((order) => ({
       customer: order.customer.name,
       id: order.id,
       reference: order.reference,
       reservationStatus: humanize(order.reservationStatus),
-      statusLabel: humanize(order.status),
-      stockTone: toneForReservation(order.reservationStatus),
+      stage: orderStage(order),
+      tone: orderTone(order),
       total: formatMoney(order.grandTotalMinor, order.currencyCode),
       warehouse: order.warehouse.name,
     })),
-    pressure: [
+    promiseRail: [
       {
-        detail: `${exceptions?.approvalQueue.length ?? 0} orders need approval`,
+        count: formatCount(summary?.pendingApprovalCount),
+        detail: "Commercial checks before stock is promised.",
+        filter: "approve" as const,
         Icon: ClipboardCheck,
-        title: "Approval queue",
-        tone:
-          (exceptions?.approvalQueue.length ?? 0) > 0 ? "warning" : "normal",
+        title: "Approve",
+        tone: (summary?.pendingApprovalCount ?? 0) > 0 ? "warning" : "good",
       },
       {
-        detail: `${exceptions?.reservationQueue.length ?? 0} orders need stock action`,
+        count: formatCount(summary?.approvedAwaitingReservationCount),
+        detail: "Approved orders waiting for warehouse commitment.",
+        filter: "reserve" as const,
         Icon: PackageCheck,
-        title: "Reservation queue",
+        title: "Reserve",
         tone:
-          (exceptions?.reservationQueue.length ?? 0) > 0
+          (summary?.approvedAwaitingReservationCount ?? 0) > 0
             ? "warning"
-            : "normal",
+            : "good",
       },
       {
-        detail: `${exceptions?.shippedNotInvoiced.length ?? 0} dispatches need invoices`,
-        Icon: ReceiptText,
-        title: "Invoice gap",
-        tone:
-          (exceptions?.shippedNotInvoiced.length ?? 0) > 0
-            ? "warning"
-            : "normal",
-      },
-      {
-        detail: `${exceptions?.returnsAwaitingCredit.length ?? 0} returns await credit`,
-        Icon: AlertTriangle,
-        title: "Return credit",
-        tone:
-          (exceptions?.returnsAwaitingCredit.length ?? 0) > 0
-            ? "warning"
-            : "normal",
-      },
-    ],
-    pressureMeta: pressureCount > 0 ? "Needs owner" : "Clear",
-    workflow: [
-      {
-        active: (summary?.pendingApprovalCount ?? 0) > 0,
-        Icon: ClipboardCheck,
-        label: "Approve",
-        subtext: "Commercial exceptions and order checks before stock is promised.",
-      },
-      {
-        active: (summary?.approvedAwaitingReservationCount ?? 0) > 0,
-        Icon: PackageCheck,
-        label: "Reserve",
-        subtext: "Approved orders move into stock reservation and shortage handling.",
-      },
-      {
-        active: (summary?.dispatchCount ?? 0) > 0,
+        count: formatCount(summary?.dispatchCount),
+        detail: "Orders released from warehouse in the period.",
+        filter: "dispatch" as const,
         Icon: Truck,
-        label: "Dispatch",
-        subtext: "Warehouse release records what actually left the business.",
+        title: "Dispatch",
+        tone: "good",
       },
       {
-        active: (summary?.openInvoiceCount ?? 0) > 0,
-        Icon: FileText,
-        label: "Invoice",
-        subtext: "Posted invoices and payments keep the money trail visible.",
+        count: formatCount(summary?.openInvoiceCount),
+        detail: "Customer invoices still open for collection.",
+        filter: "invoice" as const,
+        Icon: ReceiptText,
+        title: "Invoice",
+        tone: (summary?.openInvoiceCount ?? 0) > 0 ? "warning" : "good",
       },
     ] satisfies Array<{
-      active: boolean;
+      count: string;
+      detail: string;
+      filter: RailFilter;
       Icon: LucideIcon;
-      label: string;
-      subtext: string;
+      title: string;
+      tone: "good" | "warning";
     }>,
+    railMeta: pressureCount > 0 ? "Active" : "Clear",
   };
 }
 
-function toneForApproval(status: string): "good" | "neutral" | "warning" {
-  if (status === "APPROVED" || status === "NOT_REQUIRED") {
-    return "good";
+function orderMatchesFilter(
+  order: SalesOrder,
+  filter: RailFilter,
+  openInvoiceOrderIds: Set<string>,
+) {
+  if (filter === "all") {
+    return true;
   }
 
-  if (status === "PENDING" || status === "RETURNED") {
-    return "warning";
+  if (filter === "approve") {
+    return order.approvalStatus === "PENDING";
   }
 
-  return "neutral";
+  if (filter === "reserve") {
+    return ["PENDING", "PARTIALLY_RESERVED", "SHORTAGE"].includes(
+      order.reservationStatus,
+    );
+  }
+
+  if (filter === "dispatch") {
+    return order.status.includes("DISPATCH") || order.status.includes("SHIP");
+  }
+
+  return openInvoiceOrderIds.has(order.id);
 }
 
-function toneForReservation(status: string): "good" | "neutral" | "warning" {
-  if (status === "RESERVED" || status === "RELEASED") {
-    return "good";
+function itemsForFilter(
+  filter: RailFilter,
+  items: {
+    approvalItems: ActionItem[];
+    dispatchItems: ActionItem[];
+    reservationItems: ActionItem[];
+    returnItems: ActionItem[];
+  },
+) {
+  if (filter === "approve") {
+    return items.approvalItems;
   }
 
-  if (status === "SHORTAGE" || status === "PARTIALLY_RESERVED") {
+  if (filter === "reserve") {
+    return items.reservationItems;
+  }
+
+  if (filter === "dispatch") {
+    return items.dispatchItems;
+  }
+
+  if (filter === "invoice") {
+    return [...items.dispatchItems, ...items.returnItems].slice(0, 7);
+  }
+
+  return [
+    ...items.approvalItems,
+    ...items.reservationItems,
+    ...items.dispatchItems,
+    ...items.returnItems,
+  ].slice(0, 7);
+}
+
+type ActionItem = {
+  detail: string;
+  Icon: LucideIcon;
+  id: string;
+  meta: string;
+  title: string;
+  tone: "good" | "neutral" | "warning";
+};
+
+function filterLabel(filter: RailFilter) {
+  return {
+    all: "All work",
+    approve: "Approval",
+    reserve: "Stock",
+    dispatch: "Dispatch",
+    invoice: "Invoice",
+  }[filter];
+}
+
+function emptyForFilter(filter: RailFilter) {
+  return {
+    all: "Order exceptions will appear here as the team creates and fulfils orders.",
+    approve: "No orders are waiting for approval.",
+    reserve: "No approved orders are waiting for stock reservation.",
+    dispatch: "No dispatches are waiting for invoice follow-up.",
+    invoice: "No invoice or credit follow-up is waiting here.",
+  }[filter];
+}
+
+function orderStage(order: SalesOrder) {
+  if (order.approvalStatus === "PENDING") {
+    return "Approval";
+  }
+
+  if (
+    order.reservationStatus === "PENDING" ||
+    order.reservationStatus === "PARTIALLY_RESERVED" ||
+    order.reservationStatus === "SHORTAGE"
+  ) {
+    return "Stock";
+  }
+
+  if (order.status.includes("DISPATCH") || order.status.includes("SHIPPED")) {
+    return "Dispatch";
+  }
+
+  return humanize(order.status);
+}
+
+function orderTone(order: SalesOrder): "good" | "neutral" | "warning" {
+  if (
+    order.approvalStatus === "PENDING" ||
+    order.reservationStatus === "SHORTAGE" ||
+    order.reservationStatus === "PARTIALLY_RESERVED"
+  ) {
     return "warning";
+  }
+
+  if (order.reservationStatus === "RESERVED" || order.status === "COMPLETED") {
+    return "good";
   }
 
   return "neutral";

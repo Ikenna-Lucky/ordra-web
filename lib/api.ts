@@ -555,6 +555,65 @@ export type SalesPayment = {
   customer: SalesPartner;
 };
 
+export type SalesReturn = {
+  id: string;
+  reference: string;
+  returnType: string;
+  sourceType: string;
+  sourceId: string;
+  status: string;
+  reason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  partner: SalesPartner;
+  creditNote?: CreditNote | null;
+  lines: Array<{
+    id: string;
+    requestedQty: string | number;
+    receivedQty: string | number;
+    restockedQty: string | number;
+    writtenOffQty: string | number;
+    creditedQty: string | number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
+export type CreditNote = {
+  id: string;
+  reference: string;
+  status: string;
+  creditNoteDate: string;
+  currencyCode: string;
+  subtotalMinor: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  postedAt?: string | null;
+  reason?: string | null;
+  customer: SalesPartner;
+  invoice: SalesInvoice;
+  returnRecord: {
+    id: string;
+    reference: string;
+    status: string;
+  };
+  lines: Array<{
+    id: string;
+    descriptionSnapshot: string;
+    quantity: string | number;
+    unitPriceMinor: number;
+    lineTotalMinor: number;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+    };
+  }>;
+};
+
 export type SalesFulfilmentExceptions = {
   period: string;
   approvalQueue: Array<{
@@ -1156,6 +1215,10 @@ export const ordraApi = {
     ),
   salesPayments: (accessToken: string) =>
     apiFetch<SalesPayment[]>("/sales/payments", { accessToken }),
+  salesReturns: (accessToken: string) =>
+    apiFetch<SalesReturn[]>("/sales/returns", { accessToken }),
+  salesCreditNotes: (accessToken: string) =>
+    apiFetch<CreditNote[]>("/sales/credit-notes", { accessToken }),
   salesFulfilmentExceptions: (
     accessToken: string,
     query?: ApiFetchOptions["query"],

@@ -34,6 +34,7 @@ type AppShellProps = {
     | "orders"
     | "products"
     | "purchases"
+    | "reports"
     | "sales"
     | "suppliers";
   children: React.ReactNode;
@@ -54,7 +55,7 @@ const navItems: Array<{
   { key: "products", label: "Products", href: "/products", icon: Tags },
   { key: "customers", label: "Customers", href: "/customers", icon: UsersRound },
   { key: "suppliers", label: "Suppliers", href: "/suppliers", icon: Truck },
-  { key: "reports", label: "Reports", href: "#", icon: ChartColumn },
+  { key: "reports", label: "Reports", href: "/reports", icon: ChartColumn },
 ];
 
 export function AppShell({ active, children }: AppShellProps) {

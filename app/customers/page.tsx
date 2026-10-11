@@ -6,8 +6,11 @@ import {
   BadgeCheck,
   CircleDollarSign,
   Clock3,
+  Edit3,
   MailWarning,
   ReceiptText,
+  Save,
+  Search,
   UserCheck,
   UsersRound,
 } from "lucide-react";
@@ -15,6 +18,7 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
+  ApiError,
   MasterDataCustomer,
   SalesInvoice,
   SalesOrder,
@@ -37,11 +41,66 @@ type CustomersData = {
   usage: UsageSummary;
 };
 
+type CustomerForm = {
+  addressLine1: string;
+  city: string;
+  code: string;
+  countryCode: string;
+  currencyCode: string;
+  email: string;
+  name: string;
+  paymentTermsDays: string;
+  phone: string;
+  state: string;
+  taxIdentifier: string;
+};
+
+type CustomerFilter = "all" | "open-balance" | "missing-contact" | "no-terms" | "inactive";
+
+const customerFilters: Array<{ label: string; value: CustomerFilter }> = [
+  { label: "All", value: "all" },
+  { label: "Open balance", value: "open-balance" },
+  { label: "Missing contact", value: "missing-contact" },
+  { label: "No terms", value: "no-terms" },
+  { label: "Inactive", value: "inactive" },
+];
+
 export default function CustomersPage() {
   const [data, setData] = useState<CustomersData | null>(null);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<
+    "deactivating-customer" | "idle" | "saving-customer"
+  >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [customerForm, setCustomerForm] = useState<CustomerForm>({
+    addressLine1: "",
+    city: "",
+    code: "",
+    countryCode: "",
+    currencyCode: "",
+    email: "",
+    name: "",
+    paymentTermsDays: "0",
+    phone: "",
+    state: "",
+    taxIdentifier: "",
+  });
+  const [customerFilter, setCustomerFilter] = useState<CustomerFilter>("all");
+  const [message, setMessage] = useState("");
+  const [customerQuery, setCustomerQuery] = useState("");
+
+  function applyCustomersData(loadedData: CustomersData) {
+    setData(loadedData);
+    setCustomerForm((current) => ({
+      ...current,
+      countryCode:
+        current.countryCode || loadedData.customers[0]?.countryCode || "",
+      currencyCode:
+        current.currencyCode || loadedData.customers[0]?.currencyCode || "",
+    }));
+  }
 
   useEffect(() => {
     let isMounted = true;
@@ -56,20 +115,13 @@ export default function CustomersPage() {
       return;
     }
 
-    Promise.all([
-      ordraApi.masterDataCustomers(session.accessToken),
-      ordraApi.salesReceivablesAging(session.accessToken),
-      ordraApi.salesOrders(session.accessToken),
-      ordraApi.salesInvoices(session.accessToken),
-      ordraApi.salesPayments(session.accessToken),
-      ordraApi.usageSummary(session.accessToken),
-    ])
-      .then(([customers, aging, orders, invoices, payments, usage]) => {
+    loadCustomersData(session.accessToken)
+      .then((loadedData) => {
         if (!isMounted) {
           return;
         }
 
-        setData({ aging, customers, invoices, orders, payments, usage });
+        applyCustomersData(loadedData);
         setLoadState("ready");
       })
       .catch(() => {
@@ -83,7 +135,133 @@ export default function CustomersPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildCustomersView(data), [data]);
+  const view = useMemo(
+    () => buildCustomersView(data, customerQuery, customerFilter),
+    [customerFilter, customerQuery, data],
+  );
+
+  async function refreshCustomers(accessToken: string) {
+    const loadedData = await loadCustomersData(accessToken);
+    applyCustomersData(loadedData);
+    setLoadState("ready");
+  }
+
+  function startEditCustomer(customer: MasterDataCustomer) {
+    setEditingCustomerId(customer.id);
+    setCustomerForm({
+      addressLine1: customer.addressLine1 ?? "",
+      city: customer.city ?? "",
+      code: customer.code ?? "",
+      countryCode: customer.countryCode,
+      currencyCode: customer.currencyCode,
+      email: customer.email ?? "",
+      name: customer.name,
+      paymentTermsDays: String(customer.paymentTermsDays ?? 0),
+      phone: customer.phone ?? "",
+      state: customer.state ?? "",
+      taxIdentifier: customer.taxIdentifier ?? "",
+    });
+    setMessage("");
+  }
+
+  function cancelEditCustomer() {
+    setEditingCustomerId(null);
+    setCustomerForm((current) => ({
+      ...current,
+      addressLine1: "",
+      city: "",
+      code: "",
+      email: "",
+      name: "",
+      paymentTermsDays: "0",
+      phone: "",
+      state: "",
+      taxIdentifier: "",
+    }));
+  }
+
+  async function saveCustomer() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-customer");
+    setMessage("");
+
+    try {
+      const body = {
+        addressLine1: customerForm.addressLine1.trim() || undefined,
+        city: customerForm.city.trim() || undefined,
+        code: customerForm.code.trim().toUpperCase() || undefined,
+        countryCode: customerForm.countryCode.trim().toUpperCase() || undefined,
+        currencyCode: customerForm.currencyCode.trim().toUpperCase() || undefined,
+        email: customerForm.email.trim().toLowerCase() || undefined,
+        name: customerForm.name.trim(),
+        paymentTermsDays: Number(customerForm.paymentTermsDays || 0),
+        phone: customerForm.phone.trim() || undefined,
+        state: customerForm.state.trim() || undefined,
+        taxIdentifier: customerForm.taxIdentifier.trim() || undefined,
+      };
+
+      if (editingCustomerId) {
+        await ordraApi.updateMasterDataCustomer(
+          session.accessToken,
+          editingCustomerId,
+          body,
+        );
+      } else {
+        await ordraApi.createMasterDataCustomer(session.accessToken, body);
+      }
+
+      await refreshCustomers(session.accessToken);
+      setEditingCustomerId(null);
+      setCustomerForm((current) => ({
+        ...current,
+        addressLine1: "",
+        city: "",
+        code: "",
+        email: "",
+        name: "",
+        paymentTermsDays: "0",
+        phone: "",
+        state: "",
+        taxIdentifier: "",
+      }));
+      setMessage(editingCustomerId ? "Customer updated." : "Customer created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Customer could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function deactivateCustomer(customerId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("deactivating-customer");
+    setMessage("");
+
+    try {
+      await ordraApi.deactivateMasterDataCustomer(session.accessToken, customerId);
+      await refreshCustomers(session.accessToken);
+      if (editingCustomerId === customerId) {
+        cancelEditCustomer();
+      }
+      setMessage("Customer deactivated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Customer could not be deactivated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
 
   return (
     <AppShell active="customers">
@@ -95,7 +273,9 @@ export default function CustomersPage() {
         <Notice message="Sign in to load customers, receivables, orders, invoices, and payments." />
       ) : null}
 
-      <section className="grid grid-cols-[minmax(0,0.64fr)_minmax(320px,0.36fr)] gap-4 max-[1120px]:grid-cols-1">
+      {message ? <Notice message={message} /> : null}
+
+      <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
@@ -108,7 +288,7 @@ export default function CustomersPage() {
             </h1>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
             {view.metrics.map(({ danger, Icon, label, note, value }) => (
               <article
                 className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
@@ -137,6 +317,260 @@ export default function CustomersPage() {
               </article>
             ))}
           </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Account quality
+            </h2>
+            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              {view.qualityScore}
+            </span>
+          </div>
+
+          <div className="grid gap-3">
+            {view.qualityRows.map((row) => (
+              <div
+                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-start gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
+                key={row.label}
+              >
+                <span className="inline-flex size-8 items-center justify-center rounded-full bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]">
+                  <row.Icon size={16} aria-hidden="true" />
+                </span>
+                <div>
+                  <strong className="block text-sm">{row.label}</strong>
+                  <span className="text-sm text-[var(--muted)]">
+                    {row.detail}
+                  </span>
+                </div>
+                <StatusPill state={row.state} />
+              </div>
+            ))}
+          </div>
+        </article>
+      </section>
+
+      <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+          <div>
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              {editingCustomerId ? "Edit customer" : "Create customer"}
+            </h2>
+            <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+              Keep buyer details ready for sales orders, invoices, and collections.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+            {editingCustomerId ? (
+              <button
+                className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--muted)]"
+                onClick={cancelEditCustomer}
+                type="button"
+              >
+                Cancel
+              </button>
+            ) : null}
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" || !customerForm.name.trim()
+              }
+              onClick={saveCustomer}
+              type="button"
+            >
+              <Save size={16} aria-hidden="true" />
+              {formState === "saving-customer"
+                ? "Saving"
+                : editingCustomerId
+                  ? "Save changes"
+                  : "Create customer"}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-4 gap-3 max-[1040px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <FormField
+            label="Name"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, name: value }))
+            }
+            value={customerForm.name}
+          />
+          <FormField
+            label="Code"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, code: value }))
+            }
+            value={customerForm.code}
+          />
+          <FormField
+            label="Email"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, email: value }))
+            }
+            value={customerForm.email}
+          />
+          <FormField
+            label="Phone"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, phone: value }))
+            }
+            value={customerForm.phone}
+          />
+          <FormField
+            label="Country"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, countryCode: value }))
+            }
+            value={customerForm.countryCode}
+          />
+          <FormField
+            label="Currency"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, currencyCode: value }))
+            }
+            value={customerForm.currencyCode}
+          />
+          <FormField
+            label="Payment terms"
+            onChange={(value) =>
+              setCustomerForm((current) => ({
+                ...current,
+                paymentTermsDays: value,
+              }))
+            }
+            type="number"
+            value={customerForm.paymentTermsDays}
+          />
+          <FormField
+            label="Tax ID"
+            onChange={(value) =>
+              setCustomerForm((current) => ({
+                ...current,
+                taxIdentifier: value,
+              }))
+            }
+            value={customerForm.taxIdentifier}
+          />
+          <div className="col-span-2 max-[620px]:col-auto">
+            <FormField
+              label="Address"
+              onChange={(value) =>
+                setCustomerForm((current) => ({
+                  ...current,
+                  addressLine1: value,
+                }))
+              }
+              value={customerForm.addressLine1}
+            />
+          </div>
+          <FormField
+            label="City"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, city: value }))
+            }
+            value={customerForm.city}
+          />
+          <FormField
+            label="State"
+            onChange={(value) =>
+              setCustomerForm((current) => ({ ...current, state: value }))
+            }
+            value={customerForm.state}
+          />
+        </div>
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Customer register
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Master record, payment terms, currency, and sales exposure.
+              </p>
+            </div>
+            <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
+              {view.customerRows.length} of {view.customerTotal} visible
+            </span>
+          </div>
+
+          <div className="mb-4 grid gap-3">
+            <label className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-2 rounded-[12px] border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7] px-3 py-2 text-sm text-[var(--muted)]">
+              <Search size={16} aria-hidden="true" />
+              <input
+                className="min-w-0 bg-transparent text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
+                onChange={(event) => setCustomerQuery(event.target.value)}
+                placeholder="Search customer, code, contact, country, or currency"
+                type="search"
+                value={customerQuery}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {customerFilters.map((filter) => (
+                <button
+                  className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                    customerFilter === filter.value
+                      ? "border-[var(--green)] bg-[rgb(0_123_95_/_10%)] text-[var(--green-dark)]"
+                      : "border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] text-[var(--muted)] hover:border-[rgb(0_123_95_/_30%)] hover:text-[var(--green-dark)]"
+                  }`}
+                  key={filter.value}
+                  onClick={() => setCustomerFilter(filter.value)}
+                  type="button"
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {view.customerRows.length > 0 ? (
+            <div className="grid gap-2">
+              {view.customerRows.map((customer) => (
+                <div
+                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[1120px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  key={customer.id}
+                >
+                  <div>
+                    <strong className="block">{customer.name}</strong>
+                    <span className="text-[var(--muted)]">{customer.code}</span>
+                  </div>
+                  <div>
+                    <strong className="block font-semibold">{customer.contact}</strong>
+                    <span className="text-[var(--muted)]">{customer.currency}</span>
+                  </div>
+                  <span className="font-semibold">{customer.terms}</span>
+                  <span className="font-semibold">{customer.open}</span>
+                  <StatusPill state={customer.state} />
+                  <div className="flex justify-end gap-2 max-[1120px]:justify-start">
+                    <button
+                      className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)]"
+                      onClick={() => startEditCustomer(customer.raw)}
+                      type="button"
+                    >
+                      <Edit3 size={14} aria-hidden="true" />
+                      Edit
+                    </button>
+                    {customer.raw.isActive ? (
+                      <button
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={formState !== "idle"}
+                        onClick={() => deactivateCustomer(customer.id)}
+                        type="button"
+                      >
+                        Deactivate
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="Customers will appear after the customer master is configured." />
+          )}
         </article>
 
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[var(--green-dark)] p-5 text-white shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -172,80 +606,6 @@ export default function CustomersPage() {
         </article>
       </section>
 
-      <section className="grid grid-cols-[minmax(300px,0.36fr)_minmax(0,0.64fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Account quality
-            </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.qualityScore}
-            </span>
-          </div>
-
-          <div className="grid gap-3">
-            {view.qualityRows.map((row) => (
-              <div
-                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-start gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
-                key={row.label}
-              >
-                <span className="inline-flex size-8 items-center justify-center rounded-full bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]">
-                  <row.Icon size={16} aria-hidden="true" />
-                </span>
-                <div>
-                  <strong className="block text-sm">{row.label}</strong>
-                  <span className="text-sm text-[var(--muted)]">
-                    {row.detail}
-                  </span>
-                </div>
-                <StatusPill state={row.state} />
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Customer register
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Master record, payment terms, currency, and sales exposure.
-              </p>
-            </div>
-            <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
-              {view.customerRows.length} visible
-            </span>
-          </div>
-
-          {view.customerRows.length > 0 ? (
-            <div className="grid gap-2">
-              {view.customerRows.map((customer) => (
-                <div
-                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
-                  key={customer.id}
-                >
-                  <div>
-                    <strong className="block">{customer.name}</strong>
-                    <span className="text-[var(--muted)]">{customer.code}</span>
-                  </div>
-                  <div>
-                    <strong className="block font-semibold">{customer.contact}</strong>
-                    <span className="text-[var(--muted)]">{customer.currency}</span>
-                  </div>
-                  <span className="font-semibold">{customer.terms}</span>
-                  <span className="font-semibold">{customer.open}</span>
-                  <StatusPill state={customer.state} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState message="Customers will appear after the customer master is configured." />
-          )}
-        </article>
-      </section>
-
       <section className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[1120px]:grid-cols-1">
         <WorkPanel
           empty="No customer balances need follow-up yet."
@@ -262,13 +622,26 @@ export default function CustomersPage() {
   );
 }
 
-function buildCustomersView(data: CustomersData | null) {
+function buildCustomersView(
+  data: CustomersData | null,
+  customerQuery: string,
+  customerFilter: CustomerFilter,
+) {
   const customers = data?.customers ?? [];
   const activeCustomers = customers.filter((customer) => customer.isActive);
   const missingContact = customers.filter((customer) => !customer.email && !customer.phone);
   const noTerms = customers.filter((customer) => customer.paymentTermsDays <= 0);
   const currency = resolveCurrency(data);
   const exposure = customerExposure(data?.aging.invoices ?? [], currency);
+  const exposureByCustomerId = new Map(
+    exposure.map((item) => [item.customerId, item]),
+  );
+  const filteredCustomers = filterCustomers(
+    customers,
+    customerQuery,
+    customerFilter,
+    exposureByCustomerId,
+  );
   const maxAge = Math.max(
     data?.aging.currentMinor ?? 0,
     data?.aging.days1To30Minor ?? 0,
@@ -298,8 +671,8 @@ function buildCustomersView(data: CustomersData | null) {
       value: formatMoney(bar.value, currency),
       weight: Math.max(6, Math.round((bar.value / maxAge) * 100)),
     })),
-    customerRows: customers.slice(0, 10).map((customer) => {
-      const open = exposure.find((item) => item.customerId === customer.id);
+    customerRows: filteredCustomers.slice(0, 20).map((customer) => {
+      const open = exposureByCustomerId.get(customer.id);
 
       return {
         code: customer.code ?? "No code",
@@ -308,6 +681,7 @@ function buildCustomersView(data: CustomersData | null) {
         id: customer.id,
         name: customer.name,
         open: open?.amount ?? formatMoney(0, customer.currencyCode),
+        raw: customer,
         state: customer.isActive ? "Active" : "Inactive",
         terms:
           customer.paymentTermsDays > 0
@@ -315,6 +689,7 @@ function buildCustomersView(data: CustomersData | null) {
             : "Due now",
       };
     }),
+    customerTotal: customers.length,
     followUps: exposure
       .filter((item) => item.total > 0)
       .slice(0, 6)
@@ -395,6 +770,96 @@ function buildCustomersView(data: CustomersData | null) {
     qualityScore,
     totalReceivable: formatCompactMoney(data?.aging.totalOutstandingMinor ?? 0, currency),
   };
+}
+
+async function loadCustomersData(accessToken: string): Promise<CustomersData> {
+  const [customers, aging, orders, invoices, payments, usage] =
+    await Promise.all([
+      ordraApi.masterDataCustomers(accessToken),
+      ordraApi.salesReceivablesAging(accessToken),
+      ordraApi.salesOrders(accessToken),
+      ordraApi.salesInvoices(accessToken),
+      ordraApi.salesPayments(accessToken),
+      ordraApi.usageSummary(accessToken),
+    ]);
+
+  return { aging, customers, invoices, orders, payments, usage };
+}
+
+function filterCustomers(
+  customers: MasterDataCustomer[],
+  query: string,
+  filter: CustomerFilter,
+  exposureByCustomerId: Map<
+    string,
+    { count: number; customerId: string; oldestDays: number; total: number }
+  >,
+) {
+  const needle = query.trim().toLowerCase();
+
+  return customers.filter((customer) => {
+    const exposure = exposureByCustomerId.get(customer.id);
+    const hasSearchMatch =
+      needle.length === 0 ||
+      [
+        customer.name,
+        customer.code,
+        customer.email,
+        customer.phone,
+        customer.countryCode,
+        customer.currencyCode,
+        exposure?.total ? "open balance" : undefined,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(needle));
+
+    if (!hasSearchMatch) {
+      return false;
+    }
+
+    if (filter === "open-balance") {
+      return (exposure?.total ?? 0) > 0;
+    }
+
+    if (filter === "missing-contact") {
+      return !customer.email && !customer.phone;
+    }
+
+    if (filter === "no-terms") {
+      return customer.paymentTermsDays <= 0;
+    }
+
+    if (filter === "inactive") {
+      return !customer.isActive;
+    }
+
+    return true;
+  });
+}
+
+function FormField({
+  label,
+  onChange,
+  type = "text",
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  type?: "number" | "text";
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <input
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        min={type === "number" ? 0 : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        type={type}
+        value={value}
+      />
+    </label>
+  );
 }
 
 function WorkPanel({
@@ -480,6 +945,14 @@ function customerExposure(
       ...value,
     }))
     .sort((a, b) => b.total - a.total);
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return fallback;
 }
 
 function Notice({ message }: { message: string }) {

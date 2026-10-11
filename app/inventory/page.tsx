@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRightLeft,
   Boxes,
   ClipboardList,
   Filter,
   PackageCheck,
+  Plus,
   Search,
   ShieldAlert,
   Truck,
@@ -15,10 +17,13 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
+  ApiError,
   InventoryAvailabilityRow,
   InventoryReservation,
   InventoryStockCount,
   InventoryTransfer,
+  MasterDataProduct,
+  TenantStructure,
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
@@ -29,19 +34,59 @@ const displayFont =
 type InventoryData = {
   availability: InventoryAvailabilityRow[];
   counts: InventoryStockCount[];
+  products: MasterDataProduct[];
   reservations: InventoryReservation[];
+  structure: TenantStructure;
   transfers: InventoryTransfer[];
 };
 
 type StockFilter = "all" | "low" | "reserved";
 
+type AdjustmentForm = {
+  productId: string;
+  quantityDelta: string;
+  reason: string;
+  warehouseId: string;
+};
+
+type TransferForm = {
+  destinationWarehouseId: string;
+  note: string;
+  productId: string;
+  quantity: string;
+  reference: string;
+  sourceWarehouseId: string;
+};
+
 export default function InventoryPage() {
   const [data, setData] = useState<InventoryData | null>(null);
+  const [adjustmentForm, setAdjustmentForm] = useState<AdjustmentForm>({
+    productId: "",
+    quantityDelta: "",
+    reason: "",
+    warehouseId: "",
+  });
+  const [formState, setFormState] = useState<
+    | "creating-transfer"
+    | "dispatching-transfer"
+    | "idle"
+    | "posting-adjustment"
+    | "receiving-transfer"
+  >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [message, setMessage] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [stockSearch, setStockSearch] = useState("");
+  const [transferForm, setTransferForm] = useState<TransferForm>({
+    destinationWarehouseId: "",
+    note: "",
+    productId: "",
+    quantity: "1",
+    reference: suggestedTransferReference(),
+    sourceWarehouseId: "",
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -61,15 +106,62 @@ export default function InventoryPage() {
       ordraApi.inventoryReservations(session.accessToken),
       ordraApi.inventoryTransfers(session.accessToken),
       ordraApi.inventoryCounts(session.accessToken),
+      ordraApi.masterDataProducts(session.accessToken),
+      ordraApi.tenantStructure(session.accessToken),
     ])
-      .then(([availability, reservations, transfers, counts]) => {
-        if (!isMounted) {
-          return;
-        }
+      .then(
+        ([
+          availability,
+          reservations,
+          transfers,
+          counts,
+          products,
+          structure,
+        ]) => {
+          if (!isMounted) {
+            return;
+          }
 
-        setData({ availability, counts, reservations, transfers });
-        setLoadState("ready");
-      })
+          setData({
+            availability,
+            counts,
+            products,
+            reservations,
+            structure,
+            transfers,
+          });
+          setAdjustmentForm((current) => ({
+            ...current,
+            productId:
+              current.productId ||
+              products.find((product) => product.isActive)?.id ||
+              "",
+            warehouseId:
+              current.warehouseId ||
+              structure.warehouses.find((warehouse) => warehouse.isActive)
+                ?.id ||
+              "",
+          }));
+          setTransferForm((current) => ({
+            ...current,
+            destinationWarehouseId:
+              current.destinationWarehouseId ||
+              structure.warehouses.filter((warehouse) => warehouse.isActive)[1]
+                ?.id ||
+              "",
+            productId:
+              current.productId ||
+              products.find((product) => product.isActive)?.id ||
+              "",
+            sourceWarehouseId:
+              current.sourceWarehouseId ||
+              structure.warehouses.find((warehouse) => warehouse.isActive)
+                ?.id ||
+              "",
+          }));
+          setLoadState("ready");
+        },
+      )
       .catch(() => {
         if (isMounted) {
           setLoadState("error");
@@ -86,6 +178,136 @@ export default function InventoryPage() {
     [data, stockFilter, stockSearch],
   );
 
+  async function refreshInventory(accessToken: string) {
+    const [availability, reservations, transfers, counts, products, structure] =
+      await Promise.all([
+        ordraApi.inventoryAvailability(accessToken),
+        ordraApi.inventoryReservations(accessToken),
+        ordraApi.inventoryTransfers(accessToken),
+        ordraApi.inventoryCounts(accessToken),
+        ordraApi.masterDataProducts(accessToken),
+        ordraApi.tenantStructure(accessToken),
+      ]);
+
+    setData({
+      availability,
+      counts,
+      products,
+      reservations,
+      structure,
+      transfers,
+    });
+    setLoadState("ready");
+  }
+
+  async function postAdjustment() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("posting-adjustment");
+    setMessage("");
+
+    try {
+      await ordraApi.postStockAdjustment(session.accessToken, {
+        movementType: "ADJUSTMENT",
+        productId: adjustmentForm.productId,
+        quantityDelta: Number(adjustmentForm.quantityDelta),
+        reason: adjustmentForm.reason.trim() || undefined,
+        sourceType: "manual_adjustment",
+        warehouseId: adjustmentForm.warehouseId,
+      });
+      await refreshInventory(session.accessToken);
+      setAdjustmentForm((current) => ({
+        ...current,
+        quantityDelta: "",
+        reason: "",
+      }));
+      setMessage("Stock adjustment posted.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Stock adjustment could not be posted."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createTransfer() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-transfer");
+    setMessage("");
+
+    try {
+      await ordraApi.createStockTransfer(session.accessToken, {
+        destinationWarehouseId: transferForm.destinationWarehouseId,
+        lines: [
+          {
+            productId: transferForm.productId,
+            requestedQty: Number(transferForm.quantity),
+          },
+        ],
+        note: transferForm.note.trim() || undefined,
+        reference: transferForm.reference.trim().toUpperCase(),
+        sourceWarehouseId: transferForm.sourceWarehouseId,
+      });
+      await refreshInventory(session.accessToken);
+      setTransferForm((current) => ({
+        ...current,
+        note: "",
+        quantity: "1",
+        reference: suggestedTransferReference(),
+      }));
+      setMessage("Stock transfer created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Stock transfer could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function runTransferAction(
+    transferId: string,
+    action: "dispatch" | "receive",
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      action === "dispatch" ? "dispatching-transfer" : "receiving-transfer",
+    );
+    setMessage("");
+
+    try {
+      if (action === "dispatch") {
+        await ordraApi.dispatchStockTransfer(session.accessToken, transferId);
+      } else {
+        await ordraApi.receiveStockTransfer(session.accessToken, transferId);
+      }
+      await refreshInventory(session.accessToken);
+      setMessage(
+        action === "dispatch" ? "Transfer dispatched." : "Transfer received.",
+      );
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Transfer action could not be completed."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   return (
     <AppShell active="inventory">
       {loadState === "error" ? (
@@ -95,6 +317,8 @@ export default function InventoryPage() {
       {loadState === "signed-out" ? (
         <Notice message="Sign in to load warehouse availability and stock controls." />
       ) : null}
+
+      {message ? <Notice message={message} /> : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
@@ -151,6 +375,170 @@ export default function InventoryPage() {
         {view.lanes.map((lane) => (
           <Lane key={lane.title} lane={lane} />
         ))}
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,0.47fr)_minmax(0,0.53fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Stock adjustment
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Post found stock, write-offs, and correction movements.
+              </p>
+            </div>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !adjustmentForm.productId ||
+                !adjustmentForm.warehouseId ||
+                !adjustmentForm.quantityDelta ||
+                Number(adjustmentForm.quantityDelta) === 0
+              }
+              onClick={postAdjustment}
+              type="button"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {formState === "posting-adjustment"
+                ? "Posting"
+                : "Post adjustment"}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3">
+            <FormSelect
+              label="Product"
+              onChange={(value) =>
+                setAdjustmentForm((current) => ({
+                  ...current,
+                  productId: value,
+                }))
+              }
+              options={view.productOptions}
+              value={adjustmentForm.productId}
+            />
+            <FormSelect
+              label="Warehouse"
+              onChange={(value) =>
+                setAdjustmentForm((current) => ({
+                  ...current,
+                  warehouseId: value,
+                }))
+              }
+              options={view.warehouseOptions}
+              value={adjustmentForm.warehouseId}
+            />
+            <FormField
+              label="Qty delta"
+              onChange={(value) =>
+                setAdjustmentForm((current) => ({
+                  ...current,
+                  quantityDelta: value,
+                }))
+              }
+              type="number"
+              value={adjustmentForm.quantityDelta}
+            />
+            <FormField
+              label="Reason"
+              onChange={(value) =>
+                setAdjustmentForm((current) => ({
+                  ...current,
+                  reason: value,
+                }))
+              }
+              value={adjustmentForm.reason}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Stock transfer
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Create a warehouse-to-warehouse transfer request.
+              </p>
+            </div>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !transferForm.reference.trim() ||
+                !transferForm.productId ||
+                !transferForm.sourceWarehouseId ||
+                !transferForm.destinationWarehouseId ||
+                transferForm.sourceWarehouseId ===
+                  transferForm.destinationWarehouseId ||
+                Number(transferForm.quantity) <= 0
+              }
+              onClick={createTransfer}
+              type="button"
+            >
+              <ArrowRightLeft size={16} aria-hidden="true" />
+              {formState === "creating-transfer"
+                ? "Creating"
+                : "Create transfer"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+            <FormField
+              label="Reference"
+              onChange={(value) =>
+                setTransferForm((current) => ({ ...current, reference: value }))
+              }
+              value={transferForm.reference}
+            />
+            <FormSelect
+              label="Product"
+              onChange={(value) =>
+                setTransferForm((current) => ({ ...current, productId: value }))
+              }
+              options={view.productOptions}
+              value={transferForm.productId}
+            />
+            <FormField
+              label="Qty"
+              onChange={(value) =>
+                setTransferForm((current) => ({ ...current, quantity: value }))
+              }
+              type="number"
+              value={transferForm.quantity}
+            />
+            <FormSelect
+              label="From"
+              onChange={(value) =>
+                setTransferForm((current) => ({
+                  ...current,
+                  sourceWarehouseId: value,
+                }))
+              }
+              options={view.warehouseOptions}
+              value={transferForm.sourceWarehouseId}
+            />
+            <FormSelect
+              label="To"
+              onChange={(value) =>
+                setTransferForm((current) => ({
+                  ...current,
+                  destinationWarehouseId: value,
+                }))
+              }
+              options={view.warehouseOptions}
+              value={transferForm.destinationWarehouseId}
+            />
+            <FormField
+              label="Note"
+              onChange={(value) =>
+                setTransferForm((current) => ({ ...current, note: value }))
+              }
+              value={transferForm.note}
+            />
+          </div>
+        </article>
       </section>
 
       <section className="grid grid-cols-[minmax(330px,0.38fr)_minmax(0,0.62fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -267,6 +655,8 @@ export default function InventoryPage() {
           empty="Reservations, transfers, and stock counts will appear here."
           items={view.movements}
           meta="Backend lists"
+          onTransferAction={runTransferAction}
+          running={formState !== "idle"}
           title="Movement records"
         />
         <MovementPanel
@@ -344,12 +734,26 @@ function MovementPanel({
   empty,
   items,
   meta,
+  onTransferAction,
+  running = false,
   title,
   warm = false,
 }: {
   empty: string;
-  items: Array<{ detail: string; id: string; meta: string; title: string }>;
+  items: Array<{
+    action?: "dispatch" | "receive";
+    detail: string;
+    id: string;
+    meta: string;
+    title: string;
+    transferId?: string;
+  }>;
   meta: string;
+  onTransferAction?: (
+    transferId: string,
+    action: "dispatch" | "receive",
+  ) => void;
+  running?: boolean;
   title: string;
   warm?: boolean;
 }) {
@@ -372,22 +776,43 @@ function MovementPanel({
 
       {items.length > 0 ? (
         <div className="grid gap-4">
-          {items.map(({ detail, id, meta: itemMeta, title: itemTitle }) => (
-            <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
-              <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <strong className="text-sm">{itemTitle}</strong>
-                  <span className="text-xs font-black text-[var(--green)]">
-                    {itemMeta}
-                  </span>
+          {items.map(
+            ({
+              action,
+              detail,
+              id,
+              meta: itemMeta,
+              title: itemTitle,
+              transferId,
+            }) => (
+              <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
+                <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
+                <div>
+                  <div className="flex items-start justify-between gap-3 max-[620px]:flex-col">
+                    <strong className="text-sm">{itemTitle}</strong>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-black text-[var(--green)]">
+                        {itemMeta}
+                      </span>
+                      {action && transferId && onTransferAction ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={running}
+                          onClick={() => onTransferAction(transferId, action)}
+                          type="button"
+                        >
+                          {action === "dispatch" ? "Dispatch" : "Receive"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+                    {detail}
+                  </p>
                 </div>
-                <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
-                  {detail}
-                </p>
               </div>
-            </div>
-          ))}
+            ),
+          )}
         </div>
       ) : (
         <EmptyState message={empty} />
@@ -420,6 +845,60 @@ function EmptyState({ message }: { message: string }) {
     <div className="grid min-h-[190px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
       {message}
     </div>
+  );
+}
+
+function FormField({
+  label,
+  onChange,
+  type = "text",
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  type?: "number" | "text";
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <input
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        step={type === "number" ? "0.01" : undefined}
+        type={type}
+        value={value}
+      />
+    </label>
+  );
+}
+
+function FormSelect({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  options: Array<{ label: string; value: string }>;
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <select
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -456,9 +935,7 @@ function buildInventoryView(
     ["ACTIVE", "PARTIALLY_RELEASED"].includes(reservation.status),
   );
   const openTransfers = transfers.filter((transfer) =>
-    ["REQUESTED", "DISPATCHED", "PARTIALLY_RECEIVED"].includes(
-      transfer.status,
-    ),
+    ["REQUESTED", "DISPATCHED", "PARTIALLY_RECEIVED"].includes(transfer.status),
   );
   const activeCounts = counts.filter((count) =>
     ["DRAFT", "COUNTING", "SUBMITTED"].includes(count.status),
@@ -470,9 +947,8 @@ function buildInventoryView(
   const lowRows = availability.filter((row) => stockState(row) === "warning");
   const watchRows = availability.filter((row) => stockState(row) === "neutral");
   const visibleStockRows = filterStockRows(availability, searchQuery, filter);
-  const stockProductCount = new Set(
-    availability.map((row) => row.productId),
-  ).size;
+  const stockProductCount = new Set(availability.map((row) => row.productId))
+    .size;
 
   return {
     countItems: activeCounts.slice(0, 5).map((count) => ({
@@ -571,6 +1047,15 @@ function buildInventoryView(
       },
     ],
     movements: buildMovements(activeReservations, openTransfers, activeCounts),
+    productOptions: [
+      { label: "Choose product", value: "" },
+      ...(data?.products ?? [])
+        .filter((product) => product.isActive)
+        .map((product) => ({
+          label: `${product.sku} - ${product.name}`,
+          value: product.id,
+        })),
+    ],
     stockMeta:
       data === null
         ? "Waiting for data"
@@ -589,6 +1074,15 @@ function buildInventoryView(
       availability.length > 0
         ? `${warehouseCount(availability)} locations`
         : "No balances",
+    warehouseOptions: [
+      { label: "Choose warehouse", value: "" },
+      ...(data?.structure.warehouses ?? [])
+        .filter((warehouse) => warehouse.isActive)
+        .map((warehouse) => ({
+          label: `${warehouse.code} - ${warehouse.name}`,
+          value: warehouse.id,
+        })),
+    ],
     warehouses: buildWarehouseCards(availability, lowRows, watchRows),
   };
 }
@@ -682,10 +1176,17 @@ function buildMovements(
     title: `Reservation ${humanize(reservation.status)}`,
   }));
   const transferItems = transfers.slice(0, 3).map((transfer) => ({
+    action:
+      transfer.status === "REQUESTED"
+        ? ("dispatch" as const)
+        : transfer.status === "DISPATCHED"
+          ? ("receive" as const)
+          : undefined,
     detail: `${transfer.sourceWarehouse.code} to ${transfer.destinationWarehouse.code}`,
     id: `transfer-${transfer.id}`,
     meta: transfer.reference,
     title: `Transfer ${humanize(transfer.status)}`,
+    transferId: transfer.id,
   }));
   const countItems = counts.slice(0, 2).map((count) => ({
     detail: `${count.warehouse.code} - ${count.lines.length} lines`,
@@ -758,4 +1259,21 @@ function formatCount(value: number | undefined) {
   return new Intl.NumberFormat("en", {
     maximumFractionDigits: 0,
   }).format(value ?? 0);
+}
+
+function suggestedTransferReference() {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `TRF-${date}-${time}`;
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return fallback;
 }

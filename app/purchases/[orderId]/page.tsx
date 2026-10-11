@@ -6,10 +6,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Ban,
   CheckCircle2,
+  Edit3,
   FileText,
   Landmark,
   ReceiptText,
+  RotateCcw,
   ShieldCheck,
   Truck,
   UserRound,
@@ -143,6 +146,15 @@ export default function PurchaseOrderDetailPage() {
         </div>
 
         <div className="flex flex-wrap justify-end gap-2">
+          {view.canEdit ? (
+            <Link
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--green-dark)] no-underline shadow-[0_14px_35px_rgb(0_87_67_/_10%)]"
+              href={`/purchases/new?edit=${orderId}`}
+            >
+              <Edit3 size={16} aria-hidden="true" />
+              Edit draft
+            </Link>
+          ) : null}
           {view.canSubmit ? (
             <ActionButton
               disabled={actionState === "running"}
@@ -151,6 +163,19 @@ export default function PurchaseOrderDetailPage() {
               onClick={() =>
                 runAction("Submit", (accessToken) =>
                   ordraApi.submitPurchaseOrder(accessToken, orderId),
+                )
+              }
+            />
+          ) : null}
+          {view.canCancel ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Ban}
+              label="Cancel"
+              tone="warning"
+              onClick={() =>
+                runAction("Cancel", (accessToken) =>
+                  ordraApi.cancelPurchaseOrder(accessToken, orderId),
                 )
               }
             />
@@ -164,6 +189,36 @@ export default function PurchaseOrderDetailPage() {
                 runAction("Approve", (accessToken) =>
                   ordraApi.approvePurchaseOrder(accessToken, orderId, {
                     decisionNote: "Approved from Ordra workspace.",
+                  }),
+                )
+              }
+            />
+          ) : null}
+          {view.canReturn ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={RotateCcw}
+              label="Return"
+              tone="secondary"
+              onClick={() =>
+                runAction("Return", (accessToken) =>
+                  ordraApi.returnPurchaseOrder(accessToken, orderId, {
+                    decisionNote: "Returned for changes from Ordra workspace.",
+                  }),
+                )
+              }
+            />
+          ) : null}
+          {view.canReject ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Ban}
+              label="Reject"
+              tone="warning"
+              onClick={() =>
+                runAction("Reject", (accessToken) =>
+                  ordraApi.rejectPurchaseOrder(accessToken, orderId, {
+                    decisionNote: "Rejected from Ordra workspace.",
                   }),
                 )
               }
@@ -367,15 +422,23 @@ function ActionButton({
   icon: Icon,
   label,
   onClick,
+  tone = "primary",
 }: {
   disabled: boolean;
   icon: LucideIcon;
   label: string;
   onClick: () => void;
+  tone?: "primary" | "secondary" | "warning";
 }) {
   return (
     <button
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55"
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55 ${
+        tone === "warning"
+          ? "border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          : tone === "secondary"
+            ? "border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] text-[var(--green-dark)]"
+            : "bg-[var(--green-dark)] text-white"
+      }`}
       disabled={disabled}
       onClick={onClick}
       type="button"
@@ -475,10 +538,19 @@ function buildPurchaseOrderView(data: DetailData | null) {
     canApprove:
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
+    canCancel:
+      order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL",
+    canEdit: order?.status === "DRAFT",
     canReceive:
       Boolean(order) &&
       ["APPROVED", "PARTIALLY_RECEIVED"].includes(order!.status) &&
       receiveLines.length > 0,
+    canReject:
+      order?.status === "AWAITING_APPROVAL" &&
+      order.approvalStatus === "PENDING",
+    canReturn:
+      order?.status === "AWAITING_APPROVAL" &&
+      order.approvalStatus === "PENDING",
     canSubmit: order?.status === "DRAFT",
     currency,
     facts: [

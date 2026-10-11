@@ -164,6 +164,86 @@ export type CurrentUserContext = {
   };
 };
 
+export type AccessPermission = {
+  id: string;
+  key: string;
+  description?: string | null;
+};
+
+export type AccessRole = {
+  id: string;
+  tenantId: string;
+  name: string;
+  description?: string | null;
+  isSystem: boolean;
+  permissions: Array<{
+    permission: AccessPermission;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IdentityMember = {
+  id: string;
+  tenantId: string;
+  userId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+  };
+  roles: Array<{
+    role: {
+      id: string;
+      name: string;
+      description?: string | null;
+      isSystem: boolean;
+    };
+  }>;
+  branchScopes: Array<{
+    branch: {
+      id: string;
+      code: string;
+      name: string;
+      isActive: boolean;
+    };
+  }>;
+  warehouseScopes: Array<{
+    warehouse: {
+      id: string;
+      branchId: string;
+      code: string;
+      name: string;
+      isActive: boolean;
+    };
+  }>;
+};
+
+export type InviteMemberRequest = {
+  branchIds?: string[];
+  displayName: string;
+  email: string;
+  roleIds?: string[];
+  warehouseIds?: string[];
+};
+
+export type AssignMemberRoleRequest = {
+  roleId: string;
+};
+
+export type CreateAccessRoleRequest = {
+  description?: string;
+  name: string;
+  permissionKeys?: string[];
+};
+
+export type GrantRolePermissionRequest = {
+  permissionKey: string;
+};
+
 export type TenantMarketSettings = {
   countryCode: string;
   baseCurrency: string;
@@ -182,6 +262,28 @@ export type TenantMarketSettings = {
     code: string;
     name: string;
   } | null;
+};
+
+export type UpdateTenantMarketSettingsRequest = {
+  baseCurrency?: string;
+  countryCode?: string;
+  enabledPaymentProviders?: string[];
+  locale?: string;
+  marketCode?: string;
+  supportedCurrencyCodes?: string[];
+  taxLabel?: string;
+  timezone?: string;
+};
+
+export type CreateTenantBranchRequest = {
+  code: string;
+  name: string;
+};
+
+export type CreateTenantWarehouseRequest = {
+  branchId?: string;
+  code: string;
+  name: string;
 };
 
 export type TenantHealthSummary = {
@@ -245,17 +347,58 @@ export type MasterDataUnit = {
   isActive: boolean;
 };
 
+export type MasterDataProductCategory = {
+  id: string;
+  code?: string | null;
+  name: string;
+  isActive: boolean;
+};
+
+export type CreateMasterDataProductRequest = {
+  baseUnitId: string;
+  categoryId?: string;
+  currencyCode?: string;
+  name: string;
+  productType?: string;
+  reorderLevel?: number;
+  sellingPriceMinor?: number;
+  sku: string;
+};
+
+export type UpdateMasterDataProductRequest = Partial<CreateMasterDataProductRequest>;
+
 export type MasterDataCustomer = {
   id: string;
   name: string;
   code?: string | null;
   email?: string | null;
   phone?: string | null;
+  taxIdentifier?: string | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  state?: string | null;
   countryCode: string;
   currencyCode: string;
   paymentTermsDays: number;
   isActive: boolean;
 };
+
+export type CreateMasterDataPartnerRequest = {
+  addressLine1?: string;
+  city?: string;
+  code?: string;
+  countryCode?: string;
+  currencyCode?: string;
+  email?: string;
+  name: string;
+  paymentTermsDays?: number;
+  phone?: string;
+  state?: string;
+  taxIdentifier?: string;
+};
+
+export type UpdateMasterDataPartnerRequest =
+  Partial<CreateMasterDataPartnerRequest>;
 
 export type MasterDataSupplier = MasterDataCustomer;
 
@@ -286,6 +429,56 @@ export type MasterDataTaxCode = {
   effectiveFrom: string;
   effectiveTo?: string | null;
   isActive: boolean;
+};
+
+export type MasterDataChartAccount = {
+  id: string;
+  code: string;
+  name: string;
+  accountType: string;
+  parentId?: string | null;
+  isPosting: boolean;
+  parent?: {
+    id: string;
+    code: string;
+    name: string;
+  } | null;
+};
+
+export type MasterDataBankAccount = {
+  id: string;
+  name: string;
+  bankName?: string | null;
+  accountNumberMasked?: string | null;
+  currencyCode: string;
+  ledgerAccountId?: string | null;
+  isActive: boolean;
+  ledgerAccount?: MasterDataChartAccount | null;
+};
+
+export type CreateMasterDataChartAccountRequest = {
+  accountType: string;
+  code: string;
+  isPosting?: boolean;
+  name: string;
+  parentId?: string;
+};
+
+export type CreateMasterDataTaxCodeRequest = {
+  code: string;
+  effectiveFrom: string;
+  effectiveTo?: string;
+  name: string;
+  rateBasisPoints?: number;
+  taxType: string;
+};
+
+export type CreateMasterDataBankAccountRequest = {
+  accountNumberMasked?: string;
+  bankName?: string;
+  currencyCode?: string;
+  ledgerAccountId?: string;
+  name: string;
 };
 
 export type InventoryAvailabilityRow = {
@@ -420,6 +613,28 @@ export type InventoryStockCount = {
       name: string;
     };
   }>;
+};
+
+export type PostStockAdjustmentRequest = {
+  costDeltaMinor?: number;
+  movementType?: string;
+  productId: string;
+  quantityDelta: number;
+  reason?: string;
+  sourceId?: string;
+  sourceType?: string;
+  warehouseId: string;
+};
+
+export type CreateStockTransferRequest = {
+  destinationWarehouseId: string;
+  lines: Array<{
+    productId: string;
+    requestedQty: number;
+  }>;
+  note?: string;
+  reference: string;
+  sourceWarehouseId: string;
 };
 
 export type SalesControlSummary = {
@@ -689,6 +904,8 @@ export type CreateSalesOrderRequest = {
   }>;
 };
 
+export type UpdateSalesOrderRequest = Partial<CreateSalesOrderRequest>;
+
 export type PurchasingControlSummary = {
   period: string;
   orderCount: number;
@@ -872,6 +1089,8 @@ export type CreatePurchaseOrderRequest = {
     taxCodeId?: string;
   }>;
 };
+
+export type UpdatePurchaseOrderRequest = Partial<CreatePurchaseOrderRequest>;
 
 export type RecordSupplierPaymentRequest = {
   amountMinor: number;
@@ -1087,6 +1306,54 @@ export const ordraApi = {
     apiFetch<LoginResponse>("/auth/login", { method: "POST", body }),
   me: (accessToken: string) =>
     apiFetch<CurrentUserContext>("/auth/me", { accessToken }),
+  accessPermissions: (accessToken: string) =>
+    apiFetch<AccessPermission[]>("/access/permissions", { accessToken }),
+  accessRoles: (accessToken: string) =>
+    apiFetch<AccessRole[]>("/access/roles", { accessToken }),
+  createAccessRole: (accessToken: string, body: CreateAccessRoleRequest) =>
+    apiFetch<AccessRole>("/access/roles", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  grantAccessRolePermission: (
+    accessToken: string,
+    roleId: string,
+    body: GrantRolePermissionRequest,
+  ) =>
+    apiFetch<unknown>(`/access/roles/${roleId}/permissions`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  identityMembers: (accessToken: string) =>
+    apiFetch<IdentityMember[]>("/identity/members", { accessToken }),
+  inviteIdentityMember: (accessToken: string, body: InviteMemberRequest) =>
+    apiFetch<IdentityMember>("/identity/members", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  activateIdentityMember: (accessToken: string, membershipId: string) =>
+    apiFetch<IdentityMember>(`/identity/members/${membershipId}/activate`, {
+      accessToken,
+      method: "PATCH",
+    }),
+  disableIdentityMember: (accessToken: string, membershipId: string) =>
+    apiFetch<IdentityMember>(`/identity/members/${membershipId}/disable`, {
+      accessToken,
+      method: "PATCH",
+    }),
+  assignIdentityMemberRole: (
+    accessToken: string,
+    membershipId: string,
+    body: AssignMemberRoleRequest,
+  ) =>
+    apiFetch<unknown>(`/identity/members/${membershipId}/roles`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   tenantHealth: (accessToken: string) =>
     apiFetch<TenantHealthSummary>("/tenants/current/health-summary", {
       accessToken,
@@ -1095,16 +1362,165 @@ export const ordraApi = {
     apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
       accessToken,
     }),
+  updateTenantMarketSettings: (
+    accessToken: string,
+    body: UpdateTenantMarketSettingsRequest,
+  ) =>
+    apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   tenantStructure: (accessToken: string) =>
     apiFetch<TenantStructure>("/tenants/current/structure", { accessToken }),
+  createTenantBranch: (accessToken: string, body: CreateTenantBranchRequest) =>
+    apiFetch<TenantStructure["branches"][number]>("/tenants/current/branches", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createTenantWarehouse: (
+    accessToken: string,
+    body: CreateTenantWarehouseRequest,
+  ) =>
+    apiFetch<TenantStructure["warehouses"][number]>(
+      "/tenants/current/warehouses",
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   masterDataCustomers: (accessToken: string) =>
     apiFetch<MasterDataCustomer[]>("/master-data/customers", { accessToken }),
+  createMasterDataCustomer: (
+    accessToken: string,
+    body: CreateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataCustomer>("/master-data/customers", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateMasterDataCustomer: (
+    accessToken: string,
+    customerId: string,
+    body: UpdateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataCustomer>(`/master-data/customers/${customerId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  deactivateMasterDataCustomer: (accessToken: string, customerId: string) =>
+    apiFetch<MasterDataCustomer>(
+      `/master-data/customers/${customerId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   masterDataSuppliers: (accessToken: string) =>
     apiFetch<MasterDataSupplier[]>("/master-data/suppliers", { accessToken }),
+  createMasterDataSupplier: (
+    accessToken: string,
+    body: CreateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataSupplier>("/master-data/suppliers", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateMasterDataSupplier: (
+    accessToken: string,
+    supplierId: string,
+    body: UpdateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataSupplier>(`/master-data/suppliers/${supplierId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  deactivateMasterDataSupplier: (accessToken: string, supplierId: string) =>
+    apiFetch<MasterDataSupplier>(
+      `/master-data/suppliers/${supplierId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   masterDataProducts: (accessToken: string) =>
     apiFetch<MasterDataProduct[]>("/master-data/products", { accessToken }),
+  createMasterDataProduct: (
+    accessToken: string,
+    body: CreateMasterDataProductRequest,
+  ) =>
+    apiFetch<MasterDataProduct>("/master-data/products", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateMasterDataProduct: (
+    accessToken: string,
+    productId: string,
+    body: UpdateMasterDataProductRequest,
+  ) =>
+    apiFetch<MasterDataProduct>(`/master-data/products/${productId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  deactivateMasterDataProduct: (accessToken: string, productId: string) =>
+    apiFetch<MasterDataProduct>(
+      `/master-data/products/${productId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
+  masterDataUnits: (accessToken: string) =>
+    apiFetch<MasterDataUnit[]>("/master-data/units", { accessToken }),
+  masterDataProductCategories: (accessToken: string) =>
+    apiFetch<MasterDataProductCategory[]>("/master-data/product-categories", {
+      accessToken,
+    }),
   masterDataTaxCodes: (accessToken: string) =>
     apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
+  createMasterDataTaxCode: (
+    accessToken: string,
+    body: CreateMasterDataTaxCodeRequest,
+  ) =>
+    apiFetch<MasterDataTaxCode>("/master-data/tax-codes", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataChartAccounts: (accessToken: string) =>
+    apiFetch<MasterDataChartAccount[]>("/master-data/chart-accounts", {
+      accessToken,
+    }),
+  createMasterDataChartAccount: (
+    accessToken: string,
+    body: CreateMasterDataChartAccountRequest,
+  ) =>
+    apiFetch<MasterDataChartAccount>("/master-data/chart-accounts", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataBankAccounts: (accessToken: string) =>
+    apiFetch<MasterDataBankAccount[]>("/master-data/bank-accounts", {
+      accessToken,
+    }),
+  createMasterDataBankAccount: (
+    accessToken: string,
+    body: CreateMasterDataBankAccountRequest,
+  ) =>
+    apiFetch<MasterDataBankAccount>("/master-data/bank-accounts", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   inventoryAvailability: (accessToken: string) =>
     apiFetch<InventoryAvailabilityRow[]>("/inventory/availability", {
       accessToken,
@@ -1115,6 +1531,34 @@ export const ordraApi = {
     }),
   inventoryTransfers: (accessToken: string) =>
     apiFetch<InventoryTransfer[]>("/inventory/transfers", { accessToken }),
+  postStockAdjustment: (
+    accessToken: string,
+    body: PostStockAdjustmentRequest,
+  ) =>
+    apiFetch<unknown>("/inventory/adjustments", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createStockTransfer: (
+    accessToken: string,
+    body: CreateStockTransferRequest,
+  ) =>
+    apiFetch<InventoryTransfer>("/inventory/transfers", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  dispatchStockTransfer: (accessToken: string, transferId: string) =>
+    apiFetch<InventoryTransfer>(`/inventory/transfers/${transferId}/dispatch`, {
+      accessToken,
+      method: "POST",
+    }),
+  receiveStockTransfer: (accessToken: string, transferId: string) =>
+    apiFetch<InventoryTransfer>(`/inventory/transfers/${transferId}/receive`, {
+      accessToken,
+      method: "POST",
+    }),
   inventoryCounts: (accessToken: string) =>
     apiFetch<InventoryStockCount[]>("/inventory/counts", { accessToken }),
   salesControlSummary: (
@@ -1135,8 +1579,23 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updateSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: UpdateSalesOrderRequest,
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   submitSalesOrder: (accessToken: string, orderId: string) =>
     apiFetch<SalesOrder>(`/sales/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  cancelSalesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/cancel`, {
       accessToken,
       method: "POST",
     }),
@@ -1146,6 +1605,26 @@ export const ordraApi = {
     body: { decisionNote?: string },
   ) =>
     apiFetch<SalesOrder>(`/sales/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  rejectSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/reject`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  returnSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/return`, {
       accessToken,
       body,
       method: "POST",
@@ -1257,10 +1736,25 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updatePurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: UpdatePurchaseOrderRequest,
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   purchaseOrder: (accessToken: string, orderId: string) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, { accessToken }),
   submitPurchaseOrder: (accessToken: string, orderId: string) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  cancelPurchaseOrder: (accessToken: string, orderId: string) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/cancel`, {
       accessToken,
       method: "POST",
     }),
@@ -1270,6 +1764,26 @@ export const ordraApi = {
     body: { decisionNote?: string },
   ) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  rejectPurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/reject`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  returnPurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/return`, {
       accessToken,
       body,
       method: "POST",

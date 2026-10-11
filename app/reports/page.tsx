@@ -209,32 +209,42 @@ export default function ReportsPage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.55fr)_minmax(0,0.45fr)] gap-4 max-[1120px]:grid-cols-1">
-        <ReportPanel
-          description="Revenue, collections, open receivables, and sales work that blocks a clean report."
+        <BarChartPanel
           href="/sales"
-          rows={view.salesRows}
-          title="Sales report"
+          rows={view.salesChart}
+          subtitle="Invoiced, collected, outstanding, and live exception count."
+          title="Sales money flow"
         />
-        <ReportPanel
-          description="Supplier bills, payments made, open payables, and procurement work that still needs action."
+        <BarChartPanel
           href="/purchases"
-          rows={view.purchasingRows}
-          title="Purchasing report"
+          rows={view.purchasingChart}
+          subtitle="Billed value, supplier payments, outstanding bills, and buying exceptions."
+          title="Purchasing money flow"
         />
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-        <ReportPanel
-          description="Posted ledger balance and finance-period facts that decide whether numbers are trustworthy."
-          href="/finance"
-          rows={view.financeRows}
-          title="Finance report"
-        />
-        <ReportPanel
-          description="Warehouse coverage, reservations, and SKUs that can distort fulfilment decisions."
+        <AgingComparisonPanel rows={view.agingComparison} />
+        <BarChartPanel
           href="/inventory"
-          rows={view.inventoryRows}
-          title="Inventory report"
+          rows={view.inventoryChart}
+          subtitle="Warehouse balance coverage, reservations, and low-stock pressure."
+          title="Inventory signal"
+        />
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,0.5fr)_minmax(0,0.5fr)] gap-4 max-[1120px]:grid-cols-1">
+        <BarChartPanel
+          href="/finance"
+          rows={view.financeChart}
+          subtitle="Posted ledger balance and journal volume from finance reports."
+          title="Ledger balance"
+        />
+        <BarChartPanel
+          href="/reports"
+          rows={view.exceptionChart}
+          subtitle="Where report blockers are coming from right now."
+          title="Exception mix"
         />
       </section>
 
@@ -292,8 +302,12 @@ function buildReportsView(data: ReportsData | null) {
   const totalExceptions = salesExceptionCount + purchasingExceptionCount + lowStockCount;
   const readinessScore =
     totalExceptions === 0 && data?.trialBalance.isBalanced ? "Clean" : "Review";
+  const activeReservations = (data?.reservations ?? []).filter(
+    (row) => row.status !== "RELEASED",
+  ).length;
 
   return {
+    agingComparison: buildAgingComparison(data, currency),
     exceptions: [
       ...(data?.salesExceptions.shippedNotInvoiced ?? []).map((item) => ({
         detail: `${item.customerName} - ${item.warehouseName}`,
@@ -324,39 +338,69 @@ function buildReportsView(data: ReportsData | null) {
         state: "Needs payment",
       })),
     ].slice(0, 8),
-    financeRows: [
+    exceptionChart: [
       {
-        label: "Trial balance",
-        value: data?.trialBalance.isBalanced ? "Balanced" : "Not balanced",
+        label: "Sales",
+        note: "Approval, stock, invoice, return",
+        raw: salesExceptionCount,
+        value: String(salesExceptionCount),
       },
       {
-        label: "Total debits",
+        label: "Purchasing",
+        note: "Approval, receiving, billing, payment",
+        raw: purchasingExceptionCount,
+        value: String(purchasingExceptionCount),
+      },
+      {
+        label: "Stock",
+        note: "Low-stock signals",
+        raw: lowStockCount,
+        value: String(lowStockCount),
+      },
+    ],
+    financeChart: [
+      {
+        label: "Debits",
+        note: "Posted ledger",
+        raw: data?.trialBalance.totalDebitMinor ?? 0,
         value: formatMoney(data?.trialBalance.totalDebitMinor ?? 0, currency),
       },
       {
-        label: "Total credits",
+        label: "Credits",
+        note: data?.trialBalance.isBalanced ? "Balanced" : "Needs review",
+        raw: data?.trialBalance.totalCreditMinor ?? 0,
         value: formatMoney(data?.trialBalance.totalCreditMinor ?? 0, currency),
       },
       {
         label: "Posted journals",
+        note: "Ledger entries",
+        raw: data?.usage.finance.postedJournals ?? 0,
         value: String(data?.usage.finance.postedJournals ?? 0),
       },
     ],
-    inventoryRows: [
+    inventoryChart: [
       {
-        label: "Stock balance rows",
+        label: "Balance rows",
+        note: "Warehouse/product rows",
+        raw: data?.usage.inventory.stockBalanceRows ?? 0,
         value: String(data?.usage.inventory.stockBalanceRows ?? 0),
       },
       {
-        label: "Products with balances",
+        label: "Products covered",
+        note: "Have stock balances",
+        raw: data?.usage.inventory.productsWithStockBalances ?? 0,
         value: String(data?.usage.inventory.productsWithStockBalances ?? 0),
       },
       {
-        label: "Active reservations",
-        value: String((data?.reservations ?? []).filter((row) => row.status !== "RELEASED").length),
+        label: "Reservations",
+        note: "Active stock holds",
+        raw: activeReservations,
+        value: String(activeReservations),
       },
       {
-        label: "Low stock signals",
+        label: "Low stock",
+        note: "At or below reorder",
+        raw: lowStockCount,
         value: String(lowStockCount),
       },
     ],
@@ -396,21 +440,29 @@ function buildReportsView(data: ReportsData | null) {
       note: string;
       value: string;
     }>,
-    purchasingRows: [
+    purchasingChart: [
       {
         label: "Billed",
+        note: "Supplier bill value",
+        raw: data?.purchasingSummary.billedMinor ?? 0,
         value: formatMoney(data?.purchasingSummary.billedMinor ?? 0, currency),
       },
       {
-        label: "Payments made",
+        label: "Paid",
+        note: "Supplier payments",
+        raw: data?.purchasingSummary.paymentMadeMinor ?? 0,
         value: formatMoney(data?.purchasingSummary.paymentMadeMinor ?? 0, currency),
       },
       {
-        label: "Bill outstanding",
+        label: "Outstanding",
+        note: `${data?.purchasingSummary.openBillCount ?? 0} open bills`,
+        raw: data?.purchasingSummary.billOutstandingMinor ?? 0,
         value: formatMoney(data?.purchasingSummary.billOutstandingMinor ?? 0, currency),
       },
       {
-        label: "Purchasing exceptions",
+        label: "Exceptions",
+        note: "Buying blockers",
+        raw: purchasingExceptionCount,
         value: String(purchasingExceptionCount),
       },
     ],
@@ -437,38 +489,48 @@ function buildReportsView(data: ReportsData | null) {
       },
     ],
     readinessScore,
-    salesRows: [
+    salesChart: [
       {
         label: "Invoiced",
+        note: "Posted invoice value",
+        raw: data?.salesSummary.invoicedMinor ?? 0,
         value: formatMoney(data?.salesSummary.invoicedMinor ?? 0, currency),
       },
       {
         label: "Collected",
+        note: "Customer payments",
+        raw: data?.salesSummary.paymentReceivedMinor ?? 0,
         value: formatMoney(data?.salesSummary.paymentReceivedMinor ?? 0, currency),
       },
       {
         label: "Outstanding",
+        note: `${data?.salesSummary.openInvoiceCount ?? 0} open invoices`,
+        raw: data?.salesSummary.invoiceOutstandingMinor ?? 0,
         value: formatMoney(data?.salesSummary.invoiceOutstandingMinor ?? 0, currency),
       },
       {
-        label: "Sales exceptions",
+        label: "Exceptions",
+        note: "Sales blockers",
+        raw: salesExceptionCount,
         value: String(salesExceptionCount),
       },
     ],
   };
 }
 
-function ReportPanel({
-  description,
+function BarChartPanel({
   href,
   rows,
+  subtitle,
   title,
 }: {
-  description: string;
   href: string;
-  rows: Array<{ label: string; value: string }>;
+  rows: Array<{ label: string; note: string; raw: number; value: string }>;
+  subtitle: string;
   title: string;
 }) {
+  const max = Math.max(...rows.map((row) => row.raw), 1);
+
   return (
     <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
       <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -476,7 +538,7 @@ function ReportPanel({
           <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
             {title}
           </h2>
-          <p className="mt-1 mb-0 text-sm text-[var(--muted)]">{description}</p>
+          <p className="mt-1 mb-0 text-sm text-[var(--muted)]">{subtitle}</p>
         </div>
         <Link
           className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)] no-underline"
@@ -485,23 +547,137 @@ function ReportPanel({
           Open
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+      <div className="grid gap-3">
         {rows.map((row) => (
-          <div
-            className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
-            key={row.label}
-          >
-            <span className="block text-sm font-semibold text-[var(--muted)]">
-              {row.label}
+          <div className="grid gap-2" key={row.label}>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 text-sm">
+              <div>
+                <strong className="block">{row.label}</strong>
+                <span className="text-[var(--muted)]">{row.note}</span>
+              </div>
+              <strong className="text-right tabular-nums">{row.value}</strong>
+            </div>
+            <span className="block h-3 rounded-full bg-[rgb(16_20_15_/_7%)]">
+              <span
+                className="block h-3 rounded-full bg-[var(--green)]"
+                style={{ width: `${Math.max(6, Math.round((row.raw / max) * 100))}%` }}
+              />
             </span>
-            <strong className="mt-2 block text-[1.35rem] leading-none">
-              {row.value}
-            </strong>
           </div>
         ))}
       </div>
     </article>
   );
+}
+
+function AgingComparisonPanel({
+  rows,
+}: {
+  rows: Array<{
+    label: string;
+    payable: string;
+    payableRaw: number;
+    receivable: string;
+    receivableRaw: number;
+  }>;
+}) {
+  const max = Math.max(
+    ...rows.flatMap((row) => [row.receivableRaw, row.payableRaw]),
+    1,
+  );
+
+  return (
+    <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+      <div className="mb-4">
+        <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+          Receivables vs payables age
+        </h2>
+        <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+          Customer money due against supplier money owed by aging bucket.
+        </p>
+      </div>
+
+      <div className="grid gap-4">
+        {rows.map((row) => (
+          <div className="grid gap-2" key={row.label}>
+            <div className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+              <span className="font-semibold text-[var(--muted)]">{row.label}</span>
+              <span className="grid gap-1">
+                <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
+                  <span
+                    className="block h-2 rounded-full bg-[var(--green)]"
+                    style={{
+                      width: `${Math.max(5, Math.round((row.receivableRaw / max) * 100))}%`,
+                    }}
+                  />
+                </span>
+                <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
+                  <span
+                    className="block h-2 rounded-full bg-[var(--amber)]"
+                    style={{
+                      width: `${Math.max(5, Math.round((row.payableRaw / max) * 100))}%`,
+                    }}
+                  />
+                </span>
+              </span>
+              <span className="grid min-w-[110px] gap-1 text-right text-xs tabular-nums">
+                <strong>{row.receivable}</strong>
+                <strong>{row.payable}</strong>
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex gap-4 text-xs font-bold text-[var(--muted)]">
+        <span className="inline-flex items-center gap-2">
+          <span className="size-2 rounded-full bg-[var(--green)]" />
+          Receivable
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="size-2 rounded-full bg-[var(--amber)]" />
+          Payable
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function buildAgingComparison(data: ReportsData | null, currency: string) {
+  const rows = [
+    {
+      label: "Current",
+      payable: data?.payables.currentMinor ?? 0,
+      receivable: data?.receivables.currentMinor ?? 0,
+    },
+    {
+      label: "1-30",
+      payable: data?.payables.days1To30Minor ?? 0,
+      receivable: data?.receivables.days1To30Minor ?? 0,
+    },
+    {
+      label: "31-60",
+      payable: data?.payables.days31To60Minor ?? 0,
+      receivable: data?.receivables.days31To60Minor ?? 0,
+    },
+    {
+      label: "61-90",
+      payable: data?.payables.days61To90Minor ?? 0,
+      receivable: data?.receivables.days61To90Minor ?? 0,
+    },
+    {
+      label: "Over 90",
+      payable: data?.payables.over90Minor ?? 0,
+      receivable: data?.receivables.over90Minor ?? 0,
+    },
+  ];
+
+  return rows.map((row) => ({
+    label: row.label,
+    payable: formatMoney(row.payable, currency),
+    payableRaw: row.payable,
+    receivable: formatMoney(row.receivable, currency),
+    receivableRaw: row.receivable,
+  }));
 }
 
 function Notice({ message }: { message: string }) {

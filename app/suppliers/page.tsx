@@ -7,9 +7,11 @@ import {
   BadgeCheck,
   CircleDollarSign,
   Clock3,
+  Edit3,
   FileSpreadsheet,
   MailWarning,
   ReceiptText,
+  Save,
   Search,
   Truck,
   UserCheck,
@@ -18,6 +20,7 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
+  ApiError,
   MasterDataSupplier,
   PayablesAging,
   PurchaseOrder,
@@ -42,6 +45,20 @@ type SuppliersData = {
   usage: UsageSummary;
 };
 
+type SupplierForm = {
+  addressLine1: string;
+  city: string;
+  code: string;
+  countryCode: string;
+  currencyCode: string;
+  email: string;
+  name: string;
+  paymentTermsDays: string;
+  phone: string;
+  state: string;
+  taxIdentifier: string;
+};
+
 type SupplierFilter = "all" | "open-payable" | "procurement-work" | "missing-contact" | "inactive";
 
 const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
@@ -54,11 +71,40 @@ const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
 
 export default function SuppliersPage() {
   const [data, setData] = useState<SuppliersData | null>(null);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<
+    "deactivating-supplier" | "idle" | "saving-supplier"
+  >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [supplierForm, setSupplierForm] = useState<SupplierForm>({
+    addressLine1: "",
+    city: "",
+    code: "",
+    countryCode: "",
+    currencyCode: "",
+    email: "",
+    name: "",
+    paymentTermsDays: "0",
+    phone: "",
+    state: "",
+    taxIdentifier: "",
+  });
   const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>("all");
+  const [message, setMessage] = useState("");
   const [supplierQuery, setSupplierQuery] = useState("");
+
+  function applySuppliersData(loadedData: SuppliersData) {
+    setData(loadedData);
+    setSupplierForm((current) => ({
+      ...current,
+      countryCode:
+        current.countryCode || loadedData.suppliers[0]?.countryCode || "",
+      currencyCode:
+        current.currencyCode || loadedData.suppliers[0]?.currencyCode || "",
+    }));
+  }
 
   useEffect(() => {
     let isMounted = true;
@@ -73,29 +119,13 @@ export default function SuppliersPage() {
       return;
     }
 
-    Promise.all([
-      ordraApi.masterDataSuppliers(session.accessToken),
-      ordraApi.payablesAging(session.accessToken),
-      ordraApi.purchaseOrders(session.accessToken),
-      ordraApi.supplierBills(session.accessToken),
-      ordraApi.supplierPayments(session.accessToken),
-      ordraApi.purchasingExceptions(session.accessToken),
-      ordraApi.usageSummary(session.accessToken),
-    ])
-      .then(([suppliers, aging, orders, bills, payments, exceptions, usage]) => {
+    loadSuppliersData(session.accessToken)
+      .then((loadedData) => {
         if (!isMounted) {
           return;
         }
 
-        setData({
-          aging,
-          bills,
-          exceptions,
-          orders,
-          payments,
-          suppliers,
-          usage,
-        });
+        applySuppliersData(loadedData);
         setLoadState("ready");
       })
       .catch(() => {
@@ -114,6 +144,129 @@ export default function SuppliersPage() {
     [data, supplierFilter, supplierQuery],
   );
 
+  async function refreshSuppliers(accessToken: string) {
+    const loadedData = await loadSuppliersData(accessToken);
+    applySuppliersData(loadedData);
+    setLoadState("ready");
+  }
+
+  function startEditSupplier(supplier: MasterDataSupplier) {
+    setEditingSupplierId(supplier.id);
+    setSupplierForm({
+      addressLine1: supplier.addressLine1 ?? "",
+      city: supplier.city ?? "",
+      code: supplier.code ?? "",
+      countryCode: supplier.countryCode,
+      currencyCode: supplier.currencyCode,
+      email: supplier.email ?? "",
+      name: supplier.name,
+      paymentTermsDays: String(supplier.paymentTermsDays ?? 0),
+      phone: supplier.phone ?? "",
+      state: supplier.state ?? "",
+      taxIdentifier: supplier.taxIdentifier ?? "",
+    });
+    setMessage("");
+  }
+
+  function cancelEditSupplier() {
+    setEditingSupplierId(null);
+    setSupplierForm((current) => ({
+      ...current,
+      addressLine1: "",
+      city: "",
+      code: "",
+      email: "",
+      name: "",
+      paymentTermsDays: "0",
+      phone: "",
+      state: "",
+      taxIdentifier: "",
+    }));
+  }
+
+  async function saveSupplier() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-supplier");
+    setMessage("");
+
+    try {
+      const body = {
+        addressLine1: supplierForm.addressLine1.trim() || undefined,
+        city: supplierForm.city.trim() || undefined,
+        code: supplierForm.code.trim().toUpperCase() || undefined,
+        countryCode: supplierForm.countryCode.trim().toUpperCase() || undefined,
+        currencyCode: supplierForm.currencyCode.trim().toUpperCase() || undefined,
+        email: supplierForm.email.trim().toLowerCase() || undefined,
+        name: supplierForm.name.trim(),
+        paymentTermsDays: Number(supplierForm.paymentTermsDays || 0),
+        phone: supplierForm.phone.trim() || undefined,
+        state: supplierForm.state.trim() || undefined,
+        taxIdentifier: supplierForm.taxIdentifier.trim() || undefined,
+      };
+
+      if (editingSupplierId) {
+        await ordraApi.updateMasterDataSupplier(
+          session.accessToken,
+          editingSupplierId,
+          body,
+        );
+      } else {
+        await ordraApi.createMasterDataSupplier(session.accessToken, body);
+      }
+
+      await refreshSuppliers(session.accessToken);
+      setEditingSupplierId(null);
+      setSupplierForm((current) => ({
+        ...current,
+        addressLine1: "",
+        city: "",
+        code: "",
+        email: "",
+        name: "",
+        paymentTermsDays: "0",
+        phone: "",
+        state: "",
+        taxIdentifier: "",
+      }));
+      setMessage(editingSupplierId ? "Supplier updated." : "Supplier created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Supplier could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function deactivateSupplier(supplierId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("deactivating-supplier");
+    setMessage("");
+
+    try {
+      await ordraApi.deactivateMasterDataSupplier(session.accessToken, supplierId);
+      await refreshSuppliers(session.accessToken);
+      if (editingSupplierId === supplierId) {
+        cancelEditSupplier();
+      }
+      setMessage("Supplier deactivated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Supplier could not be deactivated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   return (
     <AppShell active="suppliers">
       {loadState === "error" ? (
@@ -123,6 +276,8 @@ export default function SuppliersPage() {
       {loadState === "signed-out" ? (
         <Notice message="Sign in to load suppliers, payables, purchase orders, bills, and payments." />
       ) : null}
+
+      {message ? <Notice message={message} /> : null}
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -184,6 +339,135 @@ export default function SuppliersPage() {
         />
       </section>
 
+      <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+          <div>
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              {editingSupplierId ? "Edit supplier" : "Create supplier"}
+            </h2>
+            <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+              Keep vendor details ready for purchase orders, supplier bills, and payment runs.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+            {editingSupplierId ? (
+              <button
+                className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--muted)]"
+                onClick={cancelEditSupplier}
+                type="button"
+              >
+                Cancel
+              </button>
+            ) : null}
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={formState !== "idle" || !supplierForm.name.trim()}
+              onClick={saveSupplier}
+              type="button"
+            >
+              <Save size={16} aria-hidden="true" />
+              {formState === "saving-supplier"
+                ? "Saving"
+                : editingSupplierId
+                  ? "Save changes"
+                  : "Create supplier"}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-4 gap-3 max-[1040px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <FormField
+            label="Name"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, name: value }))
+            }
+            value={supplierForm.name}
+          />
+          <FormField
+            label="Code"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, code: value }))
+            }
+            value={supplierForm.code}
+          />
+          <FormField
+            label="Email"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, email: value }))
+            }
+            value={supplierForm.email}
+          />
+          <FormField
+            label="Phone"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, phone: value }))
+            }
+            value={supplierForm.phone}
+          />
+          <FormField
+            label="Country"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, countryCode: value }))
+            }
+            value={supplierForm.countryCode}
+          />
+          <FormField
+            label="Currency"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, currencyCode: value }))
+            }
+            value={supplierForm.currencyCode}
+          />
+          <FormField
+            label="Payment terms"
+            onChange={(value) =>
+              setSupplierForm((current) => ({
+                ...current,
+                paymentTermsDays: value,
+              }))
+            }
+            type="number"
+            value={supplierForm.paymentTermsDays}
+          />
+          <FormField
+            label="Tax ID"
+            onChange={(value) =>
+              setSupplierForm((current) => ({
+                ...current,
+                taxIdentifier: value,
+              }))
+            }
+            value={supplierForm.taxIdentifier}
+          />
+          <div className="col-span-2 max-[620px]:col-auto">
+            <FormField
+              label="Address"
+              onChange={(value) =>
+                setSupplierForm((current) => ({
+                  ...current,
+                  addressLine1: value,
+                }))
+              }
+              value={supplierForm.addressLine1}
+            />
+          </div>
+          <FormField
+            label="City"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, city: value }))
+            }
+            value={supplierForm.city}
+          />
+          <FormField
+            label="State"
+            onChange={(value) =>
+              setSupplierForm((current) => ({ ...current, state: value }))
+            }
+            value={supplierForm.state}
+          />
+        </div>
+      </section>
+
       <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
@@ -233,7 +517,7 @@ export default function SuppliersPage() {
             <div className="grid gap-2">
               {view.supplierRows.map((supplier) => (
                 <div
-                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[1120px]:grid-cols-2 max-[560px]:grid-cols-1"
                   key={supplier.id}
                 >
                   <div>
@@ -247,6 +531,26 @@ export default function SuppliersPage() {
                   <span className="font-semibold">{supplier.terms}</span>
                   <span className="font-semibold">{supplier.open}</span>
                   <StatusPill state={supplier.state} />
+                  <div className="flex justify-end gap-2 max-[1120px]:justify-start">
+                    <button
+                      className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)]"
+                      onClick={() => startEditSupplier(supplier.raw)}
+                      type="button"
+                    >
+                      <Edit3 size={14} aria-hidden="true" />
+                      Edit
+                    </button>
+                    {supplier.raw.isActive ? (
+                      <button
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={formState !== "idle"}
+                        onClick={() => deactivateSupplier(supplier.id)}
+                        type="button"
+                      >
+                        Deactivate
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -465,6 +769,7 @@ function buildSuppliersView(
         id: supplier.id,
         name: supplier.name,
         open: open?.amount ?? formatMoney(0, supplier.currencyCode),
+        raw: supplier,
         state: supplier.isActive ? "Active" : "Inactive",
         terms:
           supplier.paymentTermsDays > 0
@@ -529,6 +834,46 @@ function filterSuppliers(
 
     return true;
   });
+}
+
+async function loadSuppliersData(accessToken: string): Promise<SuppliersData> {
+  const [suppliers, aging, orders, bills, payments, exceptions, usage] =
+    await Promise.all([
+      ordraApi.masterDataSuppliers(accessToken),
+      ordraApi.payablesAging(accessToken),
+      ordraApi.purchaseOrders(accessToken),
+      ordraApi.supplierBills(accessToken),
+      ordraApi.supplierPayments(accessToken),
+      ordraApi.purchasingExceptions(accessToken),
+      ordraApi.usageSummary(accessToken),
+    ]);
+
+  return { aging, bills, exceptions, orders, payments, suppliers, usage };
+}
+
+function FormField({
+  label,
+  onChange,
+  type = "text",
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  type?: "number" | "text";
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <input
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        min={type === "number" ? 0 : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        type={type}
+        value={value}
+      />
+    </label>
+  );
 }
 
 function PayableAgePanel({
@@ -745,4 +1090,12 @@ function humanize(value: string) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return fallback;
 }

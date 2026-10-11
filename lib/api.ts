@@ -1320,6 +1320,33 @@ export const ordraApi = {
     ),
   masterDataSuppliers: (accessToken: string) =>
     apiFetch<MasterDataSupplier[]>("/master-data/suppliers", { accessToken }),
+  createMasterDataSupplier: (
+    accessToken: string,
+    body: CreateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataSupplier>("/master-data/suppliers", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateMasterDataSupplier: (
+    accessToken: string,
+    supplierId: string,
+    body: UpdateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataSupplier>(`/master-data/suppliers/${supplierId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  deactivateMasterDataSupplier: (accessToken: string, supplierId: string) =>
+    apiFetch<MasterDataSupplier>(
+      `/master-data/suppliers/${supplierId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   masterDataProducts: (accessToken: string) =>
     apiFetch<MasterDataProduct[]>("/master-data/products", { accessToken }),
   createMasterDataProduct: (

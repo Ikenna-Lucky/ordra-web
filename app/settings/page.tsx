@@ -73,6 +73,17 @@ type RoleAssignmentForm = {
   roleId: string;
 };
 
+type RoleForm = {
+  description: string;
+  name: string;
+  permissionKey: string;
+};
+
+type PermissionGrantForm = {
+  permissionKey: string;
+  roleId: string;
+};
+
 type SettingsPanel = "workspace" | "market" | "structure" | "access" | "health";
 
 const emptyStructureForm: StructureForm = {
@@ -138,9 +149,11 @@ export default function SettingsPage() {
   const [formState, setFormState] = useState<
     | "activating-member"
     | "assigning-role"
+    | "creating-role"
     | "creating-branch"
     | "creating-warehouse"
     | "disabling-member"
+    | "granting-permission"
     | "idle"
     | "inviting-member"
     | "saving-market"
@@ -163,6 +176,16 @@ export default function SettingsPage() {
       membershipId: "",
       roleId: "",
     });
+  const [roleForm, setRoleForm] = useState<RoleForm>({
+    description: "",
+    name: "",
+    permissionKey: "",
+  });
+  const [permissionGrantForm, setPermissionGrantForm] =
+    useState<PermissionGrantForm>({
+      permissionKey: "",
+      roleId: "",
+    });
 
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
@@ -181,6 +204,16 @@ export default function SettingsPage() {
     }));
     setRoleAssignmentForm((current) => ({
       membershipId: current.membershipId || settings.members[0]?.id || "",
+      roleId: current.roleId || settings.roles[0]?.id || "",
+    }));
+    setRoleForm((current) => ({
+      ...current,
+      permissionKey:
+        current.permissionKey || settings.permissions[0]?.key || "",
+    }));
+    setPermissionGrantForm((current) => ({
+      permissionKey:
+        current.permissionKey || settings.permissions[0]?.key || "",
       roleId: current.roleId || settings.roles[0]?.id || "",
     }));
   }
@@ -375,6 +408,65 @@ export default function SettingsPage() {
       setMessage("Role assigned.");
     } catch (error) {
       setMessage(errorMessage(error, "Role could not be assigned."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createRole() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-role");
+    setMessage("");
+
+    try {
+      await ordraApi.createAccessRole(session.accessToken, {
+        description: roleForm.description.trim() || undefined,
+        name: roleForm.name.trim(),
+        permissionKeys: roleForm.permissionKey
+          ? [roleForm.permissionKey]
+          : undefined,
+      });
+      await refreshSettings(session.accessToken);
+      setRoleForm((current) => ({
+        ...current,
+        description: "",
+        name: "",
+      }));
+      setMessage("Role created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Role could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function grantRolePermission() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("granting-permission");
+    setMessage("");
+
+    try {
+      await ordraApi.grantAccessRolePermission(
+        session.accessToken,
+        permissionGrantForm.roleId,
+        { permissionKey: permissionGrantForm.permissionKey },
+      );
+      await refreshSettings(session.accessToken);
+      setMessage("Permission granted.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Permission could not be granted."));
     } finally {
       setFormState("idle");
     }
@@ -720,12 +812,18 @@ export default function SettingsPage() {
             <AccessPanel
               activateMember={activateMember}
               assignMemberRole={assignMemberRole}
+              createRole={createRole}
               disableMember={disableMember}
               formState={formState}
+              grantRolePermission={grantRolePermission}
               inviteForm={inviteForm}
               inviteMember={inviteMember}
+              permissionGrantForm={permissionGrantForm}
+              roleForm={roleForm}
               roleAssignmentForm={roleAssignmentForm}
               setInviteForm={setInviteForm}
+              setPermissionGrantForm={setPermissionGrantForm}
+              setRoleForm={setRoleForm}
               setRoleAssignmentForm={setRoleAssignmentForm}
               view={view}
             />
@@ -846,23 +944,35 @@ function WorkspacePanel({
 function AccessPanel({
   activateMember,
   assignMemberRole,
+  createRole,
   disableMember,
   formState,
+  grantRolePermission,
   inviteForm,
   inviteMember,
+  permissionGrantForm,
+  roleForm,
   roleAssignmentForm,
   setInviteForm,
+  setPermissionGrantForm,
+  setRoleForm,
   setRoleAssignmentForm,
   view,
 }: {
   activateMember: (membershipId: string) => void;
   assignMemberRole: () => void;
+  createRole: () => void;
   disableMember: (membershipId: string) => void;
   formState: string;
+  grantRolePermission: () => void;
   inviteForm: InviteForm;
   inviteMember: () => void;
+  permissionGrantForm: PermissionGrantForm;
+  roleForm: RoleForm;
   roleAssignmentForm: RoleAssignmentForm;
   setInviteForm: Dispatch<SetStateAction<InviteForm>>;
+  setPermissionGrantForm: Dispatch<SetStateAction<PermissionGrantForm>>;
+  setRoleForm: Dispatch<SetStateAction<RoleForm>>;
   setRoleAssignmentForm: Dispatch<SetStateAction<RoleAssignmentForm>>;
   view: ReturnType<typeof buildSettingsView>;
 }) {
@@ -975,6 +1085,100 @@ function AccessPanel({
               }
               options={view.roleOptions}
               value={roleAssignmentForm.roleId}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Create role
+            </h3>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={formState !== "idle" || !roleForm.name.trim()}
+              onClick={createRole}
+              type="button"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {formState === "creating-role" ? "Creating" : "Create role"}
+            </button>
+          </div>
+          <div className="grid grid-cols-[minmax(170px,0.34fr)_minmax(0,1fr)_minmax(220px,0.34fr)] gap-3 max-[920px]:grid-cols-1">
+            <FormField
+              label="Role name"
+              onChange={(value) =>
+                setRoleForm((current) => ({ ...current, name: value }))
+              }
+              value={roleForm.name}
+            />
+            <FormField
+              label="Description"
+              onChange={(value) =>
+                setRoleForm((current) => ({
+                  ...current,
+                  description: value,
+                }))
+              }
+              value={roleForm.description}
+            />
+            <FormSelect
+              label="First permission"
+              onChange={(value) =>
+                setRoleForm((current) => ({
+                  ...current,
+                  permissionKey: value,
+                }))
+              }
+              options={view.permissionOptionsWithBlank}
+              value={roleForm.permissionKey}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Grant permission
+            </h3>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !permissionGrantForm.roleId ||
+                !permissionGrantForm.permissionKey
+              }
+              onClick={grantRolePermission}
+              type="button"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+              {formState === "granting-permission"
+                ? "Granting"
+                : "Grant permission"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+            <FormSelect
+              label="Role"
+              onChange={(value) =>
+                setPermissionGrantForm((current) => ({
+                  ...current,
+                  roleId: value,
+                }))
+              }
+              options={view.roleOptions}
+              value={permissionGrantForm.roleId}
+            />
+            <FormSelect
+              label="Permission"
+              onChange={(value) =>
+                setPermissionGrantForm((current) => ({
+                  ...current,
+                  permissionKey: value,
+                }))
+              }
+              options={view.permissionOptions}
+              value={permissionGrantForm.permissionKey}
             />
           </div>
         </article>
@@ -1294,6 +1498,17 @@ function buildSettingsView(data: SettingsData | null) {
     marketSummary,
     permissionCount: permissions.length,
     permissionGroups,
+    permissionOptions: (data?.permissions ?? []).map((permission) => ({
+      label: permission.key,
+      value: permission.key,
+    })),
+    permissionOptionsWithBlank: [
+      { label: "No initial permission", value: "" },
+      ...(data?.permissions ?? []).map((permission) => ({
+        label: permission.key,
+        value: permission.key,
+      })),
+    ],
     queueRows: [
       {
         danger: (data?.health.jobs.queuedJobCount ?? 0) > 0,

@@ -234,6 +234,16 @@ export type AssignMemberRoleRequest = {
   roleId: string;
 };
 
+export type CreateAccessRoleRequest = {
+  description?: string;
+  name: string;
+  permissionKeys?: string[];
+};
+
+export type GrantRolePermissionRequest = {
+  permissionKey: string;
+};
+
 export type TenantMarketSettings = {
   countryCode: string;
   baseCurrency: string;
@@ -1228,6 +1238,22 @@ export const ordraApi = {
     apiFetch<AccessPermission[]>("/access/permissions", { accessToken }),
   accessRoles: (accessToken: string) =>
     apiFetch<AccessRole[]>("/access/roles", { accessToken }),
+  createAccessRole: (accessToken: string, body: CreateAccessRoleRequest) =>
+    apiFetch<AccessRole>("/access/roles", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  grantAccessRolePermission: (
+    accessToken: string,
+    roleId: string,
+    body: GrantRolePermissionRequest,
+  ) =>
+    apiFetch<unknown>(`/access/roles/${roleId}/permissions`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   identityMembers: (accessToken: string) =>
     apiFetch<IdentityMember[]>("/identity/members", { accessToken }),
   inviteIdentityMember: (accessToken: string, body: InviteMemberRequest) =>

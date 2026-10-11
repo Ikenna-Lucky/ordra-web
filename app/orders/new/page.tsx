@@ -57,6 +57,7 @@ const today = new Date().toISOString().slice(0, 10);
 
 export default function NewOrderPage() {
   const [data, setData] = useState<FormData | null>(null);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({
     branchId: "",
     currencyCode: "",
@@ -96,14 +97,19 @@ export default function NewOrderPage() {
       return;
     }
 
+    const orderIdToEdit = new URLSearchParams(window.location.search).get("edit");
+
     Promise.all([
       ordraApi.masterDataCustomers(session.accessToken),
       ordraApi.masterDataProducts(session.accessToken),
       ordraApi.masterDataTaxCodes(session.accessToken),
       ordraApi.tenantStructure(session.accessToken),
       ordraApi.me(session.accessToken),
+      orderIdToEdit
+        ? ordraApi.salesOrder(session.accessToken, orderIdToEdit)
+        : Promise.resolve(null),
     ])
-      .then(([customers, products, taxCodes, structure, me]) => {
+      .then(([customers, products, taxCodes, structure, me, orderToEdit]) => {
         if (!isMounted) {
           return;
         }
@@ -115,25 +121,45 @@ export default function NewOrderPage() {
         const activeCustomer = customers.find((customer) => customer.isActive);
         const activeProduct = products.find((product) => product.isActive);
 
+        setEditingOrderId(orderIdToEdit);
         setData({ customers, products, structure, taxCodes });
         setForm((current) => ({
           ...current,
-          branchId: firstBranch?.id ?? "",
-          currencyCode: me.tenant.baseCurrency,
-          customerId: activeCustomer?.id ?? "",
-          warehouseId: firstWarehouse?.id ?? "",
+          branchId: orderToEdit?.branchId ?? firstBranch?.id ?? "",
+          currencyCode: orderToEdit?.currencyCode ?? me.tenant.baseCurrency,
+          customerId: orderToEdit?.customerId ?? activeCustomer?.id ?? "",
+          dueDate: dateInputValue(orderToEdit?.dueDate),
+          orderDate: dateInputValue(orderToEdit?.orderDate) || current.orderDate,
+          reference: orderToEdit?.reference ?? current.reference,
+          warehouseId: orderToEdit?.warehouseId ?? firstWarehouse?.id ?? "",
         }));
-        setLines((current) =>
-          current.map((line, index) =>
-            index === 0 && activeProduct
-              ? {
-                  ...line,
-                  productId: activeProduct.id,
-                  unitPriceMinor: activeProduct.sellingPriceMinor ?? 0,
-                }
-              : line,
-          ),
-        );
+        if (orderToEdit) {
+          setLines(
+            orderToEdit.lines.map((line) => ({
+              discountMinor: 0,
+              productId: line.productId,
+              quantity: Number(line.orderedQty),
+              taxCodeId: "",
+              unitPriceMinor: line.unitPriceMinor,
+            })),
+          );
+          if (orderToEdit.status !== "DRAFT") {
+            setSubmitState("error");
+            setMessage("Only draft sales orders can be edited.");
+          }
+        } else {
+          setLines((current) =>
+            current.map((line, index) =>
+              index === 0 && activeProduct
+                ? {
+                    ...line,
+                    productId: activeProduct.id,
+                    unitPriceMinor: activeProduct.sellingPriceMinor ?? 0,
+                  }
+                : line,
+            ),
+          );
+        }
         setLoadState("ready");
       })
       .catch(() => {
@@ -176,7 +202,7 @@ export default function NewOrderPage() {
     setMessage("");
 
     try {
-      const order = await ordraApi.createSalesOrder(session.accessToken, {
+      const body = {
         branchId: form.branchId,
         currencyCode: form.currencyCode || undefined,
         customerId: form.customerId,
@@ -191,16 +217,25 @@ export default function NewOrderPage() {
         orderDate: form.orderDate || undefined,
         reference: form.reference.trim(),
         warehouseId: form.warehouseId,
-      });
+      };
+      const order = editingOrderId
+        ? await ordraApi.updateSalesOrder(session.accessToken, editingOrderId, body)
+        : await ordraApi.createSalesOrder(session.accessToken, body);
 
       setSubmitState("created");
-      setMessage(`${order.reference} was created as a draft order.`);
+      setMessage(
+        editingOrderId
+          ? `${order.reference} was updated.`
+          : `${order.reference} was created as a draft order.`,
+      );
     } catch (error) {
       setSubmitState("error");
       setMessage(
         error instanceof ApiError
           ? error.message
-          : "The order could not be created.",
+              : editingOrderId
+                ? "The order could not be updated."
+                : "The order could not be created.",
       );
     }
   }
@@ -225,12 +260,14 @@ export default function NewOrderPage() {
             Orders
           </Link>
           <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-            New sales order
+            {editingOrderId ? "Edit sales order" : "New sales order"}
           </p>
           <h1
             className={`${displayFont} mt-3 mb-0 max-w-[820px] text-[2.85rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.2rem]`}
           >
-            Build the promise before stock, approval, and finance take over.
+            {editingOrderId
+              ? "Adjust the draft before approval, stock, and finance take over."
+              : "Build the promise before stock, approval, and finance take over."}
           </h1>
         </div>
         <button
@@ -238,7 +275,13 @@ export default function NewOrderPage() {
           disabled={submitState === "submitting" || loadState !== "ready"}
           onClick={submitOrder}
         >
-          {submitState === "submitting" ? "Creating..." : "Create draft"}
+          {submitState === "submitting"
+            ? editingOrderId
+              ? "Updating..."
+              : "Creating..."
+            : editingOrderId
+              ? "Update draft"
+              : "Create draft"}
           <ArrowRight size={16} aria-hidden="true" />
         </button>
       </section>
@@ -547,6 +590,10 @@ export default function NewOrderPage() {
       ),
     );
   }
+}
+
+function dateInputValue(value?: string | null) {
+  return value ? value.slice(0, 10) : "";
 }
 
 const inputClasses =

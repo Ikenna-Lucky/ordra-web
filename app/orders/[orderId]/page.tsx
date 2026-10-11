@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Ban,
   CheckCircle2,
+  Edit3,
   FileText,
   Landmark,
   PackageCheck,
@@ -146,6 +147,15 @@ export default function OrderDetailPage() {
         </div>
 
         <div className="flex flex-wrap justify-end gap-2">
+          {view.canEdit ? (
+            <Link
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--green-dark)] no-underline shadow-[0_14px_35px_rgb(0_87_67_/_10%)]"
+              href={`/orders/new?edit=${orderId}`}
+            >
+              <Edit3 size={16} aria-hidden="true" />
+              Edit draft
+            </Link>
+          ) : null}
           {view.canSubmit ? (
             <ActionButton
               disabled={actionState === "running"}
@@ -573,6 +583,7 @@ function buildOrderView(data: DetailData | null) {
     canDispatch:
       order?.reservationStatus === "RESERVED" &&
       (order?.status === "APPROVED" || order?.status === "PARTIALLY_FULFILLED"),
+    canEdit: order?.status === "DRAFT",
     canReject:
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",

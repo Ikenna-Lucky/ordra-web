@@ -355,6 +355,8 @@ export type CreateMasterDataProductRequest = {
   sku: string;
 };
 
+export type UpdateMasterDataProductRequest = Partial<CreateMasterDataProductRequest>;
+
 export type MasterDataCustomer = {
   id: string;
   name: string;
@@ -1281,6 +1283,24 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updateMasterDataProduct: (
+    accessToken: string,
+    productId: string,
+    body: UpdateMasterDataProductRequest,
+  ) =>
+    apiFetch<MasterDataProduct>(`/master-data/products/${productId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  deactivateMasterDataProduct: (accessToken: string, productId: string) =>
+    apiFetch<MasterDataProduct>(
+      `/master-data/products/${productId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   masterDataUnits: (accessToken: string) =>
     apiFetch<MasterDataUnit[]>("/master-data/units", { accessToken }),
   masterDataProductCategories: (accessToken: string) =>

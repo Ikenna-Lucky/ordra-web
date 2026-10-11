@@ -6,6 +6,7 @@ import {
   BadgeDollarSign,
   Boxes,
   CheckCircle2,
+  Edit3,
   Layers3,
   PackageSearch,
   Ruler,
@@ -69,9 +70,10 @@ const productTypeOptions = [
 
 export default function ProductsPage() {
   const [data, setData] = useState<ProductsData | null>(null);
-  const [formState, setFormState] = useState<"idle" | "creating-product">(
-    "idle",
-  );
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<
+    "deactivating-product" | "idle" | "saving-product"
+  >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
@@ -144,7 +146,36 @@ export default function ProductsPage() {
     setLoadState("ready");
   }
 
-  async function createProduct() {
+  function startEditProduct(product: MasterDataProduct) {
+    setEditingProductId(product.id);
+    setProductForm({
+      baseUnitId: product.baseUnitId,
+      categoryId: product.category?.id ?? "",
+      currencyCode: product.currencyCode,
+      name: product.name,
+      productType: product.productType as ProductForm["productType"],
+      reorderLevel: String(product.reorderLevel ?? 0),
+      sellingPrice:
+        product.sellingPriceMinor === null || product.sellingPriceMinor === undefined
+          ? ""
+          : String(product.sellingPriceMinor / 100),
+      sku: product.sku,
+    });
+    setMessage("");
+  }
+
+  function cancelEditProduct() {
+    setEditingProductId(null);
+    setProductForm((current) => ({
+      ...current,
+      name: "",
+      reorderLevel: "0",
+      sellingPrice: "",
+      sku: "",
+    }));
+  }
+
+  async function saveProduct() {
     const session = readSession();
 
     if (!session) {
@@ -152,11 +183,11 @@ export default function ProductsPage() {
       return;
     }
 
-    setFormState("creating-product");
+    setFormState("saving-product");
     setMessage("");
 
     try {
-      await ordraApi.createMasterDataProduct(session.accessToken, {
+      const body = {
         baseUnitId: productForm.baseUnitId,
         categoryId: productForm.categoryId || undefined,
         currencyCode: productForm.currencyCode.trim().toUpperCase() || undefined,
@@ -167,8 +198,20 @@ export default function ProductsPage() {
           ? Math.round(Number(productForm.sellingPrice) * 100)
           : undefined,
         sku: productForm.sku.trim().toUpperCase(),
-      });
+      };
+
+      if (editingProductId) {
+        await ordraApi.updateMasterDataProduct(
+          session.accessToken,
+          editingProductId,
+          body,
+        );
+      } else {
+        await ordraApi.createMasterDataProduct(session.accessToken, body);
+      }
+
       await refreshProducts(session.accessToken);
+      setEditingProductId(null);
       setProductForm((current) => ({
         ...current,
         name: "",
@@ -176,9 +219,34 @@ export default function ProductsPage() {
         sellingPrice: "",
         sku: "",
       }));
-      setMessage("Product created.");
+      setMessage(editingProductId ? "Product updated." : "Product created.");
     } catch (error) {
-      setMessage(errorMessage(error, "Product could not be created."));
+      setMessage(errorMessage(error, "Product could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function deactivateProduct(productId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("deactivating-product");
+    setMessage("");
+
+    try {
+      await ordraApi.deactivateMasterDataProduct(session.accessToken, productId);
+      await refreshProducts(session.accessToken);
+      if (editingProductId === productId) {
+        cancelEditProduct();
+      }
+      setMessage("Product deactivated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Product could not be deactivated."));
     } finally {
       setFormState("idle");
     }
@@ -322,26 +390,41 @@ export default function ProductsPage() {
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Create product
+                {editingProductId ? "Edit product" : "Create product"}
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Add a SKU that can be used by inventory, sales, and purchasing.
+                Keep SKU details aligned with inventory, sales, and purchasing.
               </p>
             </div>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !productForm.sku.trim() ||
-                !productForm.name.trim() ||
-                !productForm.baseUnitId
-              }
-              onClick={createProduct}
-              type="button"
-            >
-              <Save size={16} aria-hidden="true" />
-              {formState === "creating-product" ? "Creating" : "Create SKU"}
-            </button>
+            <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+              {editingProductId ? (
+                <button
+                  className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--muted)]"
+                  onClick={cancelEditProduct}
+                  type="button"
+                >
+                  Cancel
+                </button>
+              ) : null}
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !productForm.sku.trim() ||
+                  !productForm.name.trim() ||
+                  !productForm.baseUnitId
+                }
+                onClick={saveProduct}
+                type="button"
+              >
+                <Save size={16} aria-hidden="true" />
+                {formState === "saving-product"
+                  ? "Saving"
+                  : editingProductId
+                    ? "Save changes"
+                    : "Create SKU"}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 max-[980px]:grid-cols-2 max-[620px]:grid-cols-1">
@@ -474,7 +557,7 @@ export default function ProductsPage() {
             <div className="grid gap-2">
               {view.productRows.map((product) => (
                 <div
-                  className="grid grid-cols-[minmax(160px,0.8fr)_minmax(0,1fr)_110px_100px_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  className="grid grid-cols-[minmax(160px,0.8fr)_minmax(0,1fr)_110px_100px_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[1120px]:grid-cols-2 max-[560px]:grid-cols-1"
                   key={product.id}
                 >
                   <div>
@@ -488,6 +571,26 @@ export default function ProductsPage() {
                   <span className="font-semibold">{product.unit}</span>
                   <span className="font-semibold">{product.price}</span>
                   <StatusPill state={product.state} />
+                  <div className="flex justify-end gap-2 max-[1120px]:justify-start">
+                    <button
+                      className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)]"
+                      onClick={() => startEditProduct(product.raw)}
+                      type="button"
+                    >
+                      <Edit3 size={14} aria-hidden="true" />
+                      Edit
+                    </button>
+                    {product.raw.isActive ? (
+                      <button
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={formState !== "idle"}
+                        onClick={() => deactivateProduct(product.id)}
+                        type="button"
+                      >
+                        Deactivate
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -651,6 +754,7 @@ function buildProductsView(
         product.sellingPriceMinor === null || product.sellingPriceMinor === undefined
           ? "-"
           : formatMoney(product.sellingPriceMinor, product.currencyCode),
+      raw: product,
       sku: product.sku,
       state: productState(product, stockStateByProduct),
       type: humanize(product.productType),

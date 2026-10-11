@@ -337,6 +337,24 @@ export type MasterDataUnit = {
   isActive: boolean;
 };
 
+export type MasterDataProductCategory = {
+  id: string;
+  code?: string | null;
+  name: string;
+  isActive: boolean;
+};
+
+export type CreateMasterDataProductRequest = {
+  baseUnitId: string;
+  categoryId?: string;
+  currencyCode?: string;
+  name: string;
+  productType?: string;
+  reorderLevel?: number;
+  sellingPriceMinor?: number;
+  sku: string;
+};
+
 export type MasterDataCustomer = {
   id: string;
   name: string;
@@ -1254,6 +1272,21 @@ export const ordraApi = {
     apiFetch<MasterDataSupplier[]>("/master-data/suppliers", { accessToken }),
   masterDataProducts: (accessToken: string) =>
     apiFetch<MasterDataProduct[]>("/master-data/products", { accessToken }),
+  createMasterDataProduct: (
+    accessToken: string,
+    body: CreateMasterDataProductRequest,
+  ) =>
+    apiFetch<MasterDataProduct>("/master-data/products", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataUnits: (accessToken: string) =>
+    apiFetch<MasterDataUnit[]>("/master-data/units", { accessToken }),
+  masterDataProductCategories: (accessToken: string) =>
+    apiFetch<MasterDataProductCategory[]>("/master-data/product-categories", {
+      accessToken,
+    }),
   masterDataTaxCodes: (accessToken: string) =>
     apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
   inventoryAvailability: (accessToken: string) =>

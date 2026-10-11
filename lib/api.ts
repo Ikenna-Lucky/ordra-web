@@ -363,11 +363,32 @@ export type MasterDataCustomer = {
   code?: string | null;
   email?: string | null;
   phone?: string | null;
+  taxIdentifier?: string | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  state?: string | null;
   countryCode: string;
   currencyCode: string;
   paymentTermsDays: number;
   isActive: boolean;
 };
+
+export type CreateMasterDataPartnerRequest = {
+  addressLine1?: string;
+  city?: string;
+  code?: string;
+  countryCode?: string;
+  currencyCode?: string;
+  email?: string;
+  name: string;
+  paymentTermsDays?: number;
+  phone?: string;
+  state?: string;
+  taxIdentifier?: string;
+};
+
+export type UpdateMasterDataPartnerRequest =
+  Partial<CreateMasterDataPartnerRequest>;
 
 export type MasterDataSupplier = MasterDataCustomer;
 
@@ -1270,6 +1291,33 @@ export const ordraApi = {
     ),
   masterDataCustomers: (accessToken: string) =>
     apiFetch<MasterDataCustomer[]>("/master-data/customers", { accessToken }),
+  createMasterDataCustomer: (
+    accessToken: string,
+    body: CreateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataCustomer>("/master-data/customers", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateMasterDataCustomer: (
+    accessToken: string,
+    customerId: string,
+    body: UpdateMasterDataPartnerRequest,
+  ) =>
+    apiFetch<MasterDataCustomer>(`/master-data/customers/${customerId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  deactivateMasterDataCustomer: (accessToken: string, customerId: string) =>
+    apiFetch<MasterDataCustomer>(
+      `/master-data/customers/${customerId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   masterDataSuppliers: (accessToken: string) =>
     apiFetch<MasterDataSupplier[]>("/master-data/suppliers", { accessToken }),
   masterDataProducts: (accessToken: string) =>

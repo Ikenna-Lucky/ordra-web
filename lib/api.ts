@@ -431,6 +431,56 @@ export type MasterDataTaxCode = {
   isActive: boolean;
 };
 
+export type MasterDataChartAccount = {
+  id: string;
+  code: string;
+  name: string;
+  accountType: string;
+  parentId?: string | null;
+  isPosting: boolean;
+  parent?: {
+    id: string;
+    code: string;
+    name: string;
+  } | null;
+};
+
+export type MasterDataBankAccount = {
+  id: string;
+  name: string;
+  bankName?: string | null;
+  accountNumberMasked?: string | null;
+  currencyCode: string;
+  ledgerAccountId?: string | null;
+  isActive: boolean;
+  ledgerAccount?: MasterDataChartAccount | null;
+};
+
+export type CreateMasterDataChartAccountRequest = {
+  accountType: string;
+  code: string;
+  isPosting?: boolean;
+  name: string;
+  parentId?: string;
+};
+
+export type CreateMasterDataTaxCodeRequest = {
+  code: string;
+  effectiveFrom: string;
+  effectiveTo?: string;
+  name: string;
+  rateBasisPoints?: number;
+  taxType: string;
+};
+
+export type CreateMasterDataBankAccountRequest = {
+  accountNumberMasked?: string;
+  bankName?: string;
+  currencyCode?: string;
+  ledgerAccountId?: string;
+  name: string;
+};
+
 export type InventoryAvailabilityRow = {
   id: string;
   productId: string;
@@ -1414,6 +1464,41 @@ export const ordraApi = {
     }),
   masterDataTaxCodes: (accessToken: string) =>
     apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
+  createMasterDataTaxCode: (
+    accessToken: string,
+    body: CreateMasterDataTaxCodeRequest,
+  ) =>
+    apiFetch<MasterDataTaxCode>("/master-data/tax-codes", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataChartAccounts: (accessToken: string) =>
+    apiFetch<MasterDataChartAccount[]>("/master-data/chart-accounts", {
+      accessToken,
+    }),
+  createMasterDataChartAccount: (
+    accessToken: string,
+    body: CreateMasterDataChartAccountRequest,
+  ) =>
+    apiFetch<MasterDataChartAccount>("/master-data/chart-accounts", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataBankAccounts: (accessToken: string) =>
+    apiFetch<MasterDataBankAccount[]>("/master-data/bank-accounts", {
+      accessToken,
+    }),
+  createMasterDataBankAccount: (
+    accessToken: string,
+    body: CreateMasterDataBankAccountRequest,
+  ) =>
+    apiFetch<MasterDataBankAccount>("/master-data/bank-accounts", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   inventoryAvailability: (accessToken: string) =>
     apiFetch<InventoryAvailabilityRow[]>("/inventory/availability", {
       accessToken,

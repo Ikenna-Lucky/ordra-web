@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   Globe2,
   KeyRound,
+  Landmark,
   ListChecks,
   MapPinned,
   Plus,
+  ReceiptText,
   Save,
   SlidersHorizontal,
   UsersRound,
@@ -21,6 +23,9 @@ import {
   AccessPermission,
   AccessRole,
   CurrentUserContext,
+  MasterDataBankAccount,
+  MasterDataChartAccount,
+  MasterDataTaxCode,
   IdentityMember,
   TenantHealthSummary,
   TenantMarketSettings,
@@ -35,11 +40,14 @@ const displayFont =
 type SettingsData = {
   context: CurrentUserContext;
   health: TenantHealthSummary;
+  bankAccounts: MasterDataBankAccount[];
+  chartAccounts: MasterDataChartAccount[];
   members: IdentityMember[];
   market: TenantMarketSettings;
   permissions: AccessPermission[];
   roles: AccessRole[];
   structure: TenantStructure;
+  taxCodes: MasterDataTaxCode[];
 };
 
 type MarketForm = {
@@ -84,7 +92,29 @@ type PermissionGrantForm = {
   roleId: string;
 };
 
-type SettingsPanel = "workspace" | "market" | "structure" | "access" | "health";
+type FinanceSetupForm = {
+  accountCode: string;
+  accountName: string;
+  accountType: string;
+  bankAccountNumberMasked: string;
+  bankCurrencyCode: string;
+  bankLedgerAccountId: string;
+  bankName: string;
+  bankProviderName: string;
+  taxCode: string;
+  taxEffectiveFrom: string;
+  taxName: string;
+  taxRatePercent: string;
+  taxType: string;
+};
+
+type SettingsPanel =
+  | "workspace"
+  | "market"
+  | "structure"
+  | "finance"
+  | "access"
+  | "health";
 
 const emptyStructureForm: StructureForm = {
   branchCode: "",
@@ -100,6 +130,22 @@ const emptyInviteForm: InviteForm = {
   email: "",
   roleId: "",
   warehouseId: "",
+};
+
+const emptyFinanceSetupForm: FinanceSetupForm = {
+  accountCode: "",
+  accountName: "",
+  accountType: "ASSET",
+  bankAccountNumberMasked: "",
+  bankCurrencyCode: "",
+  bankLedgerAccountId: "",
+  bankName: "",
+  bankProviderName: "",
+  taxCode: "",
+  taxEffectiveFrom: new Date().toISOString().slice(0, 10),
+  taxName: "",
+  taxRatePercent: "",
+  taxType: "VAT",
 };
 
 const settingsPanels: Array<{
@@ -127,6 +173,12 @@ const settingsPanels: Array<{
     label: "Structure",
   },
   {
+    detail: "Accounts, tax codes, bank records",
+    Icon: Landmark,
+    key: "finance",
+    label: "Finance setup",
+  },
+  {
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
@@ -149,7 +201,10 @@ export default function SettingsPage() {
   const [formState, setFormState] = useState<
     | "activating-member"
     | "assigning-role"
+    | "creating-account"
+    | "creating-bank-account"
     | "creating-role"
+    | "creating-tax-code"
     | "creating-branch"
     | "creating-warehouse"
     | "disabling-member"
@@ -159,6 +214,9 @@ export default function SettingsPage() {
     | "saving-market"
   >("idle");
   const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
+  const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
+    emptyFinanceSetupForm,
+  );
   const [marketForm, setMarketForm] = useState<MarketForm>({
     baseCurrency: "",
     countryCode: "",
@@ -215,6 +273,15 @@ export default function SettingsPage() {
       permissionKey:
         current.permissionKey || settings.permissions[0]?.key || "",
       roleId: current.roleId || settings.roles[0]?.id || "",
+    }));
+    setFinanceSetupForm((current) => ({
+      ...current,
+      bankCurrencyCode:
+        current.bankCurrencyCode || settings.market.baseCurrency || "",
+      bankLedgerAccountId:
+        current.bankLedgerAccountId ||
+        settings.chartAccounts.find((account) => account.isPosting)?.id ||
+        "",
     }));
   }
 
@@ -346,6 +413,110 @@ export default function SettingsPage() {
       setMessage("Warehouse created.");
     } catch (error) {
       setMessage(errorMessage(error, "Warehouse could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createChartAccount() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-account");
+    setMessage("");
+
+    try {
+      await ordraApi.createMasterDataChartAccount(session.accessToken, {
+        accountType: financeSetupForm.accountType,
+        code: financeSetupForm.accountCode.trim().toUpperCase(),
+        isPosting: true,
+        name: financeSetupForm.accountName.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setFinanceSetupForm((current) => ({
+        ...current,
+        accountCode: "",
+        accountName: "",
+      }));
+      setMessage("Chart account created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Chart account could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createTaxCode() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-tax-code");
+    setMessage("");
+
+    try {
+      await ordraApi.createMasterDataTaxCode(session.accessToken, {
+        code: financeSetupForm.taxCode.trim().toUpperCase(),
+        effectiveFrom: financeSetupForm.taxEffectiveFrom,
+        name: financeSetupForm.taxName.trim(),
+        rateBasisPoints: Math.round(
+          Number(financeSetupForm.taxRatePercent || 0) * 100,
+        ),
+        taxType: financeSetupForm.taxType,
+      });
+      await refreshSettings(session.accessToken);
+      setFinanceSetupForm((current) => ({
+        ...current,
+        taxCode: "",
+        taxName: "",
+        taxRatePercent: "",
+      }));
+      setMessage("Tax code created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Tax code could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createBankAccount() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-bank-account");
+    setMessage("");
+
+    try {
+      await ordraApi.createMasterDataBankAccount(session.accessToken, {
+        accountNumberMasked:
+          financeSetupForm.bankAccountNumberMasked.trim() || undefined,
+        bankName: financeSetupForm.bankProviderName.trim() || undefined,
+        currencyCode:
+          financeSetupForm.bankCurrencyCode.trim().toUpperCase() || undefined,
+        ledgerAccountId: financeSetupForm.bankLedgerAccountId || undefined,
+        name: financeSetupForm.bankName.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setFinanceSetupForm((current) => ({
+        ...current,
+        bankAccountNumberMasked: "",
+        bankName: "",
+        bankProviderName: "",
+      }));
+      setMessage("Bank account created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Bank account could not be created."));
     } finally {
       setFormState("idle");
     }
@@ -730,7 +901,9 @@ export default function SettingsPage() {
                     type="button"
                   >
                     <Plus size={16} aria-hidden="true" />
-                    {formState === "creating-branch" ? "Creating" : "Add branch"}
+                    {formState === "creating-branch"
+                      ? "Creating"
+                      : "Add branch"}
                   </button>
                 </div>
 
@@ -794,7 +967,9 @@ export default function SettingsPage() {
                       >
                         <div>
                           <strong className="block">{row.code}</strong>
-                          <span className="text-[var(--muted)]">{row.kind}</span>
+                          <span className="text-[var(--muted)]">
+                            {row.kind}
+                          </span>
                         </div>
                         <strong className="font-semibold">{row.name}</strong>
                         <StatusPill state={row.state} />
@@ -806,6 +981,18 @@ export default function SettingsPage() {
                 </div>
               </div>
             </PanelShell>
+          ) : null}
+
+          {activePanel === "finance" ? (
+            <FinanceSetupPanel
+              createBankAccount={createBankAccount}
+              createChartAccount={createChartAccount}
+              createTaxCode={createTaxCode}
+              financeSetupForm={financeSetupForm}
+              formState={formState}
+              setFinanceSetupForm={setFinanceSetupForm}
+              view={view}
+            />
           ) : null}
 
           {activePanel === "access" ? (
@@ -872,7 +1059,9 @@ function WorkspacePanel({
               >
                 <CheckCircle2
                   className={
-                    row.done ? "text-[var(--green-dark)]" : "text-[var(--muted)]"
+                    row.done
+                      ? "text-[var(--green-dark)]"
+                      : "text-[var(--muted)]"
                   }
                   size={18}
                   aria-hidden="true"
@@ -1301,6 +1490,278 @@ function AccessPanel({
   );
 }
 
+function FinanceSetupPanel({
+  createBankAccount,
+  createChartAccount,
+  createTaxCode,
+  financeSetupForm,
+  formState,
+  setFinanceSetupForm,
+  view,
+}: {
+  createBankAccount: () => void;
+  createChartAccount: () => void;
+  createTaxCode: () => void;
+  financeSetupForm: FinanceSetupForm;
+  formState: string;
+  setFinanceSetupForm: Dispatch<SetStateAction<FinanceSetupForm>>;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.financeSetupMeta} title="Finance master setup">
+      <div className="grid gap-4">
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Chart account
+            </h3>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !financeSetupForm.accountCode.trim() ||
+                !financeSetupForm.accountName.trim()
+              }
+              onClick={createChartAccount}
+              type="button"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {formState === "creating-account" ? "Creating" : "Add account"}
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-3 max-[860px]:grid-cols-1">
+            <FormField
+              label="Account code"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  accountCode: value,
+                }))
+              }
+              value={financeSetupForm.accountCode}
+            />
+            <FormField
+              label="Account name"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  accountName: value,
+                }))
+              }
+              value={financeSetupForm.accountName}
+            />
+            <FormSelect
+              label="Type"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  accountType: value,
+                }))
+              }
+              options={view.accountTypeOptions}
+              value={financeSetupForm.accountType}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Tax code
+            </h3>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !financeSetupForm.taxCode.trim() ||
+                !financeSetupForm.taxName.trim() ||
+                !financeSetupForm.taxEffectiveFrom
+              }
+              onClick={createTaxCode}
+              type="button"
+            >
+              <ReceiptText size={16} aria-hidden="true" />
+              {formState === "creating-tax-code" ? "Creating" : "Add tax code"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+            <FormField
+              label="Code"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  taxCode: value,
+                }))
+              }
+              value={financeSetupForm.taxCode}
+            />
+            <FormField
+              label="Name"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  taxName: value,
+                }))
+              }
+              value={financeSetupForm.taxName}
+            />
+            <FormSelect
+              label="Type"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  taxType: value,
+                }))
+              }
+              options={view.taxTypeOptions}
+              value={financeSetupForm.taxType}
+            />
+            <FormField
+              label="Rate %"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  taxRatePercent: value,
+                }))
+              }
+              value={financeSetupForm.taxRatePercent}
+            />
+            <FormField
+              label="Effective from"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  taxEffectiveFrom: value,
+                }))
+              }
+              value={financeSetupForm.taxEffectiveFrom}
+            />
+          </div>
+        </article>
+
+        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Bank account
+            </h3>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" || !financeSetupForm.bankName.trim()
+              }
+              onClick={createBankAccount}
+              type="button"
+            >
+              <Landmark size={16} aria-hidden="true" />
+              {formState === "creating-bank-account"
+                ? "Creating"
+                : "Add bank account"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+            <FormField
+              label="Account name"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  bankName: value,
+                }))
+              }
+              value={financeSetupForm.bankName}
+            />
+            <FormField
+              label="Bank"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  bankProviderName: value,
+                }))
+              }
+              value={financeSetupForm.bankProviderName}
+            />
+            <FormField
+              label="Masked number"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  bankAccountNumberMasked: value,
+                }))
+              }
+              value={financeSetupForm.bankAccountNumberMasked}
+            />
+            <FormField
+              label="Currency"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  bankCurrencyCode: value,
+                }))
+              }
+              value={financeSetupForm.bankCurrencyCode}
+            />
+            <FormSelect
+              label="Ledger account"
+              onChange={(value) =>
+                setFinanceSetupForm((current) => ({
+                  ...current,
+                  bankLedgerAccountId: value,
+                }))
+              }
+              options={view.ledgerAccountOptionsWithBlank}
+              value={financeSetupForm.bankLedgerAccountId}
+            />
+          </div>
+        </article>
+
+        <div className="grid grid-cols-3 gap-4 max-[1180px]:grid-cols-1">
+          <SettingGroup title="Chart accounts">
+            {view.chartAccountRows.length > 0 ? (
+              view.chartAccountRows.map((row) => (
+                <SettingRow
+                  detail={row.detail}
+                  key={row.code}
+                  label={row.code}
+                  value={row.name}
+                />
+              ))
+            ) : (
+              <EmptyState message="Chart accounts will appear after setup." />
+            )}
+          </SettingGroup>
+          <SettingGroup title="Tax codes">
+            {view.taxCodeRows.length > 0 ? (
+              view.taxCodeRows.map((row) => (
+                <SettingRow
+                  detail={row.detail}
+                  key={row.code}
+                  label={row.code}
+                  value={row.rate}
+                />
+              ))
+            ) : (
+              <EmptyState message="Tax codes will appear after setup." />
+            )}
+          </SettingGroup>
+          <SettingGroup title="Bank accounts">
+            {view.bankAccountRows.length > 0 ? (
+              view.bankAccountRows.map((row) => (
+                <SettingRow
+                  detail={row.detail}
+                  key={row.name}
+                  label={row.name}
+                  value={row.currency}
+                />
+              ))
+            ) : (
+              <EmptyState message="Bank accounts will appear after setup." />
+            )}
+          </SettingGroup>
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
 function PanelShell({
   action,
   children,
@@ -1411,7 +1872,10 @@ function buildSettingsView(data: SettingsData | null) {
   return {
     accessRows: [
       {
-        detail: data?.context.user.displayName ?? data?.context.user.email ?? "Signed out",
+        detail:
+          data?.context.user.displayName ??
+          data?.context.user.email ??
+          "Signed out",
         label: "User",
         value: data?.context.user.email ?? "-",
       },
@@ -1457,6 +1921,21 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     accessStatus: data?.context.membership.status ?? "Unknown",
+    accountTypeOptions: [
+      "ASSET",
+      "LIABILITY",
+      "EQUITY",
+      "INCOME",
+      "EXPENSE",
+    ].map((value) => ({ label: value, value })),
+    bankAccountRows: (data?.bankAccounts ?? []).map((account) => ({
+      currency: account.currencyCode,
+      detail: [
+        account.bankName ?? "Bank",
+        account.accountNumberMasked ?? "No masked number",
+      ].join(" / "),
+      name: account.name,
+    })),
     branchOptions: (data?.structure.branches ?? []).map((branch) => ({
       label: `${branch.code} - ${branch.name}`,
       value: branch.id,
@@ -1495,6 +1974,21 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     failedWork,
+    chartAccountRows: (data?.chartAccounts ?? []).map((account) => ({
+      code: account.code,
+      detail: `${account.accountType} / ${account.isPosting ? "Posting" : "Header"}`,
+      name: account.name,
+    })),
+    financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
+    ledgerAccountOptionsWithBlank: [
+      { label: "No ledger account", value: "" },
+      ...(data?.chartAccounts ?? [])
+        .filter((account) => account.isPosting)
+        .map((account) => ({
+          label: `${account.code} - ${account.name}`,
+          value: account.id,
+        })),
+    ],
     marketSummary,
     permissionCount: permissions.length,
     permissionGroups,
@@ -1611,6 +2105,17 @@ function buildSettingsView(data: SettingsData | null) {
         state: warehouse.isActive ? "Active" : "Inactive",
       })),
     ],
+    taxCodeRows: (data?.taxCodes ?? []).map((taxCode) => ({
+      code: taxCode.code,
+      detail: `${taxCode.name} / ${taxCode.taxType}`,
+      rate: `${((taxCode.rateBasisPoints ?? 0) / 100).toLocaleString("en", {
+        maximumFractionDigits: 2,
+      })}%`,
+    })),
+    taxTypeOptions: ["VAT", "WITHHOLDING", "EXEMPT", "OTHER"].map((value) => ({
+      label: value,
+      value,
+    })),
     warehouseOptionsWithAny: [
       { label: "All warehouses", value: "" },
       ...(data?.structure.warehouses ?? []).map((warehouse) => ({
@@ -1645,8 +2150,18 @@ function buildSettingsView(data: SettingsData | null) {
 }
 
 async function loadSettings(accessToken: string): Promise<SettingsData> {
-  const [context, health, market, structure, members, roles, permissions] =
-    await Promise.all([
+  const [
+    context,
+    health,
+    market,
+    structure,
+    members,
+    roles,
+    permissions,
+    chartAccounts,
+    taxCodes,
+    bankAccounts,
+  ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
     ordraApi.tenantMarketSettings(accessToken),
@@ -1654,9 +2169,23 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.identityMembers(accessToken),
     ordraApi.accessRoles(accessToken),
     ordraApi.accessPermissions(accessToken),
+    ordraApi.masterDataChartAccounts(accessToken),
+    ordraApi.masterDataTaxCodes(accessToken),
+    ordraApi.masterDataBankAccounts(accessToken),
   ]);
 
-  return { context, health, market, members, permissions, roles, structure };
+  return {
+    bankAccounts,
+    chartAccounts,
+    context,
+    health,
+    market,
+    members,
+    permissions,
+    roles,
+    structure,
+    taxCodes,
+  };
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {
@@ -1752,9 +2281,7 @@ function permissionArea(permission: string) {
   const [area] = permission.split(/[.:]/);
 
   return area
-    ? area
-        .replace(/_/g, " ")
-        .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    ? area.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
     : "General";
 }
 

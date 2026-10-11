@@ -6,11 +6,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Ban,
   CheckCircle2,
   FileText,
   Landmark,
   PackageCheck,
   ReceiptText,
+  RotateCcw,
   ShieldCheck,
   Truck,
   UserRound,
@@ -156,6 +158,19 @@ export default function OrderDetailPage() {
               }
             />
           ) : null}
+          {view.canCancel ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Ban}
+              label="Cancel"
+              tone="warning"
+              onClick={() =>
+                runAction("Cancel", (accessToken) =>
+                  ordraApi.cancelSalesOrder(accessToken, orderId),
+                )
+              }
+            />
+          ) : null}
           {view.canApprove ? (
             <ActionButton
               disabled={actionState === "running"}
@@ -165,6 +180,36 @@ export default function OrderDetailPage() {
                 runAction("Approve", (accessToken) =>
                   ordraApi.approveSalesOrder(accessToken, orderId, {
                     decisionNote: "Approved from Ordra workspace.",
+                  }),
+                )
+              }
+            />
+          ) : null}
+          {view.canReturn ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={RotateCcw}
+              label="Return"
+              tone="secondary"
+              onClick={() =>
+                runAction("Return", (accessToken) =>
+                  ordraApi.returnSalesOrder(accessToken, orderId, {
+                    decisionNote: "Returned for changes from Ordra workspace.",
+                  }),
+                )
+              }
+            />
+          ) : null}
+          {view.canReject ? (
+            <ActionButton
+              disabled={actionState === "running"}
+              icon={Ban}
+              label="Reject"
+              tone="warning"
+              onClick={() =>
+                runAction("Reject", (accessToken) =>
+                  ordraApi.rejectSalesOrder(accessToken, orderId, {
+                    decisionNote: "Rejected from Ordra workspace.",
                   }),
                 )
               }
@@ -438,15 +483,23 @@ function ActionButton({
   icon: Icon,
   label,
   onClick,
+  tone = "primary",
 }: {
   disabled: boolean;
   icon: LucideIcon;
   label: string;
   onClick: () => void;
+  tone?: "primary" | "secondary" | "warning";
 }) {
   return (
     <button
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-60"
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-60 ${
+        tone === "warning"
+          ? "border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          : tone === "secondary"
+            ? "border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] text-[var(--green-dark)]"
+            : "bg-[var(--green-dark)] text-white"
+      }`}
       disabled={disabled}
       onClick={onClick}
     >
@@ -515,13 +568,21 @@ function buildOrderView(data: DetailData | null) {
     canApprove:
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
+    canCancel:
+      order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL",
     canDispatch:
       order?.reservationStatus === "RESERVED" &&
       (order?.status === "APPROVED" || order?.status === "PARTIALLY_FULFILLED"),
+    canReject:
+      order?.status === "AWAITING_APPROVAL" &&
+      order?.approvalStatus === "PENDING",
     canReserve:
       order?.status === "APPROVED" &&
       (order?.reservationStatus === "NOT_RESERVED" ||
         order?.reservationStatus === "SHORTAGE"),
+    canReturn:
+      order?.status === "AWAITING_APPROVAL" &&
+      order?.approvalStatus === "PENDING",
     canSubmit: order?.status === "DRAFT",
     canGenerateInvoice: Boolean(shippedNotInvoiced),
     context: [

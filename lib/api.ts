@@ -822,6 +822,8 @@ export type CreateSalesOrderRequest = {
   }>;
 };
 
+export type UpdateSalesOrderRequest = Partial<CreateSalesOrderRequest>;
+
 export type PurchasingControlSummary = {
   period: string;
   orderCount: number;
@@ -1005,6 +1007,8 @@ export type CreatePurchaseOrderRequest = {
     taxCodeId?: string;
   }>;
 };
+
+export type UpdatePurchaseOrderRequest = Partial<CreatePurchaseOrderRequest>;
 
 export type RecordSupplierPaymentRequest = {
   amountMinor: number;
@@ -1414,8 +1418,23 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updateSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: UpdateSalesOrderRequest,
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   submitSalesOrder: (accessToken: string, orderId: string) =>
     apiFetch<SalesOrder>(`/sales/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  cancelSalesOrder: (accessToken: string, orderId: string) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/cancel`, {
       accessToken,
       method: "POST",
     }),
@@ -1425,6 +1444,26 @@ export const ordraApi = {
     body: { decisionNote?: string },
   ) =>
     apiFetch<SalesOrder>(`/sales/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  rejectSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/reject`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  returnSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<SalesOrder>(`/sales/orders/${orderId}/return`, {
       accessToken,
       body,
       method: "POST",
@@ -1536,10 +1575,25 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updatePurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: UpdatePurchaseOrderRequest,
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   purchaseOrder: (accessToken: string, orderId: string) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}`, { accessToken }),
   submitPurchaseOrder: (accessToken: string, orderId: string) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  cancelPurchaseOrder: (accessToken: string, orderId: string) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/cancel`, {
       accessToken,
       method: "POST",
     }),
@@ -1549,6 +1603,26 @@ export const ordraApi = {
     body: { decisionNote?: string },
   ) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/approve`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  rejectPurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/reject`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  returnPurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { decisionNote?: string },
+  ) =>
+    apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/return`, {
       accessToken,
       body,
       method: "POST",

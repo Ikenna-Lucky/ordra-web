@@ -615,6 +615,28 @@ export type InventoryStockCount = {
   }>;
 };
 
+export type PostStockAdjustmentRequest = {
+  costDeltaMinor?: number;
+  movementType?: string;
+  productId: string;
+  quantityDelta: number;
+  reason?: string;
+  sourceId?: string;
+  sourceType?: string;
+  warehouseId: string;
+};
+
+export type CreateStockTransferRequest = {
+  destinationWarehouseId: string;
+  lines: Array<{
+    productId: string;
+    requestedQty: number;
+  }>;
+  note?: string;
+  reference: string;
+  sourceWarehouseId: string;
+};
+
 export type SalesControlSummary = {
   period: string;
   orderCount: number;
@@ -1509,6 +1531,34 @@ export const ordraApi = {
     }),
   inventoryTransfers: (accessToken: string) =>
     apiFetch<InventoryTransfer[]>("/inventory/transfers", { accessToken }),
+  postStockAdjustment: (
+    accessToken: string,
+    body: PostStockAdjustmentRequest,
+  ) =>
+    apiFetch<unknown>("/inventory/adjustments", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createStockTransfer: (
+    accessToken: string,
+    body: CreateStockTransferRequest,
+  ) =>
+    apiFetch<InventoryTransfer>("/inventory/transfers", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  dispatchStockTransfer: (accessToken: string, transferId: string) =>
+    apiFetch<InventoryTransfer>(`/inventory/transfers/${transferId}/dispatch`, {
+      accessToken,
+      method: "POST",
+    }),
+  receiveStockTransfer: (accessToken: string, transferId: string) =>
+    apiFetch<InventoryTransfer>(`/inventory/transfers/${transferId}/receive`, {
+      accessToken,
+      method: "POST",
+    }),
   inventoryCounts: (accessToken: string) =>
     apiFetch<InventoryStockCount[]>("/inventory/counts", { accessToken }),
   salesControlSummary: (

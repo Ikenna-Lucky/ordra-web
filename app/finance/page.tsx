@@ -17,8 +17,10 @@ import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   AccountingPeriod,
+  ApiError,
   BankStatement,
   Journal,
+  MasterDataChartAccount,
   PayablesAging,
   SalesInvoice,
   SalesPayment,
@@ -37,6 +39,7 @@ const displayFont =
 type FinanceData = {
   bankStatements: BankStatement[];
   bills: SupplierBill[];
+  chartAccounts: MasterDataChartAccount[];
   journals: Journal[];
   payables: PayablesAging;
   periods: AccountingPeriod[];
@@ -50,11 +53,48 @@ type FinanceData = {
 
 type CloseControlSeverity = "clear" | "review" | "blocked";
 
+type PeriodForm = {
+  name: string;
+  periodEnd: string;
+  periodStart: string;
+};
+
+type JournalForm = {
+  amount: string;
+  creditAccountId: string;
+  debitAccountId: string;
+  journalDate: string;
+  memo: string;
+  reference: string;
+};
+
 export default function FinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
+  const [formState, setFormState] = useState<
+    | "creating-journal"
+    | "creating-period"
+    | "idle"
+    | "locking-period"
+    | "posting-journal"
+    | "reversing-journal"
+  >("idle");
+  const [journalForm, setJournalForm] = useState<JournalForm>({
+    amount: "",
+    creditAccountId: "",
+    debitAccountId: "",
+    journalDate: new Date().toISOString().slice(0, 10),
+    memo: "",
+    reference: suggestedJournalReference(),
+  });
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [message, setMessage] = useState("");
+  const [periodForm, setPeriodForm] = useState<PeriodForm>({
+    name: "",
+    periodEnd: "",
+    periodStart: "",
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -69,53 +109,22 @@ export default function FinancePage() {
       return;
     }
 
-    Promise.all([
-      ordraApi.accountingPeriods(session.accessToken),
-      ordraApi.financeJournals(session.accessToken),
-      ordraApi.trialBalance(session.accessToken),
-      ordraApi.bankStatements(session.accessToken),
-      ordraApi.salesReceivablesAging(session.accessToken),
-      ordraApi.payablesAging(session.accessToken),
-      ordraApi.salesInvoices(session.accessToken),
-      ordraApi.supplierBills(session.accessToken),
-      ordraApi.salesPayments(session.accessToken),
-      ordraApi.supplierPayments(session.accessToken),
-      ordraApi.usageSummary(session.accessToken),
-    ])
-      .then(
-        ([
-          periods,
-          journals,
-          trialBalance,
-          bankStatements,
-          receivables,
-          payables,
-          salesInvoices,
-          bills,
-          salesPayments,
-          supplierPayments,
-          usage,
-        ]) => {
-          if (!isMounted) {
-            return;
-          }
+    loadFinance(session.accessToken)
+      .then((nextData) => {
+        if (!isMounted) {
+          return;
+        }
 
-          setData({
-            bankStatements,
-            bills,
-            journals,
-            payables,
-            periods,
-            receivables,
-            salesInvoices,
-            salesPayments,
-            supplierPayments,
-            trialBalance,
-            usage,
-          });
-          setLoadState("ready");
-        },
-      )
+        setData(nextData);
+        setJournalForm((current) => ({
+          ...current,
+          creditAccountId:
+            current.creditAccountId || nextData.chartAccounts[1]?.id || "",
+          debitAccountId:
+            current.debitAccountId || nextData.chartAccounts[0]?.id || "",
+        }));
+        setLoadState("ready");
+      })
       .catch(() => {
         if (isMounted) {
           setLoadState("error");
@@ -129,6 +138,140 @@ export default function FinancePage() {
 
   const view = useMemo(() => buildFinanceView(data), [data]);
 
+  async function refreshFinance(accessToken: string) {
+    const nextData = await loadFinance(accessToken);
+    setData(nextData);
+    setLoadState("ready");
+  }
+
+  async function createPeriod() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-period");
+    setMessage("");
+
+    try {
+      await ordraApi.createAccountingPeriod(session.accessToken, {
+        name: periodForm.name.trim(),
+        periodEnd: periodForm.periodEnd,
+        periodStart: periodForm.periodStart,
+      });
+      await refreshFinance(session.accessToken);
+      setPeriodForm({ name: "", periodEnd: "", periodStart: "" });
+      setMessage("Accounting period opened.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Accounting period could not be opened."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function lockPeriod(periodId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("locking-period");
+    setMessage("");
+
+    try {
+      await ordraApi.lockAccountingPeriod(session.accessToken, periodId);
+      await refreshFinance(session.accessToken);
+      setMessage("Accounting period locked.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Accounting period could not be locked."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createManualJournal() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-journal");
+    setMessage("");
+
+    try {
+      const amountMinor = Math.round(Number(journalForm.amount) * 100);
+
+      await ordraApi.createManualJournal(session.accessToken, {
+        journalDate: journalForm.journalDate,
+        lines: [
+          {
+            accountId: journalForm.debitAccountId,
+            debitMinor: amountMinor,
+            memo: journalForm.memo.trim() || undefined,
+          },
+          {
+            accountId: journalForm.creditAccountId,
+            creditMinor: amountMinor,
+            memo: journalForm.memo.trim() || undefined,
+          },
+        ],
+        memo: journalForm.memo.trim() || undefined,
+        reference: journalForm.reference.trim().toUpperCase(),
+      });
+      await refreshFinance(session.accessToken);
+      setJournalForm((current) => ({
+        ...current,
+        amount: "",
+        memo: "",
+        reference: suggestedJournalReference(),
+      }));
+      setMessage("Manual journal created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Manual journal could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function runJournalAction(
+    journalId: string,
+    action: "post" | "reverse",
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(action === "post" ? "posting-journal" : "reversing-journal");
+    setMessage("");
+
+    try {
+      if (action === "post") {
+        await ordraApi.postJournal(session.accessToken, journalId);
+      } else {
+        await ordraApi.reverseJournal(session.accessToken, journalId, {
+          reason: "Manual reversal from finance desk.",
+          reference: suggestedReversalReference(),
+          reversalDate: new Date().toISOString().slice(0, 10),
+        });
+      }
+      await refreshFinance(session.accessToken);
+      setMessage(action === "post" ? "Journal posted." : "Journal reversed.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Journal action could not be completed."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   return (
     <AppShell active="finance">
       {loadState === "error" ? (
@@ -138,6 +281,8 @@ export default function FinancePage() {
       {loadState === "signed-out" ? (
         <Notice message="Sign in to load ledger periods, journals, receivables, payables, and bank statements." />
       ) : null}
+
+      {message ? <Notice message={message} /> : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
@@ -152,7 +297,9 @@ export default function FinancePage() {
             </h1>
           </div>
           <div className="grid min-w-[250px] gap-2 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm max-[860px]:min-w-0">
-            <span className="font-bold text-[var(--muted)]">Ledger balance</span>
+            <span className="font-bold text-[var(--muted)]">
+              Ledger balance
+            </span>
             <strong className="text-[1.7rem] leading-none">
               {view.trialBalanceState}
             </strong>
@@ -191,6 +338,178 @@ export default function FinancePage() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Accounting period
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Open the ledger window, then lock it when posting is complete.
+              </p>
+            </div>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !periodForm.name.trim() ||
+                !periodForm.periodStart ||
+                !periodForm.periodEnd
+              }
+              onClick={createPeriod}
+              type="button"
+            >
+              {formState === "creating-period" ? "Opening" : "Open period"}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
+            <FormField
+              label="Period name"
+              onChange={(value) =>
+                setPeriodForm((current) => ({ ...current, name: value }))
+              }
+              value={periodForm.name}
+            />
+            <FormField
+              label="Start"
+              onChange={(value) =>
+                setPeriodForm((current) => ({
+                  ...current,
+                  periodStart: value,
+                }))
+              }
+              type="date"
+              value={periodForm.periodStart}
+            />
+            <FormField
+              label="End"
+              onChange={(value) =>
+                setPeriodForm((current) => ({ ...current, periodEnd: value }))
+              }
+              type="date"
+              value={periodForm.periodEnd}
+            />
+          </div>
+          <div className="mt-4 grid gap-2">
+            {view.openPeriodRows.length > 0 ? (
+              view.openPeriodRows.map((period) => (
+                <div
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+                  key={period.id}
+                >
+                  <div>
+                    <strong className="block">{period.name}</strong>
+                    <span className="text-[var(--muted)]">{period.range}</span>
+                  </div>
+                  <button
+                    className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                    disabled={formState !== "idle"}
+                    onClick={() => lockPeriod(period.id)}
+                    type="button"
+                  >
+                    {formState === "locking-period" ? "Locking" : "Lock"}
+                  </button>
+                </div>
+              ))
+            ) : (
+              <EmptyState message="No open period is available for posting." />
+            )}
+          </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Manual journal
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Record a balanced debit and credit adjustment before posting.
+              </p>
+            </div>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !journalForm.reference.trim() ||
+                !journalForm.journalDate ||
+                !journalForm.debitAccountId ||
+                !journalForm.creditAccountId ||
+                journalForm.debitAccountId === journalForm.creditAccountId ||
+                Number(journalForm.amount) <= 0
+              }
+              onClick={createManualJournal}
+              type="button"
+            >
+              {formState === "creating-journal" ? "Creating" : "Create journal"}
+            </button>
+          </div>
+          <div className="grid gap-3 max-[980px]:grid-cols-2 max-[640px]:grid-cols-1">
+            <FormField
+              label="Reference"
+              onChange={(value) =>
+                setJournalForm((current) => ({
+                  ...current,
+                  reference: value,
+                }))
+              }
+              value={journalForm.reference}
+            />
+            <FormField
+              label="Date"
+              onChange={(value) =>
+                setJournalForm((current) => ({
+                  ...current,
+                  journalDate: value,
+                }))
+              }
+              type="date"
+              value={journalForm.journalDate}
+            />
+            <FormSelect
+              label="Debit account"
+              onChange={(value) =>
+                setJournalForm((current) => ({
+                  ...current,
+                  debitAccountId: value,
+                }))
+              }
+              options={view.accountOptions}
+              value={journalForm.debitAccountId}
+            />
+            <FormSelect
+              label="Credit account"
+              onChange={(value) =>
+                setJournalForm((current) => ({
+                  ...current,
+                  creditAccountId: value,
+                }))
+              }
+              options={view.accountOptions}
+              value={journalForm.creditAccountId}
+            />
+            <FormField
+              label="Amount"
+              onChange={(value) =>
+                setJournalForm((current) => ({ ...current, amount: value }))
+              }
+              type="number"
+              value={journalForm.amount}
+            />
+            <div className="col-span-3 max-[980px]:col-span-1">
+              <FormField
+                label="Memo"
+                onChange={(value) =>
+                  setJournalForm((current) => ({ ...current, memo: value }))
+                }
+                value={journalForm.memo}
+              />
+            </div>
+          </div>
+        </article>
       </section>
 
       <section className="grid grid-cols-[minmax(280px,0.34fr)_minmax(0,0.66fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -350,7 +669,12 @@ export default function FinancePage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.55fr)_minmax(0,0.45fr)] gap-4 max-[1120px]:grid-cols-1">
-        <ActivityPanel title="Recent ledger activity" rows={view.ledgerRows} />
+        <ActivityPanel
+          onJournalAction={runJournalAction}
+          rows={view.ledgerRows}
+          running={formState !== "idle"}
+          title="Recent ledger activity"
+        />
         <ActivityPanel title="Recent cash movement" rows={view.cashRows} />
       </section>
     </AppShell>
@@ -359,9 +683,10 @@ export default function FinancePage() {
 
 function buildFinanceView(data: FinanceData | null) {
   const currency = resolveCurrency(data);
-  const openPeriods = data?.periods.filter((period) =>
-    ["OPEN", "REOPENED"].includes(period.status),
-  ).length ?? 0;
+  const openPeriods =
+    data?.periods.filter((period) =>
+      ["OPEN", "REOPENED"].includes(period.status),
+    ).length ?? 0;
   const unpostedJournals =
     data?.journals.filter((journal) => journal.status !== "POSTED").length ?? 0;
   const unmatchedBankLines =
@@ -430,22 +755,36 @@ function buildFinanceView(data: FinanceData | null) {
     closeBlockers > 0 ? "blocked" : closeReviews > 0 ? "review" : "clear";
 
   return {
+    accountOptions: [
+      { label: "Choose account", value: "" },
+      ...(data?.chartAccounts ?? [])
+        .filter((account) => account.isPosting)
+        .map((account) => ({
+          label: `${account.code} - ${account.name}`,
+          value: account.id,
+        })),
+    ],
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
-    bankStatements: (data?.bankStatements ?? []).slice(0, 3).map((statement) => ({
-      bank: statement.bankAccount.bankName ?? statement.bankAccount.name,
-      closing:
-        statement.closingBalanceMinor === null ||
-        statement.closingBalanceMinor === undefined
-          ? "-"
-          : formatMoney(statement.closingBalanceMinor, statement.currencyCode),
-      id: statement.id,
-      lines: String(statement.lines.length),
-      reference: statement.reference,
-      status: humanize(statement.status),
-      unmatched: String(
-        statement.lines.filter((line) => line.status !== "MATCHED").length,
-      ),
-    })),
+    bankStatements: (data?.bankStatements ?? [])
+      .slice(0, 3)
+      .map((statement) => ({
+        bank: statement.bankAccount.bankName ?? statement.bankAccount.name,
+        closing:
+          statement.closingBalanceMinor === null ||
+          statement.closingBalanceMinor === undefined
+            ? "-"
+            : formatMoney(
+                statement.closingBalanceMinor,
+                statement.currencyCode,
+              ),
+        id: statement.id,
+        lines: String(statement.lines.length),
+        reference: statement.reference,
+        status: humanize(statement.status),
+        unmatched: String(
+          statement.lines.filter((line) => line.status !== "MATCHED").length,
+        ),
+      })),
     cashRows: [
       ...(data?.salesPayments ?? []).map((payment) => ({
         amount: formatMoney(payment.amountMinor, payment.currencyCode),
@@ -474,10 +813,17 @@ function buildFinanceView(data: FinanceData | null) {
     closeReviews,
     closeSeverity,
     ledgerRows: (data?.journals ?? []).slice(0, 6).map((journal) => ({
+      action:
+        journal.status === "DRAFT"
+          ? ("post" as const)
+          : journal.status === "POSTED" && journal.journalType === "MANUAL"
+            ? ("reverse" as const)
+            : undefined,
       amount: formatMoney(
         journal.lines.reduce((total, line) => total + line.debitMinor, 0),
         currency,
       ),
+      journalId: journal.id,
       meta: `${humanize(journal.sourceType)} - ${formatDate(journal.journalDate)}`,
       reference: journal.reference,
       tone: journal.status === "POSTED" ? ("in" as const) : ("out" as const),
@@ -519,6 +865,14 @@ function buildFinanceView(data: FinanceData | null) {
       value: string;
     }>,
     payableBuckets: agingBuckets(data?.payables, currency),
+    openPeriodRows: (data?.periods ?? [])
+      .filter((period) => ["OPEN", "REOPENED"].includes(period.status))
+      .slice(0, 3)
+      .map((period) => ({
+        id: period.id,
+        name: period.name,
+        range: `${formatDate(period.periodStart)} - ${formatDate(period.periodEnd)}`,
+      })),
     queue: [
       ...(data?.salesInvoices ?? [])
         .filter((invoice) => invoice.status !== "POSTED")
@@ -542,7 +896,10 @@ function buildFinanceView(data: FinanceData | null) {
         })),
     ].slice(0, 7),
     receivableBuckets: agingBuckets(data?.receivables, currency),
-    totalCredits: formatMoney(data?.trialBalance.totalCreditMinor ?? 0, currency),
+    totalCredits: formatMoney(
+      data?.trialBalance.totalCreditMinor ?? 0,
+      currency,
+    ),
     totalDebits: formatMoney(data?.trialBalance.totalDebitMinor ?? 0, currency),
     totalPayables: formatMoney(totalPayables, currency),
     totalReceivables: formatMoney(totalReceivables, currency),
@@ -593,15 +950,21 @@ function AgingPanel({
 }
 
 function ActivityPanel({
+  onJournalAction,
   rows,
+  running = false,
   title,
 }: {
+  onJournalAction?: (journalId: string, action: "post" | "reverse") => void;
   rows: Array<{
+    action?: "post" | "reverse";
     amount: string;
+    journalId?: string;
     meta: string;
     reference: string;
     tone: "in" | "out";
   }>;
+  running?: boolean;
   title: string;
 }) {
   return (
@@ -633,7 +996,19 @@ function ActivityPanel({
                 <strong className="block">{row.reference}</strong>
                 <span className="text-[var(--muted)]">{row.meta}</span>
               </div>
-              <strong>{row.amount}</strong>
+              <div className="flex items-center justify-end gap-2">
+                <strong>{row.amount}</strong>
+                {row.action && row.journalId && onJournalAction ? (
+                  <button
+                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                    disabled={running}
+                    onClick={() => onJournalAction(row.journalId!, row.action!)}
+                    type="button"
+                  >
+                    {row.action === "post" ? "Post" : "Reverse"}
+                  </button>
+                ) : null}
+              </div>
             </div>
           ))}
         </div>
@@ -647,9 +1022,65 @@ function ActivityPanel({
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[10px] bg-[rgb(16_20_15_/_4%)] p-3">
-      <span className="block text-xs font-bold text-[var(--muted)]">{label}</span>
+      <span className="block text-xs font-bold text-[var(--muted)]">
+        {label}
+      </span>
       <strong className="mt-1 block">{value}</strong>
     </div>
+  );
+}
+
+function FormField({
+  label,
+  onChange,
+  type = "text",
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  type?: "date" | "number" | "text";
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <input
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        step={type === "number" ? "0.01" : undefined}
+        type={type}
+        value={value}
+      />
+    </label>
+  );
+}
+
+function FormSelect({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  options: Array<{ label: string; value: string }>;
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <select
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -703,10 +1134,57 @@ function RiskPill({
   };
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-bold ${styles[severity]}`}>
+    <span
+      className={`rounded-full px-3 py-1 text-xs font-bold ${styles[severity]}`}
+    >
       {state}
     </span>
   );
+}
+
+async function loadFinance(accessToken: string): Promise<FinanceData> {
+  const [
+    periods,
+    journals,
+    trialBalance,
+    bankStatements,
+    receivables,
+    payables,
+    salesInvoices,
+    bills,
+    salesPayments,
+    supplierPayments,
+    usage,
+    chartAccounts,
+  ] = await Promise.all([
+    ordraApi.accountingPeriods(accessToken),
+    ordraApi.financeJournals(accessToken),
+    ordraApi.trialBalance(accessToken),
+    ordraApi.bankStatements(accessToken),
+    ordraApi.salesReceivablesAging(accessToken),
+    ordraApi.payablesAging(accessToken),
+    ordraApi.salesInvoices(accessToken),
+    ordraApi.supplierBills(accessToken),
+    ordraApi.salesPayments(accessToken),
+    ordraApi.supplierPayments(accessToken),
+    ordraApi.usageSummary(accessToken),
+    ordraApi.masterDataChartAccounts(accessToken),
+  ]);
+
+  return {
+    bankStatements,
+    bills,
+    chartAccounts,
+    journals,
+    payables,
+    periods,
+    receivables,
+    salesInvoices,
+    salesPayments,
+    supplierPayments,
+    trialBalance,
+    usage,
+  };
 }
 
 function agingBuckets(
@@ -769,4 +1247,30 @@ function humanize(value: string) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function suggestedJournalReference() {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `MJ-${date}-${time}`;
+}
+
+function suggestedReversalReference() {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `REV-${date}-${time}`;
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return fallback;
 }

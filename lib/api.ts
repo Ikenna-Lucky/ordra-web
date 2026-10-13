@@ -1192,6 +1192,12 @@ export type AccountingPeriod = {
   updatedAt: string;
 };
 
+export type CreateAccountingPeriodRequest = {
+  name: string;
+  periodEnd: string;
+  periodStart: string;
+};
+
 export type Journal = {
   id: string;
   reference: string;
@@ -1222,6 +1228,24 @@ export type Journal = {
       name: string;
     } | null;
   }>;
+};
+
+export type CreateManualJournalRequest = {
+  journalDate: string;
+  lines: Array<{
+    accountId: string;
+    creditMinor?: number;
+    debitMinor?: number;
+    memo?: string;
+  }>;
+  memo?: string;
+  reference: string;
+};
+
+export type ReverseJournalRequest = {
+  reason: string;
+  reference: string;
+  reversalDate?: string;
 };
 
 export type TrialBalance = {
@@ -1917,8 +1941,43 @@ export const ordraApi = {
     }),
   accountingPeriods: (accessToken: string) =>
     apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),
+  createAccountingPeriod: (
+    accessToken: string,
+    body: CreateAccountingPeriodRequest,
+  ) =>
+    apiFetch<AccountingPeriod>("/finance/periods", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  lockAccountingPeriod: (accessToken: string, periodId: string) =>
+    apiFetch<AccountingPeriod>(`/finance/periods/${periodId}/lock`, {
+      accessToken,
+      method: "POST",
+    }),
   financeJournals: (accessToken: string) =>
     apiFetch<Journal[]>("/finance/journals", { accessToken }),
+  createManualJournal: (accessToken: string, body: CreateManualJournalRequest) =>
+    apiFetch<Journal>("/finance/journals/manual", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  postJournal: (accessToken: string, journalId: string) =>
+    apiFetch<Journal>(`/finance/journals/${journalId}/post`, {
+      accessToken,
+      method: "POST",
+    }),
+  reverseJournal: (
+    accessToken: string,
+    journalId: string,
+    body: ReverseJournalRequest,
+  ) =>
+    apiFetch<Journal>(`/finance/journals/${journalId}/reverse`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   trialBalance: (accessToken: string, query?: ApiFetchOptions["query"]) =>
     apiFetch<TrialBalance>("/finance/reports/trial-balance", {
       accessToken,

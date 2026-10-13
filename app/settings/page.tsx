@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  CreditCard,
+  FileText,
   Globe2,
+  HardDriveDownload,
   KeyRound,
   Landmark,
   ListChecks,
@@ -23,10 +26,20 @@ import {
   AccessPermission,
   AccessRole,
   CurrentUserContext,
+  DocumentRender,
+  DocumentTemplate,
+  EmailDispatch,
+  ExportJob,
   MasterDataBankAccount,
   MasterDataChartAccount,
   MasterDataTaxCode,
   IdentityMember,
+  NotificationItem,
+  NotificationPreference,
+  PlatformSubscriptionInvoice,
+  RetentionPolicy,
+  SupportAccessGrant,
+  TenantSubscription,
   TenantHealthSummary,
   TenantMarketSettings,
   TenantStructure,
@@ -39,15 +52,26 @@ const displayFont =
 
 type SettingsData = {
   context: CurrentUserContext;
+  documentRenders: DocumentRender[];
+  documentTemplates: DocumentTemplate[];
+  emailDispatches: EmailDispatch[];
+  exportJobs: ExportJob[];
   health: TenantHealthSummary;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
+  currentSubscription: TenantSubscription | null;
   members: IdentityMember[];
+  notifications: NotificationItem[];
+  notificationPreferences: NotificationPreference[];
+  unreadNotificationCount: number;
   market: TenantMarketSettings;
   permissions: AccessPermission[];
   roles: AccessRole[];
   structure: TenantStructure;
+  supportAccessGrants: SupportAccessGrant[];
+  retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
+  platformInvoices: PlatformSubscriptionInvoice[];
 };
 
 type MarketForm = {
@@ -108,11 +132,61 @@ type FinanceSetupForm = {
   taxType: string;
 };
 
+type DocumentTemplateForm = {
+  contentTitle: string;
+  documentType: string;
+  isDefault: boolean;
+  name: string;
+  version: string;
+};
+
+type DocumentRenderForm = {
+  entityId: string;
+  entityType: string;
+};
+
+type TenantExportForm = {
+  includeFiles: boolean;
+  reason: string;
+};
+
+type SupportAccessForm = {
+  expiresAt: string;
+  reason: string;
+  supportOperatorEmail: string;
+};
+
+type RetentionForm = {
+  isEnabled: boolean;
+  legalHold: boolean;
+  notes: string;
+  retainForDays: string;
+  subject: string;
+};
+
+type EmailDispatchForm = {
+  bodyText: string;
+  entityId: string;
+  entityType: string;
+  recipientEmail: string;
+  subject: string;
+};
+
+type NotificationPreferenceForm = {
+  emailEnabled: boolean;
+  inAppEnabled: boolean;
+  notificationType: string;
+};
+
 type SettingsPanel =
   | "workspace"
   | "market"
   | "structure"
   | "finance"
+  | "documents"
+  | "operations"
+  | "communications"
+  | "billing"
   | "access"
   | "health";
 
@@ -148,6 +222,52 @@ const emptyFinanceSetupForm: FinanceSetupForm = {
   taxType: "VAT",
 };
 
+const emptyDocumentTemplateForm: DocumentTemplateForm = {
+  contentTitle: "",
+  documentType: "INVOICE",
+  isDefault: false,
+  name: "",
+  version: "1",
+};
+
+const emptyDocumentRenderForm: DocumentRenderForm = {
+  entityId: "",
+  entityType: "INVOICE",
+};
+
+const emptyTenantExportForm: TenantExportForm = {
+  includeFiles: true,
+  reason: "",
+};
+
+const emptySupportAccessForm: SupportAccessForm = {
+  expiresAt: "",
+  reason: "",
+  supportOperatorEmail: "",
+};
+
+const emptyRetentionForm: RetentionForm = {
+  isEnabled: true,
+  legalHold: false,
+  notes: "",
+  retainForDays: "365",
+  subject: "AUDIT_EVENTS",
+};
+
+const emptyEmailDispatchForm: EmailDispatchForm = {
+  bodyText: "",
+  entityId: "",
+  entityType: "",
+  recipientEmail: "",
+  subject: "",
+};
+
+const emptyNotificationPreferenceForm: NotificationPreferenceForm = {
+  emailEnabled: false,
+  inAppEnabled: true,
+  notificationType: "APPROVAL_NEEDED",
+};
+
 const settingsPanels: Array<{
   detail: string;
   Icon: LucideIcon;
@@ -179,6 +299,30 @@ const settingsPanels: Array<{
     label: "Finance setup",
   },
   {
+    detail: "Templates, render jobs, document output",
+    Icon: FileText,
+    key: "documents",
+    label: "Documents",
+  },
+  {
+    detail: "Exports, support grants, retention",
+    Icon: HardDriveDownload,
+    key: "operations",
+    label: "Operations",
+  },
+  {
+    detail: "Inbox, preferences, email jobs",
+    Icon: ReceiptText,
+    key: "communications",
+    label: "Communications",
+  },
+  {
+    detail: "Plan, invoices, payment status",
+    Icon: CreditCard,
+    key: "billing",
+    label: "Billing",
+  },
+  {
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
@@ -206,13 +350,43 @@ export default function SettingsPage() {
     | "creating-role"
     | "creating-tax-code"
     | "creating-branch"
+    | "creating-document-template"
     | "creating-warehouse"
     | "disabling-member"
     | "granting-permission"
     | "idle"
     | "inviting-member"
+    | "archiving-document-template"
+    | "requesting-tenant-export"
+    | "requesting-document-render"
+    | "creating-support-grant"
+    | "revoking-support-grant"
+    | "saving-retention-policy"
+    | "marking-notification"
+    | "saving-notification-preference"
+    | "requesting-email-dispatch"
+    | "creating-payment-link"
+    | "verifying-payment"
     | "saving-market"
+    | "updating-document-template"
   >("idle");
+  const [documentRenderForm, setDocumentRenderForm] =
+    useState<DocumentRenderForm>(emptyDocumentRenderForm);
+  const [documentTemplateForm, setDocumentTemplateForm] =
+    useState<DocumentTemplateForm>(emptyDocumentTemplateForm);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
+    null,
+  );
+  const [tenantExportForm, setTenantExportForm] =
+    useState<TenantExportForm>(emptyTenantExportForm);
+  const [supportAccessForm, setSupportAccessForm] =
+    useState<SupportAccessForm>(emptySupportAccessForm);
+  const [retentionForm, setRetentionForm] =
+    useState<RetentionForm>(emptyRetentionForm);
+  const [emailDispatchForm, setEmailDispatchForm] =
+    useState<EmailDispatchForm>(emptyEmailDispatchForm);
+  const [notificationPreferenceForm, setNotificationPreferenceForm] =
+    useState<NotificationPreferenceForm>(emptyNotificationPreferenceForm);
   const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
   const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
     emptyFinanceSetupForm,
@@ -283,6 +457,19 @@ export default function SettingsPage() {
         settings.chartAccounts.find((account) => account.isPosting)?.id ||
         "",
     }));
+    setNotificationPreferenceForm((current) => {
+      const preference = settings.notificationPreferences.find(
+        (item) => item.notificationType === current.notificationType,
+      );
+
+      return preference
+        ? {
+            ...current,
+            emailEnabled: preference.emailEnabled,
+            inAppEnabled: preference.inAppEnabled,
+          }
+        : current;
+    });
   }
 
   useEffect(() => {
@@ -517,6 +704,391 @@ export default function SettingsPage() {
       setMessage("Bank account created.");
     } catch (error) {
       setMessage(errorMessage(error, "Bank account could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  function editDocumentTemplate(template: DocumentTemplate) {
+    setEditingTemplateId(template.id);
+    setDocumentTemplateForm({
+      contentTitle:
+        typeof template.contentJson?.title === "string"
+          ? template.contentJson.title
+          : "",
+      documentType: template.documentType,
+      isDefault: template.isDefault,
+      name: template.name,
+      version: String(template.version),
+    });
+  }
+
+  function resetDocumentTemplateForm() {
+    setEditingTemplateId(null);
+    setDocumentTemplateForm(emptyDocumentTemplateForm);
+  }
+
+  async function saveDocumentTemplate() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      editingTemplateId ? "updating-document-template" : "creating-document-template",
+    );
+    setMessage("");
+
+    try {
+      const body = {
+        content: documentTemplateForm.contentTitle.trim()
+          ? { title: documentTemplateForm.contentTitle.trim() }
+          : {},
+        documentType: documentTemplateForm.documentType,
+        isDefault: documentTemplateForm.isDefault,
+        name: documentTemplateForm.name.trim(),
+        version: Number(documentTemplateForm.version || 1),
+      };
+
+      if (editingTemplateId) {
+        await ordraApi.updateDocumentTemplate(
+          session.accessToken,
+          editingTemplateId,
+          body,
+        );
+      } else {
+        await ordraApi.createDocumentTemplate(session.accessToken, body);
+      }
+      await refreshSettings(session.accessToken);
+      resetDocumentTemplateForm();
+      setMessage(
+        editingTemplateId
+          ? "Document template updated."
+          : "Document template created.",
+      );
+    } catch (error) {
+      setMessage(errorMessage(error, "Document template could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function archiveDocumentTemplate(templateId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("archiving-document-template");
+    setMessage("");
+
+    try {
+      await ordraApi.archiveDocumentTemplate(session.accessToken, templateId);
+      await refreshSettings(session.accessToken);
+      if (editingTemplateId === templateId) {
+        resetDocumentTemplateForm();
+      }
+      setMessage("Document template archived.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Document template could not be archived."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestDocumentRender() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-document-render");
+    setMessage("");
+
+    try {
+      await ordraApi.requestDocumentRender(session.accessToken, {
+        entityId: documentRenderForm.entityId.trim(),
+        entityType: documentRenderForm.entityType,
+      });
+      await refreshSettings(session.accessToken);
+      setDocumentRenderForm((current) => ({ ...current, entityId: "" }));
+      setMessage("Document render queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Document render could not be queued."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestTenantExport() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-tenant-export");
+    setMessage("");
+
+    try {
+      await ordraApi.requestTenantExport(session.accessToken, {
+        includeFiles: tenantExportForm.includeFiles,
+        reason: tenantExportForm.reason.trim() || undefined,
+      });
+      await refreshSettings(session.accessToken);
+      setTenantExportForm(emptyTenantExportForm);
+      setMessage("Tenant export queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Tenant export could not be queued."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createSupportAccessGrant() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-support-grant");
+    setMessage("");
+
+    try {
+      await ordraApi.createSupportAccessGrant(session.accessToken, {
+        expiresAt: supportAccessForm.expiresAt,
+        reason: supportAccessForm.reason.trim(),
+        supportOperatorEmail:
+          supportAccessForm.supportOperatorEmail.trim() || undefined,
+      });
+      await refreshSettings(session.accessToken);
+      setSupportAccessForm(emptySupportAccessForm);
+      setMessage("Support access grant created.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Support access grant could not be created."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function revokeSupportAccessGrant(grantId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("revoking-support-grant");
+    setMessage("");
+
+    try {
+      await ordraApi.revokeSupportAccessGrant(session.accessToken, grantId, {
+        reason: "Revoked from operations settings.",
+      });
+      await refreshSettings(session.accessToken);
+      setMessage("Support access grant revoked.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Support access grant could not be revoked."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function saveRetentionPolicy() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-retention-policy");
+    setMessage("");
+
+    try {
+      await ordraApi.upsertRetentionPolicy(session.accessToken, {
+        isEnabled: retentionForm.isEnabled,
+        legalHold: retentionForm.legalHold,
+        notes: retentionForm.notes.trim() || undefined,
+        retainForDays: Number(retentionForm.retainForDays),
+        subject: retentionForm.subject,
+      });
+      await refreshSettings(session.accessToken);
+      setRetentionForm((current) => ({ ...current, notes: "" }));
+      setMessage("Retention policy saved.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Retention policy could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function saveNotificationPreference() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-notification-preference");
+    setMessage("");
+
+    try {
+      await ordraApi.updateNotificationPreference(session.accessToken, {
+        emailEnabled: notificationPreferenceForm.emailEnabled,
+        inAppEnabled: notificationPreferenceForm.inAppEnabled,
+        notificationType: notificationPreferenceForm.notificationType,
+      });
+      await refreshSettings(session.accessToken);
+      setMessage("Notification preference saved.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Notification preference could not be saved."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function markNotificationRead(notificationId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("marking-notification");
+    setMessage("");
+
+    try {
+      await ordraApi.markNotificationRead(session.accessToken, notificationId);
+      await refreshSettings(session.accessToken);
+      setMessage("Notification marked read.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Notification could not be marked read."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("marking-notification");
+    setMessage("");
+
+    try {
+      await ordraApi.markAllNotificationsRead(session.accessToken);
+      await refreshSettings(session.accessToken);
+      setMessage("All notifications marked read.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Notifications could not be marked read."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestEmailDispatch() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-email-dispatch");
+    setMessage("");
+
+    try {
+      await ordraApi.requestEmailDispatch(session.accessToken, {
+        bodyText: emailDispatchForm.bodyText,
+        entityId: emailDispatchForm.entityId.trim() || undefined,
+        entityType: emailDispatchForm.entityType.trim() || undefined,
+        recipientEmail: emailDispatchForm.recipientEmail.trim(),
+        subject: emailDispatchForm.subject.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setEmailDispatchForm(emptyEmailDispatchForm);
+      setMessage("Email dispatch queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Email dispatch could not be queued."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createPaymentLink(invoiceId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-payment-link");
+    setMessage("");
+
+    try {
+      const link = await ordraApi.initializePlatformInvoicePayment(
+        session.accessToken,
+        invoiceId,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage(`Payment link ready: ${link.authorizationUrl}`);
+    } catch (error) {
+      setMessage(errorMessage(error, "Payment link could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function verifyInvoicePayment(invoiceId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("verifying-payment");
+    setMessage("");
+
+    try {
+      const result = await ordraApi.verifyPlatformInvoicePayment(
+        session.accessToken,
+        invoiceId,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage(
+        result.confirmed
+          ? "Subscription payment confirmed."
+          : `Payment checked: ${result.status}.`,
+      );
+    } catch (error) {
+      setMessage(errorMessage(error, "Payment could not be verified."));
     } finally {
       setFormState("idle");
     }
@@ -991,6 +1563,64 @@ export default function SettingsPage() {
               financeSetupForm={financeSetupForm}
               formState={formState}
               setFinanceSetupForm={setFinanceSetupForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "documents" ? (
+            <DocumentsPanel
+              archiveDocumentTemplate={archiveDocumentTemplate}
+              documentRenderForm={documentRenderForm}
+              documentTemplateForm={documentTemplateForm}
+              editDocumentTemplate={editDocumentTemplate}
+              editingTemplateId={editingTemplateId}
+              formState={formState}
+              requestDocumentRender={requestDocumentRender}
+              resetDocumentTemplateForm={resetDocumentTemplateForm}
+              saveDocumentTemplate={saveDocumentTemplate}
+              setDocumentRenderForm={setDocumentRenderForm}
+              setDocumentTemplateForm={setDocumentTemplateForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "operations" ? (
+            <OperationsPanel
+              createSupportAccessGrant={createSupportAccessGrant}
+              formState={formState}
+              requestTenantExport={requestTenantExport}
+              retentionForm={retentionForm}
+              revokeSupportAccessGrant={revokeSupportAccessGrant}
+              saveRetentionPolicy={saveRetentionPolicy}
+              setRetentionForm={setRetentionForm}
+              setSupportAccessForm={setSupportAccessForm}
+              setTenantExportForm={setTenantExportForm}
+              supportAccessForm={supportAccessForm}
+              tenantExportForm={tenantExportForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "communications" ? (
+            <CommunicationsPanel
+              emailDispatchForm={emailDispatchForm}
+              formState={formState}
+              markAllNotificationsRead={markAllNotificationsRead}
+              markNotificationRead={markNotificationRead}
+              notificationPreferenceForm={notificationPreferenceForm}
+              requestEmailDispatch={requestEmailDispatch}
+              saveNotificationPreference={saveNotificationPreference}
+              setEmailDispatchForm={setEmailDispatchForm}
+              setNotificationPreferenceForm={setNotificationPreferenceForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "billing" ? (
+            <BillingPanel
+              createPaymentLink={createPaymentLink}
+              formState={formState}
+              verifyInvoicePayment={verifyInvoicePayment}
               view={view}
             />
           ) : null}
@@ -1762,6 +2392,951 @@ function FinanceSetupPanel({
   );
 }
 
+function DocumentsPanel({
+  archiveDocumentTemplate,
+  documentRenderForm,
+  documentTemplateForm,
+  editDocumentTemplate,
+  editingTemplateId,
+  formState,
+  requestDocumentRender,
+  resetDocumentTemplateForm,
+  saveDocumentTemplate,
+  setDocumentRenderForm,
+  setDocumentTemplateForm,
+  view,
+}: {
+  archiveDocumentTemplate: (templateId: string) => void;
+  documentRenderForm: DocumentRenderForm;
+  documentTemplateForm: DocumentTemplateForm;
+  editDocumentTemplate: (template: DocumentTemplate) => void;
+  editingTemplateId: string | null;
+  formState: string;
+  requestDocumentRender: () => void;
+  resetDocumentTemplateForm: () => void;
+  saveDocumentTemplate: () => void;
+  setDocumentRenderForm: Dispatch<SetStateAction<DocumentRenderForm>>;
+  setDocumentTemplateForm: Dispatch<SetStateAction<DocumentTemplateForm>>;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.documentMeta} title="Document output control">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-base font-semibold">
+                  Document template
+                </h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Configure the active layout intent used by render workers.
+                </p>
+              </div>
+              {editingTemplateId ? (
+                <button
+                  className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)]"
+                  onClick={resetDocumentTemplateForm}
+                  type="button"
+                >
+                  New
+                </button>
+              ) : null}
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Template name"
+                onChange={(value) =>
+                  setDocumentTemplateForm((current) => ({
+                    ...current,
+                    name: value,
+                  }))
+                }
+                value={documentTemplateForm.name}
+              />
+              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                <FormSelect
+                  label="Document type"
+                  onChange={(value) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      documentType: value,
+                    }))
+                  }
+                  options={view.documentTypeOptions}
+                  value={documentTemplateForm.documentType}
+                />
+                <FormField
+                  label="Version"
+                  onChange={(value) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      version: value,
+                    }))
+                  }
+                  value={documentTemplateForm.version}
+                />
+              </div>
+              <FormField
+                label="Document title"
+                onChange={(value) =>
+                  setDocumentTemplateForm((current) => ({
+                    ...current,
+                    contentTitle: value,
+                  }))
+                }
+                value={documentTemplateForm.contentTitle}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={documentTemplateForm.isDefault}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      isDefault: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Default for this document type
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !documentTemplateForm.name.trim() ||
+                  Number(documentTemplateForm.version) < 1
+                }
+                onClick={saveDocumentTemplate}
+                type="button"
+              >
+                {formState === "creating-document-template" ||
+                formState === "updating-document-template"
+                  ? "Saving"
+                  : editingTemplateId
+                    ? "Update template"
+                    : "Create template"}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Request render</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Queue a document output for an invoice, order, receipt, or dispatch.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormSelect
+                label="Source type"
+                onChange={(value) =>
+                  setDocumentRenderForm((current) => ({
+                    ...current,
+                    entityType: value,
+                  }))
+                }
+                options={view.documentTypeOptions}
+                value={documentRenderForm.entityType}
+              />
+              <FormField
+                label="Source record ID"
+                onChange={(value) =>
+                  setDocumentRenderForm((current) => ({
+                    ...current,
+                    entityId: value,
+                  }))
+                }
+                value={documentRenderForm.entityId}
+              />
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" || !documentRenderForm.entityId.trim()
+                }
+                onClick={requestDocumentRender}
+                type="button"
+              >
+                {formState === "requesting-document-render"
+                  ? "Queueing"
+                  : "Queue render"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,0.54fr)_minmax(0,0.46fr)] gap-4 max-[1120px]:grid-cols-1">
+          <DocumentList
+            archiveDocumentTemplate={archiveDocumentTemplate}
+            editDocumentTemplate={editDocumentTemplate}
+            formState={formState}
+            templates={view.documentTemplateRows}
+          />
+          <RenderList renders={view.documentRenderRows} />
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+function DocumentList({
+  archiveDocumentTemplate,
+  editDocumentTemplate,
+  formState,
+  templates,
+}: {
+  archiveDocumentTemplate: (templateId: string) => void;
+  editDocumentTemplate: (template: DocumentTemplate) => void;
+  formState: string;
+  templates: ReturnType<typeof buildSettingsView>["documentTemplateRows"];
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">Active templates</h3>
+      {templates.length > 0 ? (
+        <div className="grid gap-2">
+          {templates.map((template) => (
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+              key={template.id}
+            >
+              <div>
+                <strong className="block">{template.name}</strong>
+                <span className="text-[var(--muted)]">
+                  {template.documentType} - v{template.version} -{" "}
+                  {template.isDefault ? "Default" : "Optional"}
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+                <button
+                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={formState !== "idle"}
+                  onClick={() => editDocumentTemplate(template.raw)}
+                  type="button"
+                >
+                  Edit
+                </button>
+                <button
+                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={formState !== "idle"}
+                  onClick={() => archiveDocumentTemplate(template.id)}
+                  type="button"
+                >
+                  Archive
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message="Document templates will appear here after setup." />
+      )}
+    </section>
+  );
+}
+
+function RenderList({
+  renders,
+}: {
+  renders: ReturnType<typeof buildSettingsView>["documentRenderRows"];
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">Recent renders</h3>
+      {renders.length > 0 ? (
+        <div className="grid gap-2">
+          {renders.map((render) => (
+            <div
+              className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+              key={render.id}
+            >
+              <div className="mb-2 flex items-start justify-between gap-3">
+                <div>
+                  <strong className="block">{render.entityType}</strong>
+                  <span className="text-[var(--muted)]">{render.entityId}</span>
+                </div>
+                <StatusPill state={render.status} />
+              </div>
+              <span className="text-[var(--muted)]">
+                {render.fileName ?? "No file yet"} - {render.createdAt}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message="Queued and rendered documents will appear here." />
+      )}
+    </section>
+  );
+}
+
+function OperationsPanel({
+  createSupportAccessGrant,
+  formState,
+  requestTenantExport,
+  retentionForm,
+  revokeSupportAccessGrant,
+  saveRetentionPolicy,
+  setRetentionForm,
+  setSupportAccessForm,
+  setTenantExportForm,
+  supportAccessForm,
+  tenantExportForm,
+  view,
+}: {
+  createSupportAccessGrant: () => void;
+  formState: string;
+  requestTenantExport: () => void;
+  retentionForm: RetentionForm;
+  revokeSupportAccessGrant: (grantId: string) => void;
+  saveRetentionPolicy: () => void;
+  setRetentionForm: Dispatch<SetStateAction<RetentionForm>>;
+  setSupportAccessForm: Dispatch<SetStateAction<SupportAccessForm>>;
+  setTenantExportForm: Dispatch<SetStateAction<TenantExportForm>>;
+  supportAccessForm: SupportAccessForm;
+  tenantExportForm: TenantExportForm;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.operationsMeta} title="Operational controls">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Tenant export</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Queue a portability export for compliance, backup, or migration.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Reason"
+                onChange={(value) =>
+                  setTenantExportForm((current) => ({
+                    ...current,
+                    reason: value,
+                  }))
+                }
+                value={tenantExportForm.reason}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={tenantExportForm.includeFiles}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setTenantExportForm((current) => ({
+                      ...current,
+                      includeFiles: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Include stored files
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={formState !== "idle"}
+                onClick={requestTenantExport}
+                type="button"
+              >
+                {formState === "requesting-tenant-export"
+                  ? "Queueing"
+                  : "Queue tenant export"}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Support access</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Grant temporary support visibility with an explicit expiry.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Support email"
+                onChange={(value) =>
+                  setSupportAccessForm((current) => ({
+                    ...current,
+                    supportOperatorEmail: value,
+                  }))
+                }
+                value={supportAccessForm.supportOperatorEmail}
+              />
+              <label className="grid gap-1 text-sm">
+                <span className="font-semibold text-[var(--muted)]">
+                  Expires at
+                </span>
+                <input
+                  className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+                  onChange={(event) =>
+                    setSupportAccessForm((current) => ({
+                      ...current,
+                      expiresAt: event.target.value,
+                    }))
+                  }
+                  type="datetime-local"
+                  value={supportAccessForm.expiresAt}
+                />
+              </label>
+              <FormField
+                label="Reason"
+                onChange={(value) =>
+                  setSupportAccessForm((current) => ({
+                    ...current,
+                    reason: value,
+                  }))
+                }
+                value={supportAccessForm.reason}
+              />
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !supportAccessForm.expiresAt ||
+                  !supportAccessForm.reason.trim()
+                }
+                onClick={createSupportAccessGrant}
+                type="button"
+              >
+                {formState === "creating-support-grant"
+                  ? "Granting"
+                  : "Grant access"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Retention policy</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Set how long operational records are retained.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormSelect
+                label="Subject"
+                onChange={(value) =>
+                  setRetentionForm((current) => ({
+                    ...current,
+                    subject: value,
+                  }))
+                }
+                options={view.retentionSubjectOptions}
+                value={retentionForm.subject}
+              />
+              <FormField
+                label="Retain for days"
+                onChange={(value) =>
+                  setRetentionForm((current) => ({
+                    ...current,
+                    retainForDays: value,
+                  }))
+                }
+                value={retentionForm.retainForDays}
+              />
+              <FormField
+                label="Notes"
+                onChange={(value) =>
+                  setRetentionForm((current) => ({
+                    ...current,
+                    notes: value,
+                  }))
+                }
+                value={retentionForm.notes}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={retentionForm.isEnabled}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setRetentionForm((current) => ({
+                      ...current,
+                      isEnabled: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Policy enabled
+              </label>
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={retentionForm.legalHold}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setRetentionForm((current) => ({
+                      ...current,
+                      legalHold: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Legal hold
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  Number(retentionForm.retainForDays) < 30
+                }
+                onClick={saveRetentionPolicy}
+                type="button"
+              >
+                {formState === "saving-retention-policy"
+                  ? "Saving"
+                  : "Save policy"}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4">
+            <OperationList
+              empty="Exports will appear after a tenant export is queued."
+              rows={view.exportRows}
+              title="Recent exports"
+            />
+            <SupportGrantList
+              formState={formState}
+              revokeSupportAccessGrant={revokeSupportAccessGrant}
+              rows={view.supportGrantRows}
+            />
+            <OperationList
+              empty="Retention policies will appear after one is saved."
+              rows={view.retentionRows}
+              title="Retention policies"
+            />
+          </div>
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+function OperationList({
+  empty,
+  rows,
+  title,
+}: {
+  empty: string;
+  rows: Array<{ detail: string; id: string; meta: string; title: string }>;
+  title: string;
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">{title}</h3>
+      {rows.length > 0 ? (
+        <div className="grid gap-2">
+          {rows.map((row) => (
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+              key={row.id}
+            >
+              <div>
+                <strong className="block">{row.title}</strong>
+                <span className="text-[var(--muted)]">{row.detail}</span>
+              </div>
+              <StatusPill state={row.meta} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message={empty} />
+      )}
+    </section>
+  );
+}
+
+function SupportGrantList({
+  formState,
+  revokeSupportAccessGrant,
+  rows,
+}: {
+  formState: string;
+  revokeSupportAccessGrant: (grantId: string) => void;
+  rows: Array<{
+    detail: string;
+    id: string;
+    meta: string;
+    status: string;
+    title: string;
+  }>;
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">Support grants</h3>
+      {rows.length > 0 ? (
+        <div className="grid gap-2">
+          {rows.map((row) => (
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+              key={row.id}
+            >
+              <div>
+                <strong className="block">{row.title}</strong>
+                <span className="text-[var(--muted)]">{row.detail}</span>
+              </div>
+              <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
+                <StatusPill state={row.meta} />
+                {row.status === "ACTIVE" ? (
+                  <button
+                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                    disabled={formState !== "idle"}
+                    onClick={() => revokeSupportAccessGrant(row.id)}
+                    type="button"
+                  >
+                    Revoke
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message="Support grants will appear after one is created." />
+      )}
+    </section>
+  );
+}
+
+function CommunicationsPanel({
+  emailDispatchForm,
+  formState,
+  markAllNotificationsRead,
+  markNotificationRead,
+  notificationPreferenceForm,
+  requestEmailDispatch,
+  saveNotificationPreference,
+  setEmailDispatchForm,
+  setNotificationPreferenceForm,
+  view,
+}: {
+  emailDispatchForm: EmailDispatchForm;
+  formState: string;
+  markAllNotificationsRead: () => void;
+  markNotificationRead: (notificationId: string) => void;
+  notificationPreferenceForm: NotificationPreferenceForm;
+  requestEmailDispatch: () => void;
+  saveNotificationPreference: () => void;
+  setEmailDispatchForm: Dispatch<SetStateAction<EmailDispatchForm>>;
+  setNotificationPreferenceForm: Dispatch<
+    SetStateAction<NotificationPreferenceForm>
+  >;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.communicationMeta} title="Communication controls">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-base font-semibold">Notifications</h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Inbox items for approvals, jobs, documents, and alerts.
+                </p>
+              </div>
+              <button
+                className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                disabled={formState !== "idle" || view.unreadNotificationCount === 0}
+                onClick={markAllNotificationsRead}
+                type="button"
+              >
+                Mark all read
+              </button>
+            </div>
+            {view.notificationRows.length > 0 ? (
+              <div className="grid gap-2">
+                {view.notificationRows.map((notification) => (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                    key={notification.id}
+                  >
+                    <div>
+                      <strong className="block">{notification.title}</strong>
+                      <span className="text-[var(--muted)]">
+                        {notification.body}
+                      </span>
+                      <span className="mt-1 block text-xs font-bold text-[var(--muted)]">
+                        {notification.type} - {notification.createdAt}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
+                      <StatusPill state={notification.state} />
+                      {!notification.read ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={formState !== "idle"}
+                          onClick={() => markNotificationRead(notification.id)}
+                          type="button"
+                        >
+                          Read
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState message="Notifications will appear here when workflows need attention." />
+            )}
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Email dispatch</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Queue a tenant email through the audited dispatch worker.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Recipient"
+                onChange={(value) =>
+                  setEmailDispatchForm((current) => ({
+                    ...current,
+                    recipientEmail: value,
+                  }))
+                }
+                value={emailDispatchForm.recipientEmail}
+              />
+              <FormField
+                label="Subject"
+                onChange={(value) =>
+                  setEmailDispatchForm((current) => ({
+                    ...current,
+                    subject: value,
+                  }))
+                }
+                value={emailDispatchForm.subject}
+              />
+              <FormField
+                label="Body"
+                onChange={(value) =>
+                  setEmailDispatchForm((current) => ({
+                    ...current,
+                    bodyText: value,
+                  }))
+                }
+                value={emailDispatchForm.bodyText}
+              />
+              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                <FormField
+                  label="Entity type"
+                  onChange={(value) =>
+                    setEmailDispatchForm((current) => ({
+                      ...current,
+                      entityType: value,
+                    }))
+                  }
+                  value={emailDispatchForm.entityType}
+                />
+                <FormField
+                  label="Entity ID"
+                  onChange={(value) =>
+                    setEmailDispatchForm((current) => ({
+                      ...current,
+                      entityId: value,
+                    }))
+                  }
+                  value={emailDispatchForm.entityId}
+                />
+              </div>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !emailDispatchForm.recipientEmail.trim() ||
+                  !emailDispatchForm.subject.trim() ||
+                  !emailDispatchForm.bodyText.trim()
+                }
+                onClick={requestEmailDispatch}
+                type="button"
+              >
+                {formState === "requesting-email-dispatch"
+                  ? "Queueing"
+                  : "Queue email"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Preference</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Choose how this user receives one notification class.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormSelect
+                label="Notification type"
+                onChange={(value) => {
+                  const preference = view.preferenceRows.find(
+                    (item) => item.notificationType === value,
+                  );
+                  setNotificationPreferenceForm({
+                    emailEnabled: preference?.emailEnabled ?? false,
+                    inAppEnabled: preference?.inAppEnabled ?? true,
+                    notificationType: value,
+                  });
+                }}
+                options={view.notificationTypeOptions}
+                value={notificationPreferenceForm.notificationType}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={notificationPreferenceForm.inAppEnabled}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setNotificationPreferenceForm((current) => ({
+                      ...current,
+                      inAppEnabled: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                In-app alerts
+              </label>
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={notificationPreferenceForm.emailEnabled}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setNotificationPreferenceForm((current) => ({
+                      ...current,
+                      emailEnabled: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Email alerts
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={formState !== "idle"}
+                onClick={saveNotificationPreference}
+                type="button"
+              >
+                {formState === "saving-notification-preference"
+                  ? "Saving"
+                  : "Save preference"}
+              </button>
+            </div>
+          </div>
+
+          <OperationList
+            empty="Email dispatch jobs will appear after emails are queued."
+            rows={view.emailDispatchRows}
+            title="Recent email dispatches"
+          />
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+function BillingPanel({
+  createPaymentLink,
+  formState,
+  verifyInvoicePayment,
+  view,
+}: {
+  createPaymentLink: (invoiceId: string) => void;
+  formState: string;
+  verifyInvoicePayment: (invoiceId: string) => void;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.billingMeta} title="Subscription billing">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Current plan</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Tenant subscription state and billing period.
+              </p>
+            </div>
+            {view.subscription ? (
+              <div className="grid gap-3">
+                <StatusLine label="Plan" value={view.subscription.plan} />
+                <StatusLine label="Status" value={view.subscription.status} />
+                <StatusLine label="Period" value={view.subscription.period} />
+                <StatusLine label="Price" value={view.subscription.price} />
+              </div>
+            ) : (
+              <EmptyState message="No active subscription record is available for this tenant." />
+            )}
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-base font-semibold">
+                  Subscription invoices
+                </h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Platform invoices and payment confirmation.
+                </p>
+              </div>
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.billingInvoiceRows.length} invoices
+              </span>
+            </div>
+            {view.billingInvoiceRows.length > 0 ? (
+              <div className="grid gap-2">
+                {view.billingInvoiceRows.map((invoice) => (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                    key={invoice.id}
+                  >
+                    <div>
+                      <strong className="block">{invoice.reference}</strong>
+                      <span className="text-[var(--muted)]">
+                        {invoice.amount} - due {invoice.dueDate}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 max-[760px]:justify-start">
+                      <StatusPill state={invoice.status} />
+                      {invoice.canPay ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={formState !== "idle"}
+                          onClick={() => createPaymentLink(invoice.id)}
+                          type="button"
+                        >
+                          Pay link
+                        </button>
+                      ) : null}
+                      {invoice.canVerify ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={formState !== "idle"}
+                          onClick={() => verifyInvoicePayment(invoice.id)}
+                          type="button"
+                        >
+                          Verify
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState message="Subscription invoices will appear after platform billing issues one." />
+            )}
+          </div>
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
 function PanelShell({
   action,
   children,
@@ -1947,6 +3522,18 @@ function buildSettingsView(data: SettingsData | null) {
         value: branch.id,
       })),
     ],
+    billingMeta: data?.currentSubscription
+      ? `${data.currentSubscription.platformPlan.name} / ${humanize(data.currentSubscription.status)}`
+      : "No subscription",
+    billingInvoiceRows: (data?.platformInvoices ?? []).slice(0, 6).map((invoice) => ({
+      amount: formatMoney(invoice.amountMinor, invoice.currencyCode),
+      canPay: !["CONFIRMED_PAID", "CANCELLED"].includes(invoice.status),
+      canVerify: Boolean(invoice.paymentProvider || invoice.paymentCheckoutUrl),
+      dueDate: formatDateTime(invoice.dueDate),
+      id: invoice.id,
+      reference: invoice.reference,
+      status: humanize(invoice.status),
+    })),
     healthRows: [
       {
         danger: failedWork > 0,
@@ -1979,6 +3566,43 @@ function buildSettingsView(data: SettingsData | null) {
       detail: `${account.accountType} / ${account.isPosting ? "Posting" : "Header"}`,
       name: account.name,
     })),
+    documentMeta: `${data?.documentTemplates.length ?? 0} templates / ${data?.documentRenders.length ?? 0} renders`,
+    documentRenderRows: (data?.documentRenders ?? []).slice(0, 5).map((render) => ({
+      createdAt: formatDateTime(render.createdAt),
+      entityId: render.entityId,
+      entityType: humanize(render.entityType),
+      fileName: render.file?.filename,
+      id: render.id,
+      status: humanize(render.status),
+    })),
+    documentTemplateRows: (data?.documentTemplates ?? []).map((template) => ({
+      documentType: humanize(template.documentType),
+      id: template.id,
+      isDefault: template.isDefault,
+      name: template.name,
+      raw: template,
+      version: template.version,
+    })),
+    documentTypeOptions: [
+      "INVOICE",
+      "CREDIT_NOTE",
+      "PURCHASE_ORDER",
+      "PURCHASE_RECEIPT",
+      "DISPATCH",
+    ].map((value) => ({ label: humanize(value), value })),
+    communicationMeta: `${data?.unreadNotificationCount ?? 0} unread / ${data?.emailDispatches.length ?? 0} email jobs`,
+    emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
+      detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
+      id: email.id,
+      meta: humanize(email.status),
+      title: email.subject,
+    })),
+    exportRows: (data?.exportJobs ?? []).slice(0, 4).map((job) => ({
+      detail: `${humanize(job.exportType)} - ${formatDateTime(job.createdAt)}`,
+      id: job.id,
+      meta: humanize(job.status),
+      title: job.subject,
+    })),
     financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
     ledgerAccountOptionsWithBlank: [
       { label: "No ledger account", value: "" },
@@ -1990,6 +3614,25 @@ function buildSettingsView(data: SettingsData | null) {
         })),
     ],
     marketSummary,
+    operationsMeta: `${data?.exportJobs.length ?? 0} exports / ${data?.supportAccessGrants.length ?? 0} support grants / ${data?.retentionPolicies.length ?? 0} policies`,
+    notificationRows: (data?.notifications ?? []).slice(0, 5).map((item) => ({
+      body: item.body,
+      createdAt: formatDateTime(item.createdAt),
+      id: item.id,
+      read: Boolean(item.readAt),
+      state: item.readAt ? "Read" : "Unread",
+      title: item.title,
+      type: humanize(item.notificationType),
+    })),
+    notificationTypeOptions: [
+      "APPROVAL_NEEDED",
+      "LOW_STOCK",
+      "OVERDUE_BALANCE",
+      "JOB_DONE",
+      "JOB_FAILED",
+      "DOCUMENT_READY",
+      "SYSTEM_ALERT",
+    ].map((value) => ({ label: humanize(value), value })),
     permissionCount: permissions.length,
     permissionGroups,
     permissionOptions: (data?.permissions ?? []).map((permission) => ({
@@ -2003,6 +3646,11 @@ function buildSettingsView(data: SettingsData | null) {
         value: permission.key,
       })),
     ],
+    preferenceRows: (data?.notificationPreferences ?? []).map((preference) => ({
+      emailEnabled: preference.emailEnabled,
+      inAppEnabled: preference.inAppEnabled,
+      notificationType: preference.notificationType,
+    })),
     queueRows: [
       {
         danger: (data?.health.jobs.queuedJobCount ?? 0) > 0,
@@ -2054,6 +3702,19 @@ function buildSettingsView(data: SettingsData | null) {
       kind: role.isSystem ? "System" : "Custom",
       name: role.name,
     })),
+    retentionRows: (data?.retentionPolicies ?? []).map((policy) => ({
+      detail: `${policy.retainForDays} days${policy.legalHold ? " / legal hold" : ""}`,
+      id: policy.id,
+      meta: policy.isEnabled ? "Active" : "Disabled",
+      title: humanize(policy.subject),
+    })),
+    retentionSubjectOptions: [
+      "AUDIT_EVENTS",
+      "STORED_FILES",
+      "EXPORT_JOBS",
+      "DOCUMENT_RENDERS",
+      "BACKGROUND_JOBS",
+    ].map((value) => ({ label: humanize(value), value })),
     scopeRows: [
       ...(data?.context.membership.branchScopes ?? []).map((branch) => ({
         code: branch.code,
@@ -2091,6 +3752,26 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     structureMeta,
+    supportGrantRows: (data?.supportAccessGrants ?? []).slice(0, 5).map((grant) => ({
+      detail: `${grant.reason} - expires ${formatDateTime(grant.expiresAt)}`,
+      id: grant.id,
+      meta: humanize(grant.status),
+      status: grant.status,
+      title: grant.supportOperatorEmail ?? "Support operator",
+    })),
+    subscription: data?.currentSubscription
+      ? {
+          period: `${formatDateTime(data.currentSubscription.currentPeriodStart)} - ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
+          plan: data.currentSubscription.platformPlan.name,
+          price: data.currentSubscription.effectivePrice
+            ? formatMoney(
+                data.currentSubscription.effectivePrice.priceMinor,
+                data.currentSubscription.effectivePrice.currencyCode,
+              )
+            : "-",
+          status: humanize(data.currentSubscription.status),
+        }
+      : null,
     structureRows: [
       ...(data?.structure.branches ?? []).map((branch) => ({
         code: branch.code,
@@ -2146,6 +3827,7 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     workspaceName: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+    unreadNotificationCount: data?.unreadNotificationCount ?? 0,
   };
 }
 
@@ -2161,6 +3843,17 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     chartAccounts,
     taxCodes,
     bankAccounts,
+    documentTemplates,
+    documentRenders,
+    exportJobs,
+    supportAccessGrants,
+    retentionPolicies,
+    notifications,
+    notificationCount,
+    notificationPreferences,
+    emailDispatches,
+    currentSubscription,
+    platformInvoices,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -2172,19 +3865,41 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.masterDataChartAccounts(accessToken),
     ordraApi.masterDataTaxCodes(accessToken),
     ordraApi.masterDataBankAccounts(accessToken),
+    ordraApi.documentTemplates(accessToken),
+    ordraApi.documentRenders(accessToken),
+    ordraApi.exportJobs(accessToken),
+    ordraApi.supportAccessGrants(accessToken),
+    ordraApi.retentionPolicies(accessToken),
+    ordraApi.notifications(accessToken, { take: 25 }),
+    ordraApi.unreadNotificationCount(accessToken),
+    ordraApi.notificationPreferences(accessToken),
+    ordraApi.emailDispatches(accessToken),
+    ordraApi.currentSubscription(accessToken).catch(() => null),
+    ordraApi.platformInvoices(accessToken).catch(() => []),
   ]);
 
   return {
     bankAccounts,
     chartAccounts,
     context,
+    currentSubscription,
+    documentRenders,
+    documentTemplates,
+    exportJobs,
     health,
     market,
     members,
+    notifications: notifications.items,
+    notificationPreferences,
     permissions,
+    retentionPolicies,
     roles,
     structure,
+    supportAccessGrants,
     taxCodes,
+    emailDispatches,
+    platformInvoices,
+    unreadNotificationCount: notificationCount.unreadCount,
   };
 }
 
@@ -2388,4 +4103,20 @@ function formatDateTime(value: string) {
     minute: "2-digit",
     month: "short",
   }).format(new Date(value));
+}
+
+function formatMoney(amountMinor: number, currency: string) {
+  return new Intl.NumberFormat("en", {
+    currency,
+    maximumFractionDigits: 0,
+    style: "currency",
+  }).format(amountMinor / 100);
+}
+
+function humanize(value: string) {
+  return value
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }

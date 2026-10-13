@@ -58,6 +58,22 @@ type TransferForm = {
   sourceWarehouseId: string;
 };
 
+type StockCountForm = {
+  lineId: string;
+  physicalQty: string;
+  productId: string;
+  reason: string;
+  reference: string;
+  warehouseId: string;
+};
+
+type QuarantineForm = {
+  productId: string;
+  quantity: string;
+  reason: string;
+  warehouseId: string;
+};
+
 export default function InventoryPage() {
   const [data, setData] = useState<InventoryData | null>(null);
   const [adjustmentForm, setAdjustmentForm] = useState<AdjustmentForm>({
@@ -71,13 +87,33 @@ export default function InventoryPage() {
     | "dispatching-transfer"
     | "idle"
     | "posting-adjustment"
+    | "posting-count"
+    | "posting-quarantine"
+    | "recording-count"
+    | "releasing-quarantine"
     | "receiving-transfer"
+    | "starting-count"
+    | "submitting-count"
   >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
+  const [quarantineForm, setQuarantineForm] = useState<QuarantineForm>({
+    productId: "",
+    quantity: "1",
+    reason: "",
+    warehouseId: "",
+  });
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const [stockCountForm, setStockCountForm] = useState<StockCountForm>({
+    lineId: "",
+    physicalQty: "",
+    productId: "",
+    reason: "",
+    reference: suggestedCountReference(),
+    warehouseId: "",
+  });
   const [stockSearch, setStockSearch] = useState("");
   const [transferForm, setTransferForm] = useState<TransferForm>({
     destinationWarehouseId: "",
@@ -132,6 +168,31 @@ export default function InventoryPage() {
           });
           setAdjustmentForm((current) => ({
             ...current,
+            productId:
+              current.productId ||
+              products.find((product) => product.isActive)?.id ||
+              "",
+            warehouseId:
+              current.warehouseId ||
+              structure.warehouses.find((warehouse) => warehouse.isActive)
+                ?.id ||
+              "",
+          }));
+          setQuarantineForm((current) => ({
+            ...current,
+            productId:
+              current.productId ||
+              products.find((product) => product.isActive)?.id ||
+              "",
+            warehouseId:
+              current.warehouseId ||
+              structure.warehouses.find((warehouse) => warehouse.isActive)
+                ?.id ||
+              "",
+          }));
+          setStockCountForm((current) => ({
+            ...current,
+            lineId: current.lineId || firstOpenCountLine(counts)?.value || "",
             productId:
               current.productId ||
               products.find((product) => product.isActive)?.id ||
@@ -302,6 +363,160 @@ export default function InventoryPage() {
     } catch (error) {
       setMessage(
         errorMessage(error, "Transfer action could not be completed."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createStockCount() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("starting-count");
+    setMessage("");
+
+    try {
+      const count = await ordraApi.createStockCount(session.accessToken, {
+        productIds: [stockCountForm.productId],
+        reference: stockCountForm.reference.trim().toUpperCase(),
+        warehouseId: stockCountForm.warehouseId,
+      });
+      await refreshInventory(session.accessToken);
+      setStockCountForm((current) => ({
+        ...current,
+        lineId: count.lines[0]?.id ?? current.lineId,
+        physicalQty: "",
+        reason: "",
+        reference: suggestedCountReference(),
+      }));
+      setMessage("Stock count opened.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Stock count could not be opened."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function recordCountLine() {
+    const session = readSession();
+    const selectedLine = view.countLineOptions.find(
+      (option) => option.value === stockCountForm.lineId,
+    );
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    if (!selectedLine || !("countId" in selectedLine)) {
+      setMessage("Choose an open count line before recording quantity.");
+      return;
+    }
+
+    setFormState("recording-count");
+    setMessage("");
+
+    try {
+      await ordraApi.recordStockCountLine(
+        session.accessToken,
+        selectedLine.countId,
+        stockCountForm.lineId,
+        {
+          physicalQty: Number(stockCountForm.physicalQty),
+          reason: stockCountForm.reason.trim() || undefined,
+        },
+      );
+      await refreshInventory(session.accessToken);
+      setStockCountForm((current) => ({
+        ...current,
+        lineId: "",
+        physicalQty: "",
+        reason: "",
+      }));
+      setMessage("Physical quantity recorded.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Count line could not be recorded."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function runCountAction(countId: string, action: "post" | "submit") {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(action === "submit" ? "submitting-count" : "posting-count");
+    setMessage("");
+
+    try {
+      if (action === "submit") {
+        await ordraApi.submitStockCount(session.accessToken, countId);
+      } else {
+        await ordraApi.postStockCount(session.accessToken, countId);
+      }
+      await refreshInventory(session.accessToken);
+      setMessage(
+        action === "submit" ? "Stock count submitted." : "Stock count posted.",
+      );
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Stock count action could not be completed."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function runQuarantineAction(action: "quarantine" | "release") {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      action === "quarantine" ? "posting-quarantine" : "releasing-quarantine",
+    );
+    setMessage("");
+
+    try {
+      const body = {
+        productId: quarantineForm.productId,
+        quantity: Number(quarantineForm.quantity),
+        reason: quarantineForm.reason.trim() || undefined,
+        sourceType: "manual_quarantine",
+        warehouseId: quarantineForm.warehouseId,
+      };
+
+      if (action === "quarantine") {
+        await ordraApi.quarantineStock(session.accessToken, body);
+      } else {
+        await ordraApi.releaseQuarantinedStock(session.accessToken, body);
+      }
+      await refreshInventory(session.accessToken);
+      setQuarantineForm((current) => ({
+        ...current,
+        quantity: "1",
+        reason: "",
+      }));
+      setMessage(
+        action === "quarantine"
+          ? "Stock moved into quarantine."
+          : "Stock released from quarantine.",
+      );
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Quarantine action could not be completed."),
       );
     } finally {
       setFormState("idle");
@@ -541,6 +756,201 @@ export default function InventoryPage() {
         </article>
       </section>
 
+      <section className="grid grid-cols-[minmax(0,0.56fr)_minmax(0,0.44fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Stock count
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Open a count, record physical quantity, then submit for posting.
+              </p>
+            </div>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !stockCountForm.reference.trim() ||
+                !stockCountForm.productId ||
+                !stockCountForm.warehouseId
+              }
+              onClick={createStockCount}
+              type="button"
+            >
+              <ClipboardList size={16} aria-hidden="true" />
+              {formState === "starting-count" ? "Opening" : "Open count"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+            <FormField
+              label="Reference"
+              onChange={(value) =>
+                setStockCountForm((current) => ({
+                  ...current,
+                  reference: value,
+                }))
+              }
+              value={stockCountForm.reference}
+            />
+            <FormSelect
+              label="Product"
+              onChange={(value) =>
+                setStockCountForm((current) => ({
+                  ...current,
+                  productId: value,
+                }))
+              }
+              options={view.productOptions}
+              value={stockCountForm.productId}
+            />
+            <FormSelect
+              label="Warehouse"
+              onChange={(value) =>
+                setStockCountForm((current) => ({
+                  ...current,
+                  warehouseId: value,
+                }))
+              }
+              options={view.warehouseOptions}
+              value={stockCountForm.warehouseId}
+            />
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 max-[980px]:grid-cols-1">
+            <FormSelect
+              label="Open count line"
+              onChange={(value) =>
+                setStockCountForm((current) => ({
+                  ...current,
+                  lineId: value,
+                }))
+              }
+              options={view.countLineOptions}
+              value={stockCountForm.lineId}
+            />
+            <FormField
+              label="Physical qty"
+              onChange={(value) =>
+                setStockCountForm((current) => ({
+                  ...current,
+                  physicalQty: value,
+                }))
+              }
+              type="number"
+              value={stockCountForm.physicalQty}
+            />
+            <FormField
+              label="Reason"
+              onChange={(value) =>
+                setStockCountForm((current) => ({
+                  ...current,
+                  reason: value,
+                }))
+              }
+              value={stockCountForm.reason}
+            />
+            <button
+              className="mt-[1.4rem] inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60 max-[980px]:mt-0"
+              disabled={
+                formState !== "idle" ||
+                !stockCountForm.lineId ||
+                stockCountForm.physicalQty === "" ||
+                Number(stockCountForm.physicalQty) < 0
+              }
+              onClick={recordCountLine}
+              type="button"
+            >
+              {formState === "recording-count" ? "Recording" : "Record"}
+            </button>
+          </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Quarantine control
+            </h2>
+            <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+              Hold damaged, disputed, or inspection stock outside availability.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 max-[640px]:grid-cols-1">
+            <FormSelect
+              label="Product"
+              onChange={(value) =>
+                setQuarantineForm((current) => ({
+                  ...current,
+                  productId: value,
+                }))
+              }
+              options={view.productOptions}
+              value={quarantineForm.productId}
+            />
+            <FormSelect
+              label="Warehouse"
+              onChange={(value) =>
+                setQuarantineForm((current) => ({
+                  ...current,
+                  warehouseId: value,
+                }))
+              }
+              options={view.warehouseOptions}
+              value={quarantineForm.warehouseId}
+            />
+            <FormField
+              label="Qty"
+              onChange={(value) =>
+                setQuarantineForm((current) => ({
+                  ...current,
+                  quantity: value,
+                }))
+              }
+              type="number"
+              value={quarantineForm.quantity}
+            />
+            <FormField
+              label="Reason"
+              onChange={(value) =>
+                setQuarantineForm((current) => ({
+                  ...current,
+                  reason: value,
+                }))
+              }
+              value={quarantineForm.reason}
+            />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !quarantineForm.productId ||
+                !quarantineForm.warehouseId ||
+                Number(quarantineForm.quantity) <= 0
+              }
+              onClick={() => runQuarantineAction("quarantine")}
+              type="button"
+            >
+              {formState === "posting-quarantine" ? "Holding" : "Quarantine"}
+            </button>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !quarantineForm.productId ||
+                !quarantineForm.warehouseId ||
+                Number(quarantineForm.quantity) <= 0
+              }
+              onClick={() => runQuarantineAction("release")}
+              type="button"
+            >
+              {formState === "releasing-quarantine" ? "Releasing" : "Release"}
+            </button>
+          </div>
+        </article>
+      </section>
+
       <section className="grid grid-cols-[minmax(330px,0.38fr)_minmax(0,0.62fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -663,6 +1073,8 @@ export default function InventoryPage() {
           empty="Open counts will appear when warehouse teams start counting."
           items={view.countItems}
           meta={view.countMeta}
+          onCountAction={runCountAction}
+          running={formState !== "idle"}
           title="Count control"
           warm
         />
@@ -734,6 +1146,7 @@ function MovementPanel({
   empty,
   items,
   meta,
+  onCountAction,
   onTransferAction,
   running = false,
   title,
@@ -746,9 +1159,12 @@ function MovementPanel({
     id: string;
     meta: string;
     title: string;
+    countAction?: "post" | "submit";
+    countId?: string;
     transferId?: string;
   }>;
   meta: string;
+  onCountAction?: (countId: string, action: "post" | "submit") => void;
   onTransferAction?: (
     transferId: string,
     action: "dispatch" | "receive",
@@ -783,6 +1199,8 @@ function MovementPanel({
               id,
               meta: itemMeta,
               title: itemTitle,
+              countAction,
+              countId,
               transferId,
             }) => (
               <div className="grid grid-cols-[12px_1fr] gap-3" key={id}>
@@ -802,6 +1220,16 @@ function MovementPanel({
                           type="button"
                         >
                           {action === "dispatch" ? "Dispatch" : "Receive"}
+                        </button>
+                      ) : null}
+                      {countAction && countId && onCountAction ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={running}
+                          onClick={() => onCountAction(countId, countAction)}
+                          type="button"
+                        >
+                          {countAction === "submit" ? "Submit" : "Post"}
                         </button>
                       ) : null}
                     </div>
@@ -951,7 +1379,26 @@ function buildInventoryView(
     .size;
 
   return {
+    countLineOptions: [
+      { label: "Choose count line", value: "" },
+      ...activeCounts
+        .filter((count) => ["DRAFT", "COUNTING"].includes(count.status))
+        .flatMap((count) =>
+          count.lines.map((line) => ({
+            countId: count.id,
+            label: `${count.reference} - ${line.product.sku} (${count.warehouse.code})`,
+            value: line.id,
+          })),
+        ),
+    ],
     countItems: activeCounts.slice(0, 5).map((count) => ({
+      countAction:
+        count.status === "SUBMITTED"
+          ? ("post" as const)
+          : ["DRAFT", "COUNTING"].includes(count.status)
+            ? ("submit" as const)
+            : undefined,
+      countId: count.id,
       detail: `${count.warehouse.code} - ${count.lines.length} lines`,
       id: `count-${count.id}`,
       meta: count.reference,
@@ -1189,6 +1636,13 @@ function buildMovements(
     transferId: transfer.id,
   }));
   const countItems = counts.slice(0, 2).map((count) => ({
+    countAction:
+      count.status === "SUBMITTED"
+        ? ("post" as const)
+        : ["DRAFT", "COUNTING"].includes(count.status)
+          ? ("submit" as const)
+          : undefined,
+    countId: count.id,
     detail: `${count.warehouse.code} - ${count.lines.length} lines`,
     id: `count-${count.id}`,
     meta: count.reference,
@@ -1268,6 +1722,27 @@ function suggestedTransferReference() {
     String(stamp.getHours()).padStart(2, "0") +
     String(stamp.getMinutes()).padStart(2, "0");
   return `TRF-${date}-${time}`;
+}
+
+function suggestedCountReference() {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `CNT-${date}-${time}`;
+}
+
+function firstOpenCountLine(counts: InventoryStockCount[]) {
+  return counts
+    .filter((count) => ["DRAFT", "COUNTING"].includes(count.status))
+    .flatMap((count) =>
+      count.lines.map((line) => ({
+        countId: count.id,
+        label: `${count.reference} - ${line.product.sku}`,
+        value: line.id,
+      })),
+    )[0];
 }
 
 function errorMessage(error: unknown, fallback: string) {

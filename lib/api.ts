@@ -637,6 +637,26 @@ export type CreateStockTransferRequest = {
   sourceWarehouseId: string;
 };
 
+export type CreateStockCountRequest = {
+  productIds: string[];
+  reference: string;
+  warehouseId: string;
+};
+
+export type RecordStockCountLineRequest = {
+  physicalQty: number;
+  reason?: string;
+};
+
+export type QuarantineStockRequest = {
+  productId: string;
+  quantity: number;
+  reason?: string;
+  sourceId?: string;
+  sourceType?: string;
+  warehouseId: string;
+};
+
 export type SalesControlSummary = {
   period: string;
   orderCount: number;
@@ -1172,6 +1192,12 @@ export type AccountingPeriod = {
   updatedAt: string;
 };
 
+export type CreateAccountingPeriodRequest = {
+  name: string;
+  periodEnd: string;
+  periodStart: string;
+};
+
 export type Journal = {
   id: string;
   reference: string;
@@ -1204,6 +1230,24 @@ export type Journal = {
   }>;
 };
 
+export type CreateManualJournalRequest = {
+  journalDate: string;
+  lines: Array<{
+    accountId: string;
+    creditMinor?: number;
+    debitMinor?: number;
+    memo?: string;
+  }>;
+  memo?: string;
+  reference: string;
+};
+
+export type ReverseJournalRequest = {
+  reason: string;
+  reference: string;
+  reversalDate?: string;
+};
+
 export type TrialBalance = {
   period: {
     startDate: string | null;
@@ -1223,6 +1267,325 @@ export type TrialBalance = {
     netDebitMinor: number;
     netCreditMinor: number;
   }>;
+};
+
+export type SavedReport = {
+  id: string;
+  name: string;
+  reportKey: string;
+  filtersJson: Record<string, unknown>;
+  status: string;
+  isShared: boolean;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByUser?: {
+    id: string;
+    email: string;
+    name?: string | null;
+  } | null;
+  _count?: {
+    snapshots: number;
+  };
+};
+
+export type ReportSnapshot = {
+  id: string;
+  savedReportId: string;
+  reportKey: string;
+  filtersJson: Record<string, unknown>;
+  status: string;
+  fileId?: string | null;
+  jobId: string;
+  generatedAt?: string | null;
+  expiresAt?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateSavedReportRequest = {
+  filters?: Record<string, unknown>;
+  isShared?: boolean;
+  name: string;
+  reportKey: string;
+};
+
+export type UpdateSavedReportRequest = Partial<CreateSavedReportRequest>;
+
+export type RequestReportSnapshotRequest = {
+  filters?: Record<string, unknown>;
+};
+
+export type DocumentTemplate = {
+  id: string;
+  documentType: string;
+  name: string;
+  version: number;
+  status: string;
+  isDefault: boolean;
+  contentJson: Record<string, unknown>;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type DocumentRender = {
+  id: string;
+  entityType: string;
+  entityId: string;
+  status: string;
+  fileId?: string | null;
+  jobId: string;
+  renderedAt?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  job?: {
+    id: string;
+    status: string;
+    jobType: string;
+  } | null;
+  file?: {
+    id: string;
+    filename: string;
+    mimeType: string;
+  } | null;
+};
+
+export type CreateDocumentTemplateRequest = {
+  content?: Record<string, unknown>;
+  documentType: string;
+  isDefault?: boolean;
+  name: string;
+  version?: number;
+};
+
+export type UpdateDocumentTemplateRequest =
+  Partial<CreateDocumentTemplateRequest>;
+
+export type RequestDocumentRenderRequest = {
+  entityId: string;
+  entityType: string;
+};
+
+export type ExportJob = {
+  id: string;
+  exportType: string;
+  subject: string;
+  filtersJson?: Record<string, unknown> | null;
+  status: string;
+  fileId?: string | null;
+  expiresAt?: string | null;
+  jobId: string;
+  createdAt: string;
+  updatedAt: string;
+  file?: {
+    id: string;
+    filename: string;
+    mimeType: string;
+  } | null;
+  job?: {
+    id: string;
+    status: string;
+    jobType: string;
+  } | null;
+};
+
+export type RequestTenantExportRequest = {
+  includeFiles?: boolean;
+  reason?: string;
+  scope?: Record<string, unknown>;
+};
+
+export type SupportAccessGrant = {
+  id: string;
+  supportOperatorEmail?: string | null;
+  reason: string;
+  scopeJson: Record<string, unknown>;
+  status: string;
+  expiresAt: string;
+  revokedAt?: string | null;
+  revokeReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  approvedByTenantUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+  revokedByTenantUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type CreateSupportAccessGrantRequest = {
+  expiresAt: string;
+  reason: string;
+  scope?: Record<string, unknown>;
+  supportOperatorEmail?: string;
+};
+
+export type RevokeSupportAccessGrantRequest = {
+  reason: string;
+};
+
+export type RetentionPolicy = {
+  id: string;
+  subject: string;
+  retainForDays: number;
+  isEnabled: boolean;
+  legalHold: boolean;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  updatedByUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type UpsertRetentionPolicyRequest = {
+  isEnabled?: boolean;
+  legalHold?: boolean;
+  notes?: string;
+  retainForDays: number;
+  subject: string;
+};
+
+export type NotificationItem = {
+  id: string;
+  notificationType: string;
+  title: string;
+  body: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PaginatedNotifications = {
+  items: NotificationItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export type NotificationPreference = {
+  id: string;
+  notificationType: string;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type UpdateNotificationPreferenceRequest = {
+  emailEnabled?: boolean;
+  inAppEnabled?: boolean;
+  notificationType: string;
+};
+
+export type EmailDispatch = {
+  id: string;
+  recipientEmail: string;
+  subject: string;
+  bodyText?: string | null;
+  bodyHtml?: string | null;
+  status: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  jobId: string;
+  attemptCount: number;
+  sentAt?: string | null;
+  failedAt?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  job?: {
+    id: string;
+    status: string;
+    jobType: string;
+  } | null;
+  requestedByUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type RequestEmailDispatchRequest = {
+  bodyHtml?: string;
+  bodyText?: string;
+  entityId?: string;
+  entityType?: string;
+  recipientEmail: string;
+  subject: string;
+};
+
+export type PlatformPlan = {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  status: string;
+};
+
+export type TenantSubscription = {
+  id: string;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  graceUntil?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  platformPlan: PlatformPlan;
+  effectivePrice?: {
+    priceMinor: number;
+    currencyCode: string;
+  } | null;
+};
+
+export type PlatformSubscriptionInvoice = {
+  id: string;
+  reference: string;
+  amountMinor: number;
+  currencyCode: string;
+  status: string;
+  dueDate: string;
+  confirmedPaidAt?: string | null;
+  paymentProvider?: string | null;
+  providerReference?: string | null;
+  paymentCheckoutUrl?: string | null;
+  paymentInitiatedAt?: string | null;
+  providerConfirmedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PlatformPaymentLink = {
+  provider: string;
+  authorizationUrl: string;
+  accessCode: string;
+  reference: string;
+};
+
+export type PlatformPaymentVerification = {
+  verified: boolean;
+  confirmed: boolean;
+  alreadyConfirmed?: boolean;
+  status: string;
+  gatewayResponse?: string;
 };
 
 export type BankStatement = {
@@ -1561,6 +1924,51 @@ export const ordraApi = {
     }),
   inventoryCounts: (accessToken: string) =>
     apiFetch<InventoryStockCount[]>("/inventory/counts", { accessToken }),
+  createStockCount: (accessToken: string, body: CreateStockCountRequest) =>
+    apiFetch<InventoryStockCount>("/inventory/counts", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  recordStockCountLine: (
+    accessToken: string,
+    countId: string,
+    lineId: string,
+    body: RecordStockCountLineRequest,
+  ) =>
+    apiFetch<InventoryStockCount>(
+      `/inventory/counts/${countId}/lines/${lineId}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
+  submitStockCount: (accessToken: string, countId: string) =>
+    apiFetch<InventoryStockCount>(`/inventory/counts/${countId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  postStockCount: (accessToken: string, countId: string) =>
+    apiFetch<InventoryStockCount>(`/inventory/counts/${countId}/post`, {
+      accessToken,
+      method: "POST",
+    }),
+  quarantineStock: (accessToken: string, body: QuarantineStockRequest) =>
+    apiFetch<unknown>("/inventory/quarantine", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  releaseQuarantinedStock: (
+    accessToken: string,
+    body: QuarantineStockRequest,
+  ) =>
+    apiFetch<unknown>("/inventory/quarantine/release", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   salesControlSummary: (
     accessToken: string,
     query?: ApiFetchOptions["query"],
@@ -1852,13 +2260,244 @@ export const ordraApi = {
     }),
   accountingPeriods: (accessToken: string) =>
     apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),
+  createAccountingPeriod: (
+    accessToken: string,
+    body: CreateAccountingPeriodRequest,
+  ) =>
+    apiFetch<AccountingPeriod>("/finance/periods", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  lockAccountingPeriod: (accessToken: string, periodId: string) =>
+    apiFetch<AccountingPeriod>(`/finance/periods/${periodId}/lock`, {
+      accessToken,
+      method: "POST",
+    }),
   financeJournals: (accessToken: string) =>
     apiFetch<Journal[]>("/finance/journals", { accessToken }),
+  createManualJournal: (accessToken: string, body: CreateManualJournalRequest) =>
+    apiFetch<Journal>("/finance/journals/manual", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  postJournal: (accessToken: string, journalId: string) =>
+    apiFetch<Journal>(`/finance/journals/${journalId}/post`, {
+      accessToken,
+      method: "POST",
+    }),
+  reverseJournal: (
+    accessToken: string,
+    journalId: string,
+    body: ReverseJournalRequest,
+  ) =>
+    apiFetch<Journal>(`/finance/journals/${journalId}/reverse`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   trialBalance: (accessToken: string, query?: ApiFetchOptions["query"]) =>
     apiFetch<TrialBalance>("/finance/reports/trial-balance", {
       accessToken,
       query,
     }),
+  savedReports: (accessToken: string) =>
+    apiFetch<SavedReport[]>("/reports/saved", { accessToken }),
+  createSavedReport: (accessToken: string, body: CreateSavedReportRequest) =>
+    apiFetch<SavedReport>("/reports/saved", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateSavedReport: (
+    accessToken: string,
+    savedReportId: string,
+    body: UpdateSavedReportRequest,
+  ) =>
+    apiFetch<SavedReport>(`/reports/saved/${savedReportId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  archiveSavedReport: (accessToken: string, savedReportId: string) =>
+    apiFetch<SavedReport>(`/reports/saved/${savedReportId}/archive`, {
+      accessToken,
+      method: "POST",
+    }),
+  reportSnapshots: (accessToken: string, savedReportId: string) =>
+    apiFetch<ReportSnapshot[]>(`/reports/saved/${savedReportId}/snapshots`, {
+      accessToken,
+    }),
+  requestReportSnapshot: (
+    accessToken: string,
+    savedReportId: string,
+    body: RequestReportSnapshotRequest,
+  ) =>
+    apiFetch<ReportSnapshot>(`/reports/saved/${savedReportId}/snapshots`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  documentTemplates: (accessToken: string) =>
+    apiFetch<DocumentTemplate[]>("/document-renders/templates/list", {
+      accessToken,
+    }),
+  createDocumentTemplate: (
+    accessToken: string,
+    body: CreateDocumentTemplateRequest,
+  ) =>
+    apiFetch<DocumentTemplate>("/document-renders/templates", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateDocumentTemplate: (
+    accessToken: string,
+    templateId: string,
+    body: UpdateDocumentTemplateRequest,
+  ) =>
+    apiFetch<DocumentTemplate>(`/document-renders/templates/${templateId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  archiveDocumentTemplate: (accessToken: string, templateId: string) =>
+    apiFetch<DocumentTemplate>(`/document-renders/templates/${templateId}/archive`, {
+      accessToken,
+      method: "POST",
+    }),
+  documentRenders: (accessToken: string) =>
+    apiFetch<DocumentRender[]>("/document-renders", { accessToken }),
+  requestDocumentRender: (
+    accessToken: string,
+    body: RequestDocumentRenderRequest,
+  ) =>
+    apiFetch<DocumentRender>("/document-renders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  exportJobs: (accessToken: string) =>
+    apiFetch<ExportJob[]>("/exports", { accessToken }),
+  requestTenantExport: (
+    accessToken: string,
+    body: RequestTenantExportRequest,
+  ) =>
+    apiFetch<ExportJob>("/operations/tenant-export", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  supportAccessGrants: (accessToken: string) =>
+    apiFetch<SupportAccessGrant[]>("/operations/support-access/grants", {
+      accessToken,
+    }),
+  createSupportAccessGrant: (
+    accessToken: string,
+    body: CreateSupportAccessGrantRequest,
+  ) =>
+    apiFetch<SupportAccessGrant>("/operations/support-access/grants", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  revokeSupportAccessGrant: (
+    accessToken: string,
+    grantId: string,
+    body: RevokeSupportAccessGrantRequest,
+  ) =>
+    apiFetch<SupportAccessGrant>(
+      `/operations/support-access/grants/${grantId}/revoke`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
+  retentionPolicies: (accessToken: string) =>
+    apiFetch<RetentionPolicy[]>("/operations/retention-policies", {
+      accessToken,
+    }),
+  upsertRetentionPolicy: (
+    accessToken: string,
+    body: UpsertRetentionPolicyRequest,
+  ) =>
+    apiFetch<RetentionPolicy>("/operations/retention-policies", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  notifications: (accessToken: string, query?: ApiFetchOptions["query"]) =>
+    apiFetch<PaginatedNotifications>("/notifications", {
+      accessToken,
+      query,
+    }),
+  unreadNotificationCount: (accessToken: string) =>
+    apiFetch<{ unreadCount: number }>("/notifications/unread-count", {
+      accessToken,
+    }),
+  notificationPreferences: (accessToken: string) =>
+    apiFetch<NotificationPreference[]>("/notifications/preferences", {
+      accessToken,
+    }),
+  updateNotificationPreference: (
+    accessToken: string,
+    body: UpdateNotificationPreferenceRequest,
+  ) =>
+    apiFetch<NotificationPreference>("/notifications/preferences", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  markNotificationRead: (accessToken: string, notificationId: string) =>
+    apiFetch<NotificationItem>(`/notifications/${notificationId}/read`, {
+      accessToken,
+      method: "POST",
+    }),
+  markAllNotificationsRead: (accessToken: string) =>
+    apiFetch<{ readAt: string; updatedCount: number }>("/notifications/read-all", {
+      accessToken,
+      method: "POST",
+    }),
+  emailDispatches: (accessToken: string) =>
+    apiFetch<EmailDispatch[]>("/email-dispatches", { accessToken }),
+  requestEmailDispatch: (
+    accessToken: string,
+    body: RequestEmailDispatchRequest,
+  ) =>
+    apiFetch<EmailDispatch>("/email-dispatches", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  currentSubscription: (accessToken: string) =>
+    apiFetch<TenantSubscription>("/operations/subscription/current", {
+      accessToken,
+    }),
+  platformInvoices: (accessToken: string) =>
+    apiFetch<PlatformSubscriptionInvoice[]>("/operations/subscription/invoices", {
+      accessToken,
+    }),
+  initializePlatformInvoicePayment: (
+    accessToken: string,
+    invoiceId: string,
+  ) =>
+    apiFetch<PlatformPaymentLink>(
+      `/operations/subscription/invoices/${invoiceId}/payment-link`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
+  verifyPlatformInvoicePayment: (accessToken: string, invoiceId: string) =>
+    apiFetch<PlatformPaymentVerification>(
+      `/operations/subscription/invoices/${invoiceId}/verify-payment`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
   bankStatements: (accessToken: string) =>
     apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),
   usageSummary: (accessToken: string) =>

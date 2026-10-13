@@ -13,6 +13,7 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
+  ApiError,
   InventoryAvailabilityRow,
   InventoryReservation,
   PayablesAging,
@@ -21,6 +22,7 @@ import {
   SalesControlSummary,
   SalesFulfilmentExceptions,
   SalesReceivablesAging,
+  SavedReport,
   TrialBalance,
   UsageSummary,
   ordraApi,
@@ -39,15 +41,36 @@ type ReportsData = {
   reservations: InventoryReservation[];
   salesExceptions: SalesFulfilmentExceptions;
   salesSummary: SalesControlSummary;
+  savedReports: SavedReport[];
   trialBalance: TrialBalance;
   usage: UsageSummary;
 };
 
+type SavedReportForm = {
+  isShared: boolean;
+  name: string;
+  reportKey: string;
+};
+
 export default function ReportsPage() {
   const [data, setData] = useState<ReportsData | null>(null);
+  const [editingReportId, setEditingReportId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<
+    | "archiving"
+    | "idle"
+    | "requesting-snapshot"
+    | "saving-report"
+    | "updating-report"
+  >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const [message, setMessage] = useState("");
+  const [reportForm, setReportForm] = useState<SavedReportForm>({
+    isShared: true,
+    name: "",
+    reportKey: "SALES_CONTROL_SUMMARY",
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -62,50 +85,15 @@ export default function ReportsPage() {
       return;
     }
 
-    Promise.all([
-      ordraApi.salesControlSummary(session.accessToken),
-      ordraApi.salesFulfilmentExceptions(session.accessToken),
-      ordraApi.salesReceivablesAging(session.accessToken),
-      ordraApi.purchasingControlSummary(session.accessToken),
-      ordraApi.purchasingExceptions(session.accessToken),
-      ordraApi.payablesAging(session.accessToken),
-      ordraApi.trialBalance(session.accessToken),
-      ordraApi.inventoryAvailability(session.accessToken),
-      ordraApi.inventoryReservations(session.accessToken),
-      ordraApi.usageSummary(session.accessToken),
-    ])
-      .then(
-        ([
-          salesSummary,
-          salesExceptions,
-          receivables,
-          purchasingSummary,
-          purchasingExceptions,
-          payables,
-          trialBalance,
-          availability,
-          reservations,
-          usage,
-        ]) => {
+    loadReports(session.accessToken)
+      .then((nextData) => {
           if (!isMounted) {
             return;
           }
 
-          setData({
-            availability,
-            payables,
-            purchasingExceptions,
-            purchasingSummary,
-            receivables,
-            reservations,
-            salesExceptions,
-            salesSummary,
-            trialBalance,
-            usage,
-          });
+          setData(nextData);
           setLoadState("ready");
-        },
-      )
+        })
       .catch(() => {
         if (isMounted) {
           setLoadState("error");
@@ -119,6 +107,117 @@ export default function ReportsPage() {
 
   const view = useMemo(() => buildReportsView(data), [data]);
 
+  async function refreshReports(accessToken: string) {
+    const nextData = await loadReports(accessToken);
+    setData(nextData);
+    setLoadState("ready");
+  }
+
+  function editReport(report: SavedReport) {
+    setEditingReportId(report.id);
+    setReportForm({
+      isShared: report.isShared,
+      name: report.name,
+      reportKey: report.reportKey,
+    });
+  }
+
+  function resetReportForm() {
+    setEditingReportId(null);
+    setReportForm({
+      isShared: true,
+      name: "",
+      reportKey: "SALES_CONTROL_SUMMARY",
+    });
+  }
+
+  async function saveReport() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(editingReportId ? "updating-report" : "saving-report");
+    setMessage("");
+
+    try {
+      const body = {
+        filters: {},
+        isShared: reportForm.isShared,
+        name: reportForm.name.trim(),
+        reportKey: reportForm.reportKey,
+      };
+
+      if (editingReportId) {
+        await ordraApi.updateSavedReport(
+          session.accessToken,
+          editingReportId,
+          body,
+        );
+      } else {
+        await ordraApi.createSavedReport(session.accessToken, body);
+      }
+      await refreshReports(session.accessToken);
+      resetReportForm();
+      setMessage(editingReportId ? "Saved report updated." : "Saved report created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Saved report could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function archiveReport(reportId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("archiving");
+    setMessage("");
+
+    try {
+      await ordraApi.archiveSavedReport(session.accessToken, reportId);
+      await refreshReports(session.accessToken);
+      if (editingReportId === reportId) {
+        resetReportForm();
+      }
+      setMessage("Saved report archived.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Saved report could not be archived."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestSnapshot(reportId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-snapshot");
+    setMessage("");
+
+    try {
+      await ordraApi.requestReportSnapshot(session.accessToken, reportId, {
+        filters: {},
+      });
+      await refreshReports(session.accessToken);
+      setMessage("Report snapshot queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Report snapshot could not be queued."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   return (
     <AppShell active="reports">
       {loadState === "error" ? (
@@ -128,6 +227,8 @@ export default function ReportsPage() {
       {loadState === "signed-out" ? (
         <Notice message="Sign in to load report summaries, ledger balances, exceptions, and workload readiness." />
       ) : null}
+
+      {message ? <Notice message={message} /> : null}
 
       <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -231,6 +332,130 @@ export default function ReportsPage() {
           subtitle="Warehouse balance coverage, reservations, and low-stock pressure."
           title="Inventory signal"
         />
+      </section>
+
+      <section className="grid grid-cols-[minmax(0,0.44fr)_minmax(0,0.56fr)] gap-4 max-[1120px]:grid-cols-1">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Saved report
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Keep recurring report views ready for close, control, and review.
+              </p>
+            </div>
+            {editingReportId ? (
+              <button
+                className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)]"
+                onClick={resetReportForm}
+                type="button"
+              >
+                New report
+              </button>
+            ) : null}
+          </div>
+          <div className="grid gap-3">
+            <FormField
+              label="Name"
+              onChange={(value) =>
+                setReportForm((current) => ({ ...current, name: value }))
+              }
+              value={reportForm.name}
+            />
+            <FormSelect
+              label="Report"
+              onChange={(value) =>
+                setReportForm((current) => ({ ...current, reportKey: value }))
+              }
+              options={view.reportKeyOptions}
+              value={reportForm.reportKey}
+            />
+            <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+              <input
+                checked={reportForm.isShared}
+                className="size-4 accent-[var(--green-dark)]"
+                onChange={(event) =>
+                  setReportForm((current) => ({
+                    ...current,
+                    isShared: event.target.checked,
+                  }))
+                }
+                type="checkbox"
+              />
+              Shared with workspace
+            </label>
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={formState !== "idle" || !reportForm.name.trim()}
+              onClick={saveReport}
+              type="button"
+            >
+              {formState === "saving-report" || formState === "updating-report"
+                ? "Saving"
+                : editingReportId
+                  ? "Update report"
+                  : "Save report"}
+            </button>
+          </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Report library
+            </h2>
+            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              {view.savedReports.length} active
+            </span>
+          </div>
+
+          {view.savedReports.length > 0 ? (
+            <div className="grid gap-2">
+              {view.savedReports.map((report) => (
+                <div
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                  key={report.id}
+                >
+                  <div>
+                    <strong className="block">{report.name}</strong>
+                    <span className="text-[var(--muted)]">
+                      {report.label} - {report.scope} - {report.snapshots} snapshots
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+                    <button
+                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => editReport(report.raw)}
+                      type="button"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => requestSnapshot(report.id)}
+                      type="button"
+                    >
+                      Snapshot
+                    </button>
+                    <button
+                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => archiveReport(report.id)}
+                      type="button"
+                    >
+                      Archive
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="Saved reports will appear here after a report view is saved." />
+          )}
+        </article>
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.5fr)_minmax(0,0.5fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -440,6 +665,7 @@ function buildReportsView(data: ReportsData | null) {
       note: string;
       value: string;
     }>,
+    reportKeyOptions: reportKeyOptions(),
     purchasingChart: [
       {
         label: "Billed",
@@ -515,6 +741,14 @@ function buildReportsView(data: ReportsData | null) {
         value: String(salesExceptionCount),
       },
     ],
+    savedReports: (data?.savedReports ?? []).map((report) => ({
+      id: report.id,
+      label: reportLabel(report.reportKey),
+      name: report.name,
+      raw: report,
+      scope: report.isShared ? "Shared" : "Private",
+      snapshots: report._count?.snapshots ?? 0,
+    })),
   };
 }
 
@@ -705,12 +939,125 @@ function StatusPill({ state }: { state: string }) {
   );
 }
 
+function FormField({
+  label,
+  onChange,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <input
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      />
+    </label>
+  );
+}
+
+function FormSelect({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  options: Array<{ label: string; value: string }>;
+  value: string;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold text-[var(--muted)]">{label}</span>
+      <select
+        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+async function loadReports(accessToken: string): Promise<ReportsData> {
+  const [
+    salesSummary,
+    salesExceptions,
+    receivables,
+    purchasingSummary,
+    purchasingExceptions,
+    payables,
+    trialBalance,
+    availability,
+    reservations,
+    usage,
+    savedReports,
+  ] = await Promise.all([
+    ordraApi.salesControlSummary(accessToken),
+    ordraApi.salesFulfilmentExceptions(accessToken),
+    ordraApi.salesReceivablesAging(accessToken),
+    ordraApi.purchasingControlSummary(accessToken),
+    ordraApi.purchasingExceptions(accessToken),
+    ordraApi.payablesAging(accessToken),
+    ordraApi.trialBalance(accessToken),
+    ordraApi.inventoryAvailability(accessToken),
+    ordraApi.inventoryReservations(accessToken),
+    ordraApi.usageSummary(accessToken),
+    ordraApi.savedReports(accessToken),
+  ]);
+
+  return {
+    availability,
+    payables,
+    purchasingExceptions,
+    purchasingSummary,
+    receivables,
+    reservations,
+    salesExceptions,
+    salesSummary,
+    savedReports,
+    trialBalance,
+    usage,
+  };
+}
+
 function resolveCurrency(data: ReportsData | null) {
   return (
     data?.receivables.invoices[0]?.currencyCode ??
     data?.payables.bills[0]?.currencyCode ??
     "USD"
   );
+}
+
+function reportKeyOptions() {
+  return [
+    "STOCK_AVAILABILITY",
+    "STOCK_VALUATION",
+    "SALES_CONTROL_SUMMARY",
+    "SALES_FULFILMENT_EXCEPTIONS",
+    "RECEIVABLES_AGING",
+    "PURCHASING_CONTROL_SUMMARY",
+    "PURCHASING_EXCEPTIONS",
+    "PAYABLES_AGING",
+    "TRIAL_BALANCE",
+    "ACCOUNT_LEDGER",
+    "CASH_NOT_RECONCILED",
+    "SHIPPED_NOT_INVOICED",
+  ].map((value) => ({ label: reportLabel(value), value }));
+}
+
+function reportLabel(value: string) {
+  return humanize(value);
 }
 
 function formatMoney(amountMinor: number, currency: string) {
@@ -728,4 +1075,20 @@ function formatCompactMoney(amountMinor: number, currency: string) {
     notation: "compact",
     style: "currency",
   }).format(amountMinor / 100);
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return fallback;
+}
+
+function humanize(value: string) {
+  return value
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }

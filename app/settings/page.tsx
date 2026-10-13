@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  CreditCard,
   FileText,
   Globe2,
   HardDriveDownload,
@@ -35,8 +36,10 @@ import {
   IdentityMember,
   NotificationItem,
   NotificationPreference,
+  PlatformSubscriptionInvoice,
   RetentionPolicy,
   SupportAccessGrant,
+  TenantSubscription,
   TenantHealthSummary,
   TenantMarketSettings,
   TenantStructure,
@@ -56,6 +59,7 @@ type SettingsData = {
   health: TenantHealthSummary;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
+  currentSubscription: TenantSubscription | null;
   members: IdentityMember[];
   notifications: NotificationItem[];
   notificationPreferences: NotificationPreference[];
@@ -67,6 +71,7 @@ type SettingsData = {
   supportAccessGrants: SupportAccessGrant[];
   retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
+  platformInvoices: PlatformSubscriptionInvoice[];
 };
 
 type MarketForm = {
@@ -181,6 +186,7 @@ type SettingsPanel =
   | "documents"
   | "operations"
   | "communications"
+  | "billing"
   | "access"
   | "health";
 
@@ -311,6 +317,12 @@ const settingsPanels: Array<{
     label: "Communications",
   },
   {
+    detail: "Plan, invoices, payment status",
+    Icon: CreditCard,
+    key: "billing",
+    label: "Billing",
+  },
+  {
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
@@ -353,6 +365,8 @@ export default function SettingsPage() {
     | "marking-notification"
     | "saving-notification-preference"
     | "requesting-email-dispatch"
+    | "creating-payment-link"
+    | "verifying-payment"
     | "saving-market"
     | "updating-document-template"
   >("idle");
@@ -1026,6 +1040,60 @@ export default function SettingsPage() {
     }
   }
 
+  async function createPaymentLink(invoiceId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-payment-link");
+    setMessage("");
+
+    try {
+      const link = await ordraApi.initializePlatformInvoicePayment(
+        session.accessToken,
+        invoiceId,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage(`Payment link ready: ${link.authorizationUrl}`);
+    } catch (error) {
+      setMessage(errorMessage(error, "Payment link could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function verifyInvoicePayment(invoiceId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("verifying-payment");
+    setMessage("");
+
+    try {
+      const result = await ordraApi.verifyPlatformInvoicePayment(
+        session.accessToken,
+        invoiceId,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage(
+        result.confirmed
+          ? "Subscription payment confirmed."
+          : `Payment checked: ${result.status}.`,
+      );
+    } catch (error) {
+      setMessage(errorMessage(error, "Payment could not be verified."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   async function inviteMember() {
     const session = readSession();
 
@@ -1544,6 +1612,15 @@ export default function SettingsPage() {
               saveNotificationPreference={saveNotificationPreference}
               setEmailDispatchForm={setEmailDispatchForm}
               setNotificationPreferenceForm={setNotificationPreferenceForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "billing" ? (
+            <BillingPanel
+              createPaymentLink={createPaymentLink}
+              formState={formState}
+              verifyInvoicePayment={verifyInvoicePayment}
               view={view}
             />
           ) : null}
@@ -3163,6 +3240,103 @@ function CommunicationsPanel({
   );
 }
 
+function BillingPanel({
+  createPaymentLink,
+  formState,
+  verifyInvoicePayment,
+  view,
+}: {
+  createPaymentLink: (invoiceId: string) => void;
+  formState: string;
+  verifyInvoicePayment: (invoiceId: string) => void;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.billingMeta} title="Subscription billing">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Current plan</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Tenant subscription state and billing period.
+              </p>
+            </div>
+            {view.subscription ? (
+              <div className="grid gap-3">
+                <StatusLine label="Plan" value={view.subscription.plan} />
+                <StatusLine label="Status" value={view.subscription.status} />
+                <StatusLine label="Period" value={view.subscription.period} />
+                <StatusLine label="Price" value={view.subscription.price} />
+              </div>
+            ) : (
+              <EmptyState message="No active subscription record is available for this tenant." />
+            )}
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-base font-semibold">
+                  Subscription invoices
+                </h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Platform invoices and payment confirmation.
+                </p>
+              </div>
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.billingInvoiceRows.length} invoices
+              </span>
+            </div>
+            {view.billingInvoiceRows.length > 0 ? (
+              <div className="grid gap-2">
+                {view.billingInvoiceRows.map((invoice) => (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                    key={invoice.id}
+                  >
+                    <div>
+                      <strong className="block">{invoice.reference}</strong>
+                      <span className="text-[var(--muted)]">
+                        {invoice.amount} - due {invoice.dueDate}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 max-[760px]:justify-start">
+                      <StatusPill state={invoice.status} />
+                      {invoice.canPay ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={formState !== "idle"}
+                          onClick={() => createPaymentLink(invoice.id)}
+                          type="button"
+                        >
+                          Pay link
+                        </button>
+                      ) : null}
+                      {invoice.canVerify ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={formState !== "idle"}
+                          onClick={() => verifyInvoicePayment(invoice.id)}
+                          type="button"
+                        >
+                          Verify
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState message="Subscription invoices will appear after platform billing issues one." />
+            )}
+          </div>
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
 function PanelShell({
   action,
   children,
@@ -3348,6 +3522,18 @@ function buildSettingsView(data: SettingsData | null) {
         value: branch.id,
       })),
     ],
+    billingMeta: data?.currentSubscription
+      ? `${data.currentSubscription.platformPlan.name} / ${humanize(data.currentSubscription.status)}`
+      : "No subscription",
+    billingInvoiceRows: (data?.platformInvoices ?? []).slice(0, 6).map((invoice) => ({
+      amount: formatMoney(invoice.amountMinor, invoice.currencyCode),
+      canPay: !["CONFIRMED_PAID", "CANCELLED"].includes(invoice.status),
+      canVerify: Boolean(invoice.paymentProvider || invoice.paymentCheckoutUrl),
+      dueDate: formatDateTime(invoice.dueDate),
+      id: invoice.id,
+      reference: invoice.reference,
+      status: humanize(invoice.status),
+    })),
     healthRows: [
       {
         danger: failedWork > 0,
@@ -3573,6 +3759,19 @@ function buildSettingsView(data: SettingsData | null) {
       status: grant.status,
       title: grant.supportOperatorEmail ?? "Support operator",
     })),
+    subscription: data?.currentSubscription
+      ? {
+          period: `${formatDateTime(data.currentSubscription.currentPeriodStart)} - ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
+          plan: data.currentSubscription.platformPlan.name,
+          price: data.currentSubscription.effectivePrice
+            ? formatMoney(
+                data.currentSubscription.effectivePrice.priceMinor,
+                data.currentSubscription.effectivePrice.currencyCode,
+              )
+            : "-",
+          status: humanize(data.currentSubscription.status),
+        }
+      : null,
     structureRows: [
       ...(data?.structure.branches ?? []).map((branch) => ({
         code: branch.code,
@@ -3653,6 +3852,8 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     notificationCount,
     notificationPreferences,
     emailDispatches,
+    currentSubscription,
+    platformInvoices,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -3673,12 +3874,15 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.unreadNotificationCount(accessToken),
     ordraApi.notificationPreferences(accessToken),
     ordraApi.emailDispatches(accessToken),
+    ordraApi.currentSubscription(accessToken).catch(() => null),
+    ordraApi.platformInvoices(accessToken).catch(() => []),
   ]);
 
   return {
     bankAccounts,
     chartAccounts,
     context,
+    currentSubscription,
     documentRenders,
     documentTemplates,
     exportJobs,
@@ -3694,6 +3898,7 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     supportAccessGrants,
     taxCodes,
     emailDispatches,
+    platformInvoices,
     unreadNotificationCount: notificationCount.unreadCount,
   };
 }
@@ -3898,6 +4103,14 @@ function formatDateTime(value: string) {
     minute: "2-digit",
     month: "short",
   }).format(new Date(value));
+}
+
+function formatMoney(amountMinor: number, currency: string) {
+  return new Intl.NumberFormat("en", {
+    currency,
+    maximumFractionDigits: 0,
+    style: "currency",
+  }).format(amountMinor / 100);
 }
 
 function humanize(value: string) {

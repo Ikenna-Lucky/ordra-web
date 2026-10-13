@@ -1533,6 +1533,61 @@ export type RequestEmailDispatchRequest = {
   subject: string;
 };
 
+export type PlatformPlan = {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  status: string;
+};
+
+export type TenantSubscription = {
+  id: string;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  graceUntil?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  platformPlan: PlatformPlan;
+  effectivePrice?: {
+    priceMinor: number;
+    currencyCode: string;
+  } | null;
+};
+
+export type PlatformSubscriptionInvoice = {
+  id: string;
+  reference: string;
+  amountMinor: number;
+  currencyCode: string;
+  status: string;
+  dueDate: string;
+  confirmedPaidAt?: string | null;
+  paymentProvider?: string | null;
+  providerReference?: string | null;
+  paymentCheckoutUrl?: string | null;
+  paymentInitiatedAt?: string | null;
+  providerConfirmedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PlatformPaymentLink = {
+  provider: string;
+  authorizationUrl: string;
+  accessCode: string;
+  reference: string;
+};
+
+export type PlatformPaymentVerification = {
+  verified: boolean;
+  confirmed: boolean;
+  alreadyConfirmed?: boolean;
+  status: string;
+  gatewayResponse?: string;
+};
+
 export type BankStatement = {
   id: string;
   reference: string;
@@ -2416,6 +2471,33 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  currentSubscription: (accessToken: string) =>
+    apiFetch<TenantSubscription>("/operations/subscription/current", {
+      accessToken,
+    }),
+  platformInvoices: (accessToken: string) =>
+    apiFetch<PlatformSubscriptionInvoice[]>("/operations/subscription/invoices", {
+      accessToken,
+    }),
+  initializePlatformInvoicePayment: (
+    accessToken: string,
+    invoiceId: string,
+  ) =>
+    apiFetch<PlatformPaymentLink>(
+      `/operations/subscription/invoices/${invoiceId}/payment-link`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
+  verifyPlatformInvoicePayment: (accessToken: string, invoiceId: string) =>
+    apiFetch<PlatformPaymentVerification>(
+      `/operations/subscription/invoices/${invoiceId}/verify-payment`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
   bankStatements: (accessToken: string) =>
     apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),
   usageSummary: (accessToken: string) =>

@@ -1317,6 +1317,63 @@ export type RequestReportSnapshotRequest = {
   filters?: Record<string, unknown>;
 };
 
+export type DocumentTemplate = {
+  id: string;
+  documentType: string;
+  name: string;
+  version: number;
+  status: string;
+  isDefault: boolean;
+  contentJson: Record<string, unknown>;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type DocumentRender = {
+  id: string;
+  entityType: string;
+  entityId: string;
+  status: string;
+  fileId?: string | null;
+  jobId: string;
+  renderedAt?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  job?: {
+    id: string;
+    status: string;
+    jobType: string;
+  } | null;
+  file?: {
+    id: string;
+    filename: string;
+    mimeType: string;
+  } | null;
+};
+
+export type CreateDocumentTemplateRequest = {
+  content?: Record<string, unknown>;
+  documentType: string;
+  isDefault?: boolean;
+  name: string;
+  version?: number;
+};
+
+export type UpdateDocumentTemplateRequest =
+  Partial<CreateDocumentTemplateRequest>;
+
+export type RequestDocumentRenderRequest = {
+  entityId: string;
+  entityType: string;
+};
+
 export type BankStatement = {
   id: string;
   reference: string;
@@ -2064,6 +2121,45 @@ export const ordraApi = {
     body: RequestReportSnapshotRequest,
   ) =>
     apiFetch<ReportSnapshot>(`/reports/saved/${savedReportId}/snapshots`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  documentTemplates: (accessToken: string) =>
+    apiFetch<DocumentTemplate[]>("/document-renders/templates/list", {
+      accessToken,
+    }),
+  createDocumentTemplate: (
+    accessToken: string,
+    body: CreateDocumentTemplateRequest,
+  ) =>
+    apiFetch<DocumentTemplate>("/document-renders/templates", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateDocumentTemplate: (
+    accessToken: string,
+    templateId: string,
+    body: UpdateDocumentTemplateRequest,
+  ) =>
+    apiFetch<DocumentTemplate>(`/document-renders/templates/${templateId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  archiveDocumentTemplate: (accessToken: string, templateId: string) =>
+    apiFetch<DocumentTemplate>(`/document-renders/templates/${templateId}/archive`, {
+      accessToken,
+      method: "POST",
+    }),
+  documentRenders: (accessToken: string) =>
+    apiFetch<DocumentRender[]>("/document-renders", { accessToken }),
+  requestDocumentRender: (
+    accessToken: string,
+    body: RequestDocumentRenderRequest,
+  ) =>
+    apiFetch<DocumentRender>("/document-renders", {
       accessToken,
       body,
       method: "POST",

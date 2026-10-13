@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  FileText,
   Globe2,
   KeyRound,
   Landmark,
@@ -23,6 +24,8 @@ import {
   AccessPermission,
   AccessRole,
   CurrentUserContext,
+  DocumentRender,
+  DocumentTemplate,
   MasterDataBankAccount,
   MasterDataChartAccount,
   MasterDataTaxCode,
@@ -39,6 +42,8 @@ const displayFont =
 
 type SettingsData = {
   context: CurrentUserContext;
+  documentRenders: DocumentRender[];
+  documentTemplates: DocumentTemplate[];
   health: TenantHealthSummary;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
@@ -108,11 +113,25 @@ type FinanceSetupForm = {
   taxType: string;
 };
 
+type DocumentTemplateForm = {
+  contentTitle: string;
+  documentType: string;
+  isDefault: boolean;
+  name: string;
+  version: string;
+};
+
+type DocumentRenderForm = {
+  entityId: string;
+  entityType: string;
+};
+
 type SettingsPanel =
   | "workspace"
   | "market"
   | "structure"
   | "finance"
+  | "documents"
   | "access"
   | "health";
 
@@ -148,6 +167,19 @@ const emptyFinanceSetupForm: FinanceSetupForm = {
   taxType: "VAT",
 };
 
+const emptyDocumentTemplateForm: DocumentTemplateForm = {
+  contentTitle: "",
+  documentType: "INVOICE",
+  isDefault: false,
+  name: "",
+  version: "1",
+};
+
+const emptyDocumentRenderForm: DocumentRenderForm = {
+  entityId: "",
+  entityType: "INVOICE",
+};
+
 const settingsPanels: Array<{
   detail: string;
   Icon: LucideIcon;
@@ -179,6 +211,12 @@ const settingsPanels: Array<{
     label: "Finance setup",
   },
   {
+    detail: "Templates, render jobs, document output",
+    Icon: FileText,
+    key: "documents",
+    label: "Documents",
+  },
+  {
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
@@ -206,13 +244,24 @@ export default function SettingsPage() {
     | "creating-role"
     | "creating-tax-code"
     | "creating-branch"
+    | "creating-document-template"
     | "creating-warehouse"
     | "disabling-member"
     | "granting-permission"
     | "idle"
     | "inviting-member"
+    | "archiving-document-template"
+    | "requesting-document-render"
     | "saving-market"
+    | "updating-document-template"
   >("idle");
+  const [documentRenderForm, setDocumentRenderForm] =
+    useState<DocumentRenderForm>(emptyDocumentRenderForm);
+  const [documentTemplateForm, setDocumentTemplateForm] =
+    useState<DocumentTemplateForm>(emptyDocumentTemplateForm);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
+    null,
+  );
   const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
   const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
     emptyFinanceSetupForm,
@@ -517,6 +566,125 @@ export default function SettingsPage() {
       setMessage("Bank account created.");
     } catch (error) {
       setMessage(errorMessage(error, "Bank account could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  function editDocumentTemplate(template: DocumentTemplate) {
+    setEditingTemplateId(template.id);
+    setDocumentTemplateForm({
+      contentTitle:
+        typeof template.contentJson?.title === "string"
+          ? template.contentJson.title
+          : "",
+      documentType: template.documentType,
+      isDefault: template.isDefault,
+      name: template.name,
+      version: String(template.version),
+    });
+  }
+
+  function resetDocumentTemplateForm() {
+    setEditingTemplateId(null);
+    setDocumentTemplateForm(emptyDocumentTemplateForm);
+  }
+
+  async function saveDocumentTemplate() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      editingTemplateId ? "updating-document-template" : "creating-document-template",
+    );
+    setMessage("");
+
+    try {
+      const body = {
+        content: documentTemplateForm.contentTitle.trim()
+          ? { title: documentTemplateForm.contentTitle.trim() }
+          : {},
+        documentType: documentTemplateForm.documentType,
+        isDefault: documentTemplateForm.isDefault,
+        name: documentTemplateForm.name.trim(),
+        version: Number(documentTemplateForm.version || 1),
+      };
+
+      if (editingTemplateId) {
+        await ordraApi.updateDocumentTemplate(
+          session.accessToken,
+          editingTemplateId,
+          body,
+        );
+      } else {
+        await ordraApi.createDocumentTemplate(session.accessToken, body);
+      }
+      await refreshSettings(session.accessToken);
+      resetDocumentTemplateForm();
+      setMessage(
+        editingTemplateId
+          ? "Document template updated."
+          : "Document template created.",
+      );
+    } catch (error) {
+      setMessage(errorMessage(error, "Document template could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function archiveDocumentTemplate(templateId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("archiving-document-template");
+    setMessage("");
+
+    try {
+      await ordraApi.archiveDocumentTemplate(session.accessToken, templateId);
+      await refreshSettings(session.accessToken);
+      if (editingTemplateId === templateId) {
+        resetDocumentTemplateForm();
+      }
+      setMessage("Document template archived.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Document template could not be archived."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestDocumentRender() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-document-render");
+    setMessage("");
+
+    try {
+      await ordraApi.requestDocumentRender(session.accessToken, {
+        entityId: documentRenderForm.entityId.trim(),
+        entityType: documentRenderForm.entityType,
+      });
+      await refreshSettings(session.accessToken);
+      setDocumentRenderForm((current) => ({ ...current, entityId: "" }));
+      setMessage("Document render queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Document render could not be queued."));
     } finally {
       setFormState("idle");
     }
@@ -991,6 +1159,23 @@ export default function SettingsPage() {
               financeSetupForm={financeSetupForm}
               formState={formState}
               setFinanceSetupForm={setFinanceSetupForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "documents" ? (
+            <DocumentsPanel
+              archiveDocumentTemplate={archiveDocumentTemplate}
+              documentRenderForm={documentRenderForm}
+              documentTemplateForm={documentTemplateForm}
+              editDocumentTemplate={editDocumentTemplate}
+              editingTemplateId={editingTemplateId}
+              formState={formState}
+              requestDocumentRender={requestDocumentRender}
+              resetDocumentTemplateForm={resetDocumentTemplateForm}
+              saveDocumentTemplate={saveDocumentTemplate}
+              setDocumentRenderForm={setDocumentRenderForm}
+              setDocumentTemplateForm={setDocumentTemplateForm}
               view={view}
             />
           ) : null}
@@ -1762,6 +1947,285 @@ function FinanceSetupPanel({
   );
 }
 
+function DocumentsPanel({
+  archiveDocumentTemplate,
+  documentRenderForm,
+  documentTemplateForm,
+  editDocumentTemplate,
+  editingTemplateId,
+  formState,
+  requestDocumentRender,
+  resetDocumentTemplateForm,
+  saveDocumentTemplate,
+  setDocumentRenderForm,
+  setDocumentTemplateForm,
+  view,
+}: {
+  archiveDocumentTemplate: (templateId: string) => void;
+  documentRenderForm: DocumentRenderForm;
+  documentTemplateForm: DocumentTemplateForm;
+  editDocumentTemplate: (template: DocumentTemplate) => void;
+  editingTemplateId: string | null;
+  formState: string;
+  requestDocumentRender: () => void;
+  resetDocumentTemplateForm: () => void;
+  saveDocumentTemplate: () => void;
+  setDocumentRenderForm: Dispatch<SetStateAction<DocumentRenderForm>>;
+  setDocumentTemplateForm: Dispatch<SetStateAction<DocumentTemplateForm>>;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.documentMeta} title="Document output control">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-base font-semibold">
+                  Document template
+                </h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Configure the active layout intent used by render workers.
+                </p>
+              </div>
+              {editingTemplateId ? (
+                <button
+                  className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)]"
+                  onClick={resetDocumentTemplateForm}
+                  type="button"
+                >
+                  New
+                </button>
+              ) : null}
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Template name"
+                onChange={(value) =>
+                  setDocumentTemplateForm((current) => ({
+                    ...current,
+                    name: value,
+                  }))
+                }
+                value={documentTemplateForm.name}
+              />
+              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                <FormSelect
+                  label="Document type"
+                  onChange={(value) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      documentType: value,
+                    }))
+                  }
+                  options={view.documentTypeOptions}
+                  value={documentTemplateForm.documentType}
+                />
+                <FormField
+                  label="Version"
+                  onChange={(value) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      version: value,
+                    }))
+                  }
+                  value={documentTemplateForm.version}
+                />
+              </div>
+              <FormField
+                label="Document title"
+                onChange={(value) =>
+                  setDocumentTemplateForm((current) => ({
+                    ...current,
+                    contentTitle: value,
+                  }))
+                }
+                value={documentTemplateForm.contentTitle}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={documentTemplateForm.isDefault}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      isDefault: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Default for this document type
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !documentTemplateForm.name.trim() ||
+                  Number(documentTemplateForm.version) < 1
+                }
+                onClick={saveDocumentTemplate}
+                type="button"
+              >
+                {formState === "creating-document-template" ||
+                formState === "updating-document-template"
+                  ? "Saving"
+                  : editingTemplateId
+                    ? "Update template"
+                    : "Create template"}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Request render</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Queue a document output for an invoice, order, receipt, or dispatch.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormSelect
+                label="Source type"
+                onChange={(value) =>
+                  setDocumentRenderForm((current) => ({
+                    ...current,
+                    entityType: value,
+                  }))
+                }
+                options={view.documentTypeOptions}
+                value={documentRenderForm.entityType}
+              />
+              <FormField
+                label="Source record ID"
+                onChange={(value) =>
+                  setDocumentRenderForm((current) => ({
+                    ...current,
+                    entityId: value,
+                  }))
+                }
+                value={documentRenderForm.entityId}
+              />
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" || !documentRenderForm.entityId.trim()
+                }
+                onClick={requestDocumentRender}
+                type="button"
+              >
+                {formState === "requesting-document-render"
+                  ? "Queueing"
+                  : "Queue render"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,0.54fr)_minmax(0,0.46fr)] gap-4 max-[1120px]:grid-cols-1">
+          <DocumentList
+            archiveDocumentTemplate={archiveDocumentTemplate}
+            editDocumentTemplate={editDocumentTemplate}
+            formState={formState}
+            templates={view.documentTemplateRows}
+          />
+          <RenderList renders={view.documentRenderRows} />
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+function DocumentList({
+  archiveDocumentTemplate,
+  editDocumentTemplate,
+  formState,
+  templates,
+}: {
+  archiveDocumentTemplate: (templateId: string) => void;
+  editDocumentTemplate: (template: DocumentTemplate) => void;
+  formState: string;
+  templates: ReturnType<typeof buildSettingsView>["documentTemplateRows"];
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">Active templates</h3>
+      {templates.length > 0 ? (
+        <div className="grid gap-2">
+          {templates.map((template) => (
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+              key={template.id}
+            >
+              <div>
+                <strong className="block">{template.name}</strong>
+                <span className="text-[var(--muted)]">
+                  {template.documentType} - v{template.version} -{" "}
+                  {template.isDefault ? "Default" : "Optional"}
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+                <button
+                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={formState !== "idle"}
+                  onClick={() => editDocumentTemplate(template.raw)}
+                  type="button"
+                >
+                  Edit
+                </button>
+                <button
+                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={formState !== "idle"}
+                  onClick={() => archiveDocumentTemplate(template.id)}
+                  type="button"
+                >
+                  Archive
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message="Document templates will appear here after setup." />
+      )}
+    </section>
+  );
+}
+
+function RenderList({
+  renders,
+}: {
+  renders: ReturnType<typeof buildSettingsView>["documentRenderRows"];
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">Recent renders</h3>
+      {renders.length > 0 ? (
+        <div className="grid gap-2">
+          {renders.map((render) => (
+            <div
+              className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+              key={render.id}
+            >
+              <div className="mb-2 flex items-start justify-between gap-3">
+                <div>
+                  <strong className="block">{render.entityType}</strong>
+                  <span className="text-[var(--muted)]">{render.entityId}</span>
+                </div>
+                <StatusPill state={render.status} />
+              </div>
+              <span className="text-[var(--muted)]">
+                {render.fileName ?? "No file yet"} - {render.createdAt}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message="Queued and rendered documents will appear here." />
+      )}
+    </section>
+  );
+}
+
 function PanelShell({
   action,
   children,
@@ -1979,6 +2443,30 @@ function buildSettingsView(data: SettingsData | null) {
       detail: `${account.accountType} / ${account.isPosting ? "Posting" : "Header"}`,
       name: account.name,
     })),
+    documentMeta: `${data?.documentTemplates.length ?? 0} templates / ${data?.documentRenders.length ?? 0} renders`,
+    documentRenderRows: (data?.documentRenders ?? []).slice(0, 5).map((render) => ({
+      createdAt: formatDateTime(render.createdAt),
+      entityId: render.entityId,
+      entityType: humanize(render.entityType),
+      fileName: render.file?.filename,
+      id: render.id,
+      status: humanize(render.status),
+    })),
+    documentTemplateRows: (data?.documentTemplates ?? []).map((template) => ({
+      documentType: humanize(template.documentType),
+      id: template.id,
+      isDefault: template.isDefault,
+      name: template.name,
+      raw: template,
+      version: template.version,
+    })),
+    documentTypeOptions: [
+      "INVOICE",
+      "CREDIT_NOTE",
+      "PURCHASE_ORDER",
+      "PURCHASE_RECEIPT",
+      "DISPATCH",
+    ].map((value) => ({ label: humanize(value), value })),
     financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
     ledgerAccountOptionsWithBlank: [
       { label: "No ledger account", value: "" },
@@ -2161,6 +2649,8 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     chartAccounts,
     taxCodes,
     bankAccounts,
+    documentTemplates,
+    documentRenders,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -2172,12 +2662,16 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.masterDataChartAccounts(accessToken),
     ordraApi.masterDataTaxCodes(accessToken),
     ordraApi.masterDataBankAccounts(accessToken),
+    ordraApi.documentTemplates(accessToken),
+    ordraApi.documentRenders(accessToken),
   ]);
 
   return {
     bankAccounts,
     chartAccounts,
     context,
+    documentRenders,
+    documentTemplates,
     health,
     market,
     members,
@@ -2388,4 +2882,12 @@ function formatDateTime(value: string) {
     minute: "2-digit",
     month: "short",
   }).format(new Date(value));
+}
+
+function humanize(value: string) {
+  return value
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }

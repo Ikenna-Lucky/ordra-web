@@ -1837,6 +1837,18 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  revokeAccessRolePermission: (
+    accessToken: string,
+    roleId: string,
+    permissionKey: string,
+  ) =>
+    apiFetch<unknown>(
+      `/access/roles/${roleId}/permissions/${encodeURIComponent(permissionKey)}`,
+      {
+        accessToken,
+        method: "DELETE",
+      },
+    ),
   identityMembers: (accessToken: string) =>
     apiFetch<IdentityMember[]>("/identity/members", { accessToken }),
   inviteIdentityMember: (accessToken: string, body: InviteMemberRequest) =>
@@ -1864,6 +1876,15 @@ export const ordraApi = {
       accessToken,
       body,
       method: "POST",
+    }),
+  removeIdentityMemberRole: (
+    accessToken: string,
+    membershipId: string,
+    roleId: string,
+  ) =>
+    apiFetch<unknown>(`/identity/members/${membershipId}/roles/${roleId}`, {
+      accessToken,
+      method: "DELETE",
     }),
   tenantHealth: (accessToken: string) =>
     apiFetch<TenantHealthSummary>("/tenants/current/health-summary", {

@@ -378,6 +378,8 @@ export default function SettingsPage() {
     | "revoking-support-grant"
     | "saving-retention-policy"
     | "marking-notification"
+    | "removing-member-role"
+    | "revoking-role-permission"
     | "saving-notification-preference"
     | "requesting-email-dispatch"
     | "creating-payment-link"
@@ -1360,6 +1362,58 @@ export default function SettingsPage() {
     }
   }
 
+  async function revokeRolePermission(roleId: string, permissionKey: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("revoking-role-permission");
+    setMessage("");
+
+    try {
+      await ordraApi.revokeAccessRolePermission(
+        session.accessToken,
+        roleId,
+        permissionKey,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage("Permission revoked.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Permission could not be revoked."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function removeMemberRole(membershipId: string, roleId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("removing-member-role");
+    setMessage("");
+
+    try {
+      await ordraApi.removeIdentityMemberRole(
+        session.accessToken,
+        membershipId,
+        roleId,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage("Member role removed.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Member role could not be removed."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   async function activateMember(membershipId: string) {
     const session = readSession();
 
@@ -1828,9 +1882,11 @@ export default function SettingsPage() {
               grantRolePermission={grantRolePermission}
               inviteForm={inviteForm}
               inviteMember={inviteMember}
+              removeMemberRole={removeMemberRole}
               permissionGrantForm={permissionGrantForm}
               roleForm={roleForm}
               roleAssignmentForm={roleAssignmentForm}
+              revokeRolePermission={revokeRolePermission}
               setInviteForm={setInviteForm}
               setPermissionGrantForm={setPermissionGrantForm}
               setRoleForm={setRoleForm}
@@ -1962,9 +2018,11 @@ function AccessPanel({
   grantRolePermission,
   inviteForm,
   inviteMember,
+  removeMemberRole,
   permissionGrantForm,
   roleForm,
   roleAssignmentForm,
+  revokeRolePermission,
   setInviteForm,
   setPermissionGrantForm,
   setRoleForm,
@@ -1979,9 +2037,11 @@ function AccessPanel({
   grantRolePermission: () => void;
   inviteForm: InviteForm;
   inviteMember: () => void;
+  removeMemberRole: (membershipId: string, roleId: string) => void;
   permissionGrantForm: PermissionGrantForm;
   roleForm: RoleForm;
   roleAssignmentForm: RoleAssignmentForm;
+  revokeRolePermission: (roleId: string, permissionKey: string) => void;
   setInviteForm: Dispatch<SetStateAction<InviteForm>>;
   setPermissionGrantForm: Dispatch<SetStateAction<PermissionGrantForm>>;
   setRoleForm: Dispatch<SetStateAction<RoleForm>>;
@@ -2210,7 +2270,36 @@ function AccessPanel({
                     <strong className="block">{member.name}</strong>
                     <span className="text-[var(--muted)]">{member.email}</span>
                   </div>
-                  <span className="text-[var(--muted)]">{member.detail}</span>
+                  <div className="grid gap-2">
+                    <span className="text-[var(--muted)]">{member.detail}</span>
+                    <div className="flex flex-wrap gap-2">
+                      {member.roles.length > 0 ? (
+                        member.roles.map((role) => (
+                          <span
+                            className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                            key={role.id}
+                          >
+                            {role.name}
+                            {!member.isCurrent || member.roles.length > 1 ? (
+                              <button
+                                className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                                disabled={formState !== "idle"}
+                                onClick={() => removeMemberRole(member.id, role.id)}
+                                title={`Remove ${role.name}`}
+                                type="button"
+                              >
+                                Remove
+                              </button>
+                            ) : null}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs font-semibold text-[var(--amber)]">
+                          No role assigned
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <StatusPill state={member.status} />
                   <div className="flex justify-end gap-2 max-[920px]:justify-start">
                     {member.status === "DISABLED" ? (
@@ -2245,12 +2334,47 @@ function AccessPanel({
           <SettingGroup title="Roles">
             {view.roleRows.length > 0 ? (
               view.roleRows.map((role) => (
-                <SettingRow
-                  detail={role.detail}
-                  key={role.name}
-                  label={role.name}
-                  value={role.kind}
-                />
+                <div
+                  className="border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
+                  key={role.id}
+                >
+                  <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                    <div>
+                      <strong className="block text-sm">{role.name}</strong>
+                      <span className="text-sm text-[var(--muted)]">
+                        {role.detail}
+                      </span>
+                    </div>
+                    <StatusPill state={role.kind} />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {role.permissions.length > 0 ? (
+                      role.permissions.map((permission) => (
+                        <span
+                          className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                          key={`${role.id}-${permission}`}
+                        >
+                          {permission}
+                          <button
+                            className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                            disabled={formState !== "idle"}
+                            onClick={() =>
+                              revokeRolePermission(role.id, permission)
+                            }
+                            title={`Revoke ${permission}`}
+                            type="button"
+                          >
+                            Revoke
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-xs font-semibold text-[var(--amber)]">
+                        No permissions granted
+                      </span>
+                    )}
+                  </div>
+                </div>
               ))
             ) : (
               <EmptyState message="Roles will appear after access setup." />
@@ -3940,6 +4064,11 @@ function buildSettingsView(data: SettingsData | null) {
       id: member.id,
       isCurrent: member.id === data?.context.membership.id,
       name: member.user.displayName ?? member.user.email,
+      roles: member.roles.map(({ role }) => ({
+        id: role.id,
+        isSystem: role.isSystem,
+        name: role.name,
+      })),
       status: member.status,
     })),
     roleOptions: roles.map((role) => ({
@@ -3948,8 +4077,10 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     roleRows: roles.map((role) => ({
       detail: `${role.permissions.length} permissions - ${role.description ?? "Workspace access role"}`,
+      id: role.id,
       kind: role.isSystem ? "System" : "Custom",
       name: role.name,
+      permissions: role.permissions.map(({ permission }) => permission.key),
     })),
     retentionRows: (data?.retentionPolicies ?? []).map((policy) => ({
       detail: `${policy.retainForDays} days${policy.legalHold ? " / legal hold" : ""}`,

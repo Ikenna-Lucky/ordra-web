@@ -1269,6 +1269,54 @@ export type TrialBalance = {
   }>;
 };
 
+export type SavedReport = {
+  id: string;
+  name: string;
+  reportKey: string;
+  filtersJson: Record<string, unknown>;
+  status: string;
+  isShared: boolean;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByUser?: {
+    id: string;
+    email: string;
+    name?: string | null;
+  } | null;
+  _count?: {
+    snapshots: number;
+  };
+};
+
+export type ReportSnapshot = {
+  id: string;
+  savedReportId: string;
+  reportKey: string;
+  filtersJson: Record<string, unknown>;
+  status: string;
+  fileId?: string | null;
+  jobId: string;
+  generatedAt?: string | null;
+  expiresAt?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateSavedReportRequest = {
+  filters?: Record<string, unknown>;
+  isShared?: boolean;
+  name: string;
+  reportKey: string;
+};
+
+export type UpdateSavedReportRequest = Partial<CreateSavedReportRequest>;
+
+export type RequestReportSnapshotRequest = {
+  filters?: Record<string, unknown>;
+};
+
 export type BankStatement = {
   id: string;
   reference: string;
@@ -1982,6 +2030,43 @@ export const ordraApi = {
     apiFetch<TrialBalance>("/finance/reports/trial-balance", {
       accessToken,
       query,
+    }),
+  savedReports: (accessToken: string) =>
+    apiFetch<SavedReport[]>("/reports/saved", { accessToken }),
+  createSavedReport: (accessToken: string, body: CreateSavedReportRequest) =>
+    apiFetch<SavedReport>("/reports/saved", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  updateSavedReport: (
+    accessToken: string,
+    savedReportId: string,
+    body: UpdateSavedReportRequest,
+  ) =>
+    apiFetch<SavedReport>(`/reports/saved/${savedReportId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
+  archiveSavedReport: (accessToken: string, savedReportId: string) =>
+    apiFetch<SavedReport>(`/reports/saved/${savedReportId}/archive`, {
+      accessToken,
+      method: "POST",
+    }),
+  reportSnapshots: (accessToken: string, savedReportId: string) =>
+    apiFetch<ReportSnapshot[]>(`/reports/saved/${savedReportId}/snapshots`, {
+      accessToken,
+    }),
+  requestReportSnapshot: (
+    accessToken: string,
+    savedReportId: string,
+    body: RequestReportSnapshotRequest,
+  ) =>
+    apiFetch<ReportSnapshot>(`/reports/saved/${savedReportId}/snapshots`, {
+      accessToken,
+      body,
+      method: "POST",
     }),
   bankStatements: (accessToken: string) =>
     apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),

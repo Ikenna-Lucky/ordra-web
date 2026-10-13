@@ -38,6 +38,14 @@ import { readSession } from "@/lib/session";
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
+const paymentMethodOptions = [
+  { label: "Bank transfer", value: "BANK_TRANSFER" },
+  { label: "Card", value: "CARD" },
+  { label: "Cash", value: "CASH" },
+  { label: "Cheque", value: "CHEQUE" },
+  { label: "Other", value: "OTHER" },
+];
+
 type FinanceData = {
   bankAccounts: MasterDataBankAccount[];
   bankStatements: BankStatement[];
@@ -86,6 +94,17 @@ type BankStatementForm = {
   transactionDate: string;
 };
 
+type PaymentForm = {
+  amount: string;
+  bankAccountId: string;
+  method: string;
+  note: string;
+  paymentDate: string;
+  reference: string;
+};
+
+type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
+
 export default function FinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
   const [formState, setFormState] = useState<
@@ -131,11 +150,21 @@ export default function FinancePage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
+  const [paymentForm, setPaymentForm] = useState<PaymentForm>({
+    amount: "",
+    bankAccountId: "",
+    method: "BANK_TRANSFER",
+    note: "",
+    paymentDate: today,
+    reference: "",
+  });
   const [periodForm, setPeriodForm] = useState<PeriodForm>({
     name: "",
     periodEnd: "",
     periodStart: "",
   });
+  const [selectedPaymentItem, setSelectedPaymentItem] =
+    useState<FinanceQueueItem | null>(null);
   const [suggestionLineKey, setSuggestionLineKey] = useState("");
   const [suggestions, setSuggestions] =
     useState<BankMatchSuggestionResponse | null>(null);
@@ -172,6 +201,10 @@ export default function FinancePage() {
             current.creditAccountId || nextData.chartAccounts[1]?.id || "",
           debitAccountId:
             current.debitAccountId || nextData.chartAccounts[0]?.id || "",
+        }));
+        setPaymentForm((current) => ({
+          ...current,
+          bankAccountId: current.bankAccountId || nextData.bankAccounts[0]?.id || "",
         }));
         setLoadState("ready");
       })
@@ -322,9 +355,20 @@ export default function FinancePage() {
     }
   }
 
-  async function runFinanceQueueAction(
-    item: ReturnType<typeof buildFinanceView>["queue"][number],
-  ) {
+  function selectPaymentItem(item: FinanceQueueItem) {
+    setSelectedPaymentItem(item);
+    setPaymentForm({
+      amount: String(item.amountMinor / 100),
+      bankAccountId: paymentForm.bankAccountId || data?.bankAccounts[0]?.id || "",
+      method: "BANK_TRANSFER",
+      note: "",
+      paymentDate: today,
+      reference: suggestedPaymentReference(item.reference),
+    });
+    setMessage("");
+  }
+
+  async function runFinanceQueueAction(item: FinanceQueueItem) {
     const session = readSession();
 
     if (!session) {
@@ -332,11 +376,15 @@ export default function FinancePage() {
       return;
     }
 
-    setFormState(
-      item.action === "post-invoice" || item.action === "post-bill"
-        ? "posting-document"
-        : "recording-payment",
-    );
+    if (
+      item.action === "record-customer-payment" ||
+      item.action === "record-supplier-payment"
+    ) {
+      selectPaymentItem(item);
+      return;
+    }
+
+    setFormState("posting-document");
     setMessage("");
 
     try {
@@ -348,28 +396,82 @@ export default function FinancePage() {
         await ordraApi.postSupplierBill(session.accessToken, item.id);
       }
 
-      if (item.action === "record-customer-payment") {
-        await ordraApi.recordInvoicePayment(session.accessToken, item.id, {
-          amountMinor: item.amountMinor,
-          method: "BANK_TRANSFER",
-          note: "Recorded from finance desk.",
-          reference: suggestedPaymentReference(item.reference),
-        });
-      }
-
-      if (item.action === "record-supplier-payment") {
-        await ordraApi.recordSupplierPayment(session.accessToken, item.id, {
-          amountMinor: item.amountMinor,
-          method: "BANK_TRANSFER",
-          note: "Recorded from finance desk.",
-          reference: suggestedPaymentReference(item.reference),
-        });
-      }
-
       await refreshFinance(session.accessToken);
       setMessage(`${item.actionLabel} completed.`);
     } catch (error) {
       setMessage(errorMessage(error, `${item.actionLabel} could not be completed.`));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function recordSelectedPayment() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    if (!selectedPaymentItem) {
+      setMessage("Choose a payment from the finance queue first.");
+      return;
+    }
+
+    if (!paymentForm.reference.trim()) {
+      setMessage("Payment reference is required.");
+      return;
+    }
+
+    const amountMinor = moneyToMinor(paymentForm.amount);
+
+    if (amountMinor <= 0 || amountMinor > selectedPaymentItem.amountMinor) {
+      setMessage("Enter a payment amount within the outstanding balance.");
+      return;
+    }
+
+    setFormState("recording-payment");
+    setMessage("");
+
+    const body = {
+      amountMinor,
+      bankAccountId: paymentForm.bankAccountId || undefined,
+      method: paymentForm.method || undefined,
+      note: paymentForm.note.trim() || undefined,
+      paymentDate: paymentForm.paymentDate || undefined,
+      reference: paymentForm.reference.trim(),
+    };
+
+    try {
+      if (selectedPaymentItem.action === "record-customer-payment") {
+        await ordraApi.recordInvoicePayment(
+          session.accessToken,
+          selectedPaymentItem.id,
+          body,
+        );
+      }
+
+      if (selectedPaymentItem.action === "record-supplier-payment") {
+        await ordraApi.recordSupplierPayment(
+          session.accessToken,
+          selectedPaymentItem.id,
+          body,
+        );
+      }
+
+      await refreshFinance(session.accessToken);
+      setSelectedPaymentItem(null);
+      setPaymentForm({
+        amount: "",
+        bankAccountId: paymentForm.bankAccountId,
+        method: "BANK_TRANSFER",
+        note: "",
+        paymentDate: today,
+        reference: "",
+      });
+      setMessage("Payment recorded.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Payment could not be recorded."));
     } finally {
       setFormState("idle");
     }
@@ -848,36 +950,147 @@ export default function FinancePage() {
           </div>
 
           {view.queue.length > 0 ? (
-            <div className="grid gap-2">
-              {view.queue.map((item) => (
-                <div
-                  className="grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1"
-                  key={`${item.type}-${item.reference}`}
-                >
-                  <div>
-                    <strong className="block">{item.reference}</strong>
-                    <span className="text-[var(--muted)]">{item.type}</span>
+            <div className="grid gap-3">
+              <div className="grid gap-2">
+                {view.queue.map((item) => (
+                  <div
+                    className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
+                      selectedPaymentItem?.id === item.id
+                        ? "border-[rgb(0_123_95_/_34%)] bg-[rgb(0_123_95_/_5%)]"
+                        : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+                    }`}
+                    key={`${item.type}-${item.reference}`}
+                  >
+                    <div>
+                      <strong className="block">{item.reference}</strong>
+                      <span className="text-[var(--muted)]">{item.type}</span>
+                    </div>
+                    <Link
+                      className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
+                      href={item.href}
+                    >
+                      <strong className="block font-semibold">
+                        {item.partner}
+                      </strong>
+                      <span className="text-[var(--muted)]">{item.detail}</span>
+                    </Link>
+                    <strong>{item.amount}</strong>
+                    <button
+                      className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => runFinanceQueueAction(item)}
+                      type="button"
+                    >
+                      {item.action.includes("payment")
+                        ? "Prepare payment"
+                        : item.actionLabel}
+                    </button>
                   </div>
-                  <Link
-                    className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
-                    href={item.href}
-                  >
-                    <strong className="block font-semibold">
-                      {item.partner}
-                    </strong>
-                    <span className="text-[var(--muted)]">{item.detail}</span>
-                  </Link>
-                  <strong>{item.amount}</strong>
-                  <button
-                    className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                    disabled={formState !== "idle"}
-                    onClick={() => runFinanceQueueAction(item)}
-                    type="button"
-                  >
-                    {item.actionLabel}
-                  </button>
+                ))}
+              </div>
+
+              {selectedPaymentItem ? (
+                <div className="grid gap-4 rounded-[12px] border border-[rgb(0_123_95_/_20%)] bg-[#fffdf7] p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <strong className="block">Record payment</strong>
+                      <span className="text-sm text-[var(--muted)]">
+                        {selectedPaymentItem.reference} -{" "}
+                        {selectedPaymentItem.partner}
+                      </span>
+                    </div>
+                    <strong className="text-sm">{selectedPaymentItem.amount}</strong>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                    <FormField
+                      label="Amount"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          amount: value,
+                        }))
+                      }
+                      type="number"
+                      value={paymentForm.amount}
+                    />
+                    <FormField
+                      label="Reference"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          reference: value,
+                        }))
+                      }
+                      value={paymentForm.reference}
+                    />
+                    <FormField
+                      label="Payment date"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          paymentDate: value,
+                        }))
+                      }
+                      type="date"
+                      value={paymentForm.paymentDate}
+                    />
+                    <FormSelect
+                      label="Method"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          method: value,
+                        }))
+                      }
+                      options={paymentMethodOptions}
+                      value={paymentForm.method}
+                    />
+                    <FormSelect
+                      label="Bank account"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          bankAccountId: value,
+                        }))
+                      }
+                      options={view.bankAccountOptions}
+                      value={paymentForm.bankAccountId}
+                    />
+                    <FormField
+                      label="Note"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          note: value,
+                        }))
+                      }
+                      value={paymentForm.note}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={recordSelectedPayment}
+                      type="button"
+                    >
+                      {formState === "recording-payment"
+                        ? "Recording"
+                        : "Record payment"}
+                    </button>
+                    <button
+                      className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => setSelectedPaymentItem(null)}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-              ))}
+              ) : null}
             </div>
           ) : (
             <EmptyState message="No invoices, bills, or open payments are waiting for finance." />

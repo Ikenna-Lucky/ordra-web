@@ -2274,6 +2274,7 @@ export const ordraApi = {
     invoiceId: string,
     body: {
       amountMinor: number;
+      bankAccountId?: string;
       method?: string;
       note?: string;
       paymentDate?: string;

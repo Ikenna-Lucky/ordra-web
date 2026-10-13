@@ -1374,6 +1374,93 @@ export type RequestDocumentRenderRequest = {
   entityType: string;
 };
 
+export type ExportJob = {
+  id: string;
+  exportType: string;
+  subject: string;
+  filtersJson?: Record<string, unknown> | null;
+  status: string;
+  fileId?: string | null;
+  expiresAt?: string | null;
+  jobId: string;
+  createdAt: string;
+  updatedAt: string;
+  file?: {
+    id: string;
+    filename: string;
+    mimeType: string;
+  } | null;
+  job?: {
+    id: string;
+    status: string;
+    jobType: string;
+  } | null;
+};
+
+export type RequestTenantExportRequest = {
+  includeFiles?: boolean;
+  reason?: string;
+  scope?: Record<string, unknown>;
+};
+
+export type SupportAccessGrant = {
+  id: string;
+  supportOperatorEmail?: string | null;
+  reason: string;
+  scopeJson: Record<string, unknown>;
+  status: string;
+  expiresAt: string;
+  revokedAt?: string | null;
+  revokeReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  approvedByTenantUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+  revokedByTenantUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type CreateSupportAccessGrantRequest = {
+  expiresAt: string;
+  reason: string;
+  scope?: Record<string, unknown>;
+  supportOperatorEmail?: string;
+};
+
+export type RevokeSupportAccessGrantRequest = {
+  reason: string;
+};
+
+export type RetentionPolicy = {
+  id: string;
+  subject: string;
+  retainForDays: number;
+  isEnabled: boolean;
+  legalHold: boolean;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  updatedByUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type UpsertRetentionPolicyRequest = {
+  isEnabled?: boolean;
+  legalHold?: boolean;
+  notes?: string;
+  retainForDays: number;
+  subject: string;
+};
+
 export type BankStatement = {
   id: string;
   reference: string;
@@ -2160,6 +2247,56 @@ export const ordraApi = {
     body: RequestDocumentRenderRequest,
   ) =>
     apiFetch<DocumentRender>("/document-renders", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  exportJobs: (accessToken: string) =>
+    apiFetch<ExportJob[]>("/exports", { accessToken }),
+  requestTenantExport: (
+    accessToken: string,
+    body: RequestTenantExportRequest,
+  ) =>
+    apiFetch<ExportJob>("/operations/tenant-export", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  supportAccessGrants: (accessToken: string) =>
+    apiFetch<SupportAccessGrant[]>("/operations/support-access/grants", {
+      accessToken,
+    }),
+  createSupportAccessGrant: (
+    accessToken: string,
+    body: CreateSupportAccessGrantRequest,
+  ) =>
+    apiFetch<SupportAccessGrant>("/operations/support-access/grants", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  revokeSupportAccessGrant: (
+    accessToken: string,
+    grantId: string,
+    body: RevokeSupportAccessGrantRequest,
+  ) =>
+    apiFetch<SupportAccessGrant>(
+      `/operations/support-access/grants/${grantId}/revoke`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
+  retentionPolicies: (accessToken: string) =>
+    apiFetch<RetentionPolicy[]>("/operations/retention-policies", {
+      accessToken,
+    }),
+  upsertRetentionPolicy: (
+    accessToken: string,
+    body: UpsertRetentionPolicyRequest,
+  ) =>
+    apiFetch<RetentionPolicy>("/operations/retention-policies", {
       accessToken,
       body,
       method: "POST",

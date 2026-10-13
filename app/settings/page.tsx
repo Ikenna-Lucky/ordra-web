@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileText,
   Globe2,
+  HardDriveDownload,
   KeyRound,
   Landmark,
   ListChecks,
@@ -26,10 +27,13 @@ import {
   CurrentUserContext,
   DocumentRender,
   DocumentTemplate,
+  ExportJob,
   MasterDataBankAccount,
   MasterDataChartAccount,
   MasterDataTaxCode,
   IdentityMember,
+  RetentionPolicy,
+  SupportAccessGrant,
   TenantHealthSummary,
   TenantMarketSettings,
   TenantStructure,
@@ -44,6 +48,7 @@ type SettingsData = {
   context: CurrentUserContext;
   documentRenders: DocumentRender[];
   documentTemplates: DocumentTemplate[];
+  exportJobs: ExportJob[];
   health: TenantHealthSummary;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
@@ -52,6 +57,8 @@ type SettingsData = {
   permissions: AccessPermission[];
   roles: AccessRole[];
   structure: TenantStructure;
+  supportAccessGrants: SupportAccessGrant[];
+  retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
 };
 
@@ -126,12 +133,32 @@ type DocumentRenderForm = {
   entityType: string;
 };
 
+type TenantExportForm = {
+  includeFiles: boolean;
+  reason: string;
+};
+
+type SupportAccessForm = {
+  expiresAt: string;
+  reason: string;
+  supportOperatorEmail: string;
+};
+
+type RetentionForm = {
+  isEnabled: boolean;
+  legalHold: boolean;
+  notes: string;
+  retainForDays: string;
+  subject: string;
+};
+
 type SettingsPanel =
   | "workspace"
   | "market"
   | "structure"
   | "finance"
   | "documents"
+  | "operations"
   | "access"
   | "health";
 
@@ -180,6 +207,25 @@ const emptyDocumentRenderForm: DocumentRenderForm = {
   entityType: "INVOICE",
 };
 
+const emptyTenantExportForm: TenantExportForm = {
+  includeFiles: true,
+  reason: "",
+};
+
+const emptySupportAccessForm: SupportAccessForm = {
+  expiresAt: "",
+  reason: "",
+  supportOperatorEmail: "",
+};
+
+const emptyRetentionForm: RetentionForm = {
+  isEnabled: true,
+  legalHold: false,
+  notes: "",
+  retainForDays: "365",
+  subject: "AUDIT_EVENTS",
+};
+
 const settingsPanels: Array<{
   detail: string;
   Icon: LucideIcon;
@@ -217,6 +263,12 @@ const settingsPanels: Array<{
     label: "Documents",
   },
   {
+    detail: "Exports, support grants, retention",
+    Icon: HardDriveDownload,
+    key: "operations",
+    label: "Operations",
+  },
+  {
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
@@ -251,7 +303,11 @@ export default function SettingsPage() {
     | "idle"
     | "inviting-member"
     | "archiving-document-template"
+    | "requesting-tenant-export"
     | "requesting-document-render"
+    | "creating-support-grant"
+    | "revoking-support-grant"
+    | "saving-retention-policy"
     | "saving-market"
     | "updating-document-template"
   >("idle");
@@ -262,6 +318,12 @@ export default function SettingsPage() {
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
     null,
   );
+  const [tenantExportForm, setTenantExportForm] =
+    useState<TenantExportForm>(emptyTenantExportForm);
+  const [supportAccessForm, setSupportAccessForm] =
+    useState<SupportAccessForm>(emptySupportAccessForm);
+  const [retentionForm, setRetentionForm] =
+    useState<RetentionForm>(emptyRetentionForm);
   const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
   const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
     emptyFinanceSetupForm,
@@ -685,6 +747,117 @@ export default function SettingsPage() {
       setMessage("Document render queued.");
     } catch (error) {
       setMessage(errorMessage(error, "Document render could not be queued."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestTenantExport() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-tenant-export");
+    setMessage("");
+
+    try {
+      await ordraApi.requestTenantExport(session.accessToken, {
+        includeFiles: tenantExportForm.includeFiles,
+        reason: tenantExportForm.reason.trim() || undefined,
+      });
+      await refreshSettings(session.accessToken);
+      setTenantExportForm(emptyTenantExportForm);
+      setMessage("Tenant export queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Tenant export could not be queued."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createSupportAccessGrant() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-support-grant");
+    setMessage("");
+
+    try {
+      await ordraApi.createSupportAccessGrant(session.accessToken, {
+        expiresAt: supportAccessForm.expiresAt,
+        reason: supportAccessForm.reason.trim(),
+        supportOperatorEmail:
+          supportAccessForm.supportOperatorEmail.trim() || undefined,
+      });
+      await refreshSettings(session.accessToken);
+      setSupportAccessForm(emptySupportAccessForm);
+      setMessage("Support access grant created.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Support access grant could not be created."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function revokeSupportAccessGrant(grantId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("revoking-support-grant");
+    setMessage("");
+
+    try {
+      await ordraApi.revokeSupportAccessGrant(session.accessToken, grantId, {
+        reason: "Revoked from operations settings.",
+      });
+      await refreshSettings(session.accessToken);
+      setMessage("Support access grant revoked.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Support access grant could not be revoked."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function saveRetentionPolicy() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-retention-policy");
+    setMessage("");
+
+    try {
+      await ordraApi.upsertRetentionPolicy(session.accessToken, {
+        isEnabled: retentionForm.isEnabled,
+        legalHold: retentionForm.legalHold,
+        notes: retentionForm.notes.trim() || undefined,
+        retainForDays: Number(retentionForm.retainForDays),
+        subject: retentionForm.subject,
+      });
+      await refreshSettings(session.accessToken);
+      setRetentionForm((current) => ({ ...current, notes: "" }));
+      setMessage("Retention policy saved.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Retention policy could not be saved."));
     } finally {
       setFormState("idle");
     }
@@ -1176,6 +1349,23 @@ export default function SettingsPage() {
               saveDocumentTemplate={saveDocumentTemplate}
               setDocumentRenderForm={setDocumentRenderForm}
               setDocumentTemplateForm={setDocumentTemplateForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "operations" ? (
+            <OperationsPanel
+              createSupportAccessGrant={createSupportAccessGrant}
+              formState={formState}
+              requestTenantExport={requestTenantExport}
+              retentionForm={retentionForm}
+              revokeSupportAccessGrant={revokeSupportAccessGrant}
+              saveRetentionPolicy={saveRetentionPolicy}
+              setRetentionForm={setRetentionForm}
+              setSupportAccessForm={setSupportAccessForm}
+              setTenantExportForm={setTenantExportForm}
+              supportAccessForm={supportAccessForm}
+              tenantExportForm={tenantExportForm}
               view={view}
             />
           ) : null}
@@ -2226,6 +2416,337 @@ function RenderList({
   );
 }
 
+function OperationsPanel({
+  createSupportAccessGrant,
+  formState,
+  requestTenantExport,
+  retentionForm,
+  revokeSupportAccessGrant,
+  saveRetentionPolicy,
+  setRetentionForm,
+  setSupportAccessForm,
+  setTenantExportForm,
+  supportAccessForm,
+  tenantExportForm,
+  view,
+}: {
+  createSupportAccessGrant: () => void;
+  formState: string;
+  requestTenantExport: () => void;
+  retentionForm: RetentionForm;
+  revokeSupportAccessGrant: (grantId: string) => void;
+  saveRetentionPolicy: () => void;
+  setRetentionForm: Dispatch<SetStateAction<RetentionForm>>;
+  setSupportAccessForm: Dispatch<SetStateAction<SupportAccessForm>>;
+  setTenantExportForm: Dispatch<SetStateAction<TenantExportForm>>;
+  supportAccessForm: SupportAccessForm;
+  tenantExportForm: TenantExportForm;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.operationsMeta} title="Operational controls">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Tenant export</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Queue a portability export for compliance, backup, or migration.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Reason"
+                onChange={(value) =>
+                  setTenantExportForm((current) => ({
+                    ...current,
+                    reason: value,
+                  }))
+                }
+                value={tenantExportForm.reason}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={tenantExportForm.includeFiles}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setTenantExportForm((current) => ({
+                      ...current,
+                      includeFiles: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Include stored files
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={formState !== "idle"}
+                onClick={requestTenantExport}
+                type="button"
+              >
+                {formState === "requesting-tenant-export"
+                  ? "Queueing"
+                  : "Queue tenant export"}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Support access</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Grant temporary support visibility with an explicit expiry.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Support email"
+                onChange={(value) =>
+                  setSupportAccessForm((current) => ({
+                    ...current,
+                    supportOperatorEmail: value,
+                  }))
+                }
+                value={supportAccessForm.supportOperatorEmail}
+              />
+              <label className="grid gap-1 text-sm">
+                <span className="font-semibold text-[var(--muted)]">
+                  Expires at
+                </span>
+                <input
+                  className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+                  onChange={(event) =>
+                    setSupportAccessForm((current) => ({
+                      ...current,
+                      expiresAt: event.target.value,
+                    }))
+                  }
+                  type="datetime-local"
+                  value={supportAccessForm.expiresAt}
+                />
+              </label>
+              <FormField
+                label="Reason"
+                onChange={(value) =>
+                  setSupportAccessForm((current) => ({
+                    ...current,
+                    reason: value,
+                  }))
+                }
+                value={supportAccessForm.reason}
+              />
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !supportAccessForm.expiresAt ||
+                  !supportAccessForm.reason.trim()
+                }
+                onClick={createSupportAccessGrant}
+                type="button"
+              >
+                {formState === "creating-support-grant"
+                  ? "Granting"
+                  : "Grant access"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Retention policy</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Set how long operational records are retained.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormSelect
+                label="Subject"
+                onChange={(value) =>
+                  setRetentionForm((current) => ({
+                    ...current,
+                    subject: value,
+                  }))
+                }
+                options={view.retentionSubjectOptions}
+                value={retentionForm.subject}
+              />
+              <FormField
+                label="Retain for days"
+                onChange={(value) =>
+                  setRetentionForm((current) => ({
+                    ...current,
+                    retainForDays: value,
+                  }))
+                }
+                value={retentionForm.retainForDays}
+              />
+              <FormField
+                label="Notes"
+                onChange={(value) =>
+                  setRetentionForm((current) => ({
+                    ...current,
+                    notes: value,
+                  }))
+                }
+                value={retentionForm.notes}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={retentionForm.isEnabled}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setRetentionForm((current) => ({
+                      ...current,
+                      isEnabled: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Policy enabled
+              </label>
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={retentionForm.legalHold}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setRetentionForm((current) => ({
+                      ...current,
+                      legalHold: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Legal hold
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  Number(retentionForm.retainForDays) < 30
+                }
+                onClick={saveRetentionPolicy}
+                type="button"
+              >
+                {formState === "saving-retention-policy"
+                  ? "Saving"
+                  : "Save policy"}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4">
+            <OperationList
+              empty="Exports will appear after a tenant export is queued."
+              rows={view.exportRows}
+              title="Recent exports"
+            />
+            <SupportGrantList
+              formState={formState}
+              revokeSupportAccessGrant={revokeSupportAccessGrant}
+              rows={view.supportGrantRows}
+            />
+            <OperationList
+              empty="Retention policies will appear after one is saved."
+              rows={view.retentionRows}
+              title="Retention policies"
+            />
+          </div>
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+function OperationList({
+  empty,
+  rows,
+  title,
+}: {
+  empty: string;
+  rows: Array<{ detail: string; id: string; meta: string; title: string }>;
+  title: string;
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">{title}</h3>
+      {rows.length > 0 ? (
+        <div className="grid gap-2">
+          {rows.map((row) => (
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+              key={row.id}
+            >
+              <div>
+                <strong className="block">{row.title}</strong>
+                <span className="text-[var(--muted)]">{row.detail}</span>
+              </div>
+              <StatusPill state={row.meta} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message={empty} />
+      )}
+    </section>
+  );
+}
+
+function SupportGrantList({
+  formState,
+  revokeSupportAccessGrant,
+  rows,
+}: {
+  formState: string;
+  revokeSupportAccessGrant: (grantId: string) => void;
+  rows: Array<{
+    detail: string;
+    id: string;
+    meta: string;
+    status: string;
+    title: string;
+  }>;
+}) {
+  return (
+    <section>
+      <h3 className="m-0 mb-3 text-base font-semibold">Support grants</h3>
+      {rows.length > 0 ? (
+        <div className="grid gap-2">
+          {rows.map((row) => (
+            <div
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+              key={row.id}
+            >
+              <div>
+                <strong className="block">{row.title}</strong>
+                <span className="text-[var(--muted)]">{row.detail}</span>
+              </div>
+              <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
+                <StatusPill state={row.meta} />
+                {row.status === "ACTIVE" ? (
+                  <button
+                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                    disabled={formState !== "idle"}
+                    onClick={() => revokeSupportAccessGrant(row.id)}
+                    type="button"
+                  >
+                    Revoke
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState message="Support grants will appear after one is created." />
+      )}
+    </section>
+  );
+}
+
 function PanelShell({
   action,
   children,
@@ -2467,6 +2988,12 @@ function buildSettingsView(data: SettingsData | null) {
       "PURCHASE_RECEIPT",
       "DISPATCH",
     ].map((value) => ({ label: humanize(value), value })),
+    exportRows: (data?.exportJobs ?? []).slice(0, 4).map((job) => ({
+      detail: `${humanize(job.exportType)} - ${formatDateTime(job.createdAt)}`,
+      id: job.id,
+      meta: humanize(job.status),
+      title: job.subject,
+    })),
     financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
     ledgerAccountOptionsWithBlank: [
       { label: "No ledger account", value: "" },
@@ -2478,6 +3005,7 @@ function buildSettingsView(data: SettingsData | null) {
         })),
     ],
     marketSummary,
+    operationsMeta: `${data?.exportJobs.length ?? 0} exports / ${data?.supportAccessGrants.length ?? 0} support grants / ${data?.retentionPolicies.length ?? 0} policies`,
     permissionCount: permissions.length,
     permissionGroups,
     permissionOptions: (data?.permissions ?? []).map((permission) => ({
@@ -2542,6 +3070,19 @@ function buildSettingsView(data: SettingsData | null) {
       kind: role.isSystem ? "System" : "Custom",
       name: role.name,
     })),
+    retentionRows: (data?.retentionPolicies ?? []).map((policy) => ({
+      detail: `${policy.retainForDays} days${policy.legalHold ? " / legal hold" : ""}`,
+      id: policy.id,
+      meta: policy.isEnabled ? "Active" : "Disabled",
+      title: humanize(policy.subject),
+    })),
+    retentionSubjectOptions: [
+      "AUDIT_EVENTS",
+      "STORED_FILES",
+      "EXPORT_JOBS",
+      "DOCUMENT_RENDERS",
+      "BACKGROUND_JOBS",
+    ].map((value) => ({ label: humanize(value), value })),
     scopeRows: [
       ...(data?.context.membership.branchScopes ?? []).map((branch) => ({
         code: branch.code,
@@ -2579,6 +3120,13 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     structureMeta,
+    supportGrantRows: (data?.supportAccessGrants ?? []).slice(0, 5).map((grant) => ({
+      detail: `${grant.reason} - expires ${formatDateTime(grant.expiresAt)}`,
+      id: grant.id,
+      meta: humanize(grant.status),
+      status: grant.status,
+      title: grant.supportOperatorEmail ?? "Support operator",
+    })),
     structureRows: [
       ...(data?.structure.branches ?? []).map((branch) => ({
         code: branch.code,
@@ -2651,6 +3199,9 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     bankAccounts,
     documentTemplates,
     documentRenders,
+    exportJobs,
+    supportAccessGrants,
+    retentionPolicies,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -2664,6 +3215,9 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.masterDataBankAccounts(accessToken),
     ordraApi.documentTemplates(accessToken),
     ordraApi.documentRenders(accessToken),
+    ordraApi.exportJobs(accessToken),
+    ordraApi.supportAccessGrants(accessToken),
+    ordraApi.retentionPolicies(accessToken),
   ]);
 
   return {
@@ -2672,12 +3226,15 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     context,
     documentRenders,
     documentTemplates,
+    exportJobs,
     health,
     market,
     members,
     permissions,
+    retentionPolicies,
     roles,
     structure,
+    supportAccessGrants,
     taxCodes,
   };
 }

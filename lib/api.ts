@@ -354,6 +354,17 @@ export type MasterDataProductCategory = {
   isActive: boolean;
 };
 
+export type CreateMasterDataUnitRequest = {
+  baseDimension?: string;
+  code: string;
+  name: string;
+};
+
+export type CreateMasterDataProductCategoryRequest = {
+  code?: string;
+  name: string;
+};
+
 export type CreateMasterDataProductRequest = {
   baseUnitId: string;
   categoryId?: string;
@@ -479,6 +490,39 @@ export type CreateMasterDataBankAccountRequest = {
   currencyCode?: string;
   ledgerAccountId?: string;
   name: string;
+};
+
+export type MasterDataPriceListItem = {
+  id: string;
+  productId: string;
+  unitPriceMinor: number;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  product?: MasterDataProduct | null;
+};
+
+export type MasterDataPriceList = {
+  id: string;
+  code: string;
+  name: string;
+  currencyCode: string;
+  isDefault: boolean;
+  isActive: boolean;
+  items?: MasterDataPriceListItem[];
+};
+
+export type CreateMasterDataPriceListRequest = {
+  code: string;
+  currencyCode?: string;
+  isDefault?: boolean;
+  name: string;
+};
+
+export type CreateMasterDataPriceListItemRequest = {
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  productId: string;
+  unitPriceMinor: number;
 };
 
 export type InventoryAvailabilityRow = {
@@ -1900,10 +1944,54 @@ export const ordraApi = {
     ),
   masterDataUnits: (accessToken: string) =>
     apiFetch<MasterDataUnit[]>("/master-data/units", { accessToken }),
+  createMasterDataUnit: (
+    accessToken: string,
+    body: CreateMasterDataUnitRequest,
+  ) =>
+    apiFetch<MasterDataUnit>("/master-data/units", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   masterDataProductCategories: (accessToken: string) =>
     apiFetch<MasterDataProductCategory[]>("/master-data/product-categories", {
       accessToken,
     }),
+  createMasterDataProductCategory: (
+    accessToken: string,
+    body: CreateMasterDataProductCategoryRequest,
+  ) =>
+    apiFetch<MasterDataProductCategory>("/master-data/product-categories", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataPriceLists: (accessToken: string) =>
+    apiFetch<MasterDataPriceList[]>("/master-data/price-lists", {
+      accessToken,
+    }),
+  createMasterDataPriceList: (
+    accessToken: string,
+    body: CreateMasterDataPriceListRequest,
+  ) =>
+    apiFetch<MasterDataPriceList>("/master-data/price-lists", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createMasterDataPriceListItem: (
+    accessToken: string,
+    priceListId: string,
+    body: CreateMasterDataPriceListItemRequest,
+  ) =>
+    apiFetch<MasterDataPriceListItem>(
+      `/master-data/price-lists/${priceListId}/items`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   masterDataTaxCodes: (accessToken: string) =>
     apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
   createMasterDataTaxCode: (

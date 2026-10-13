@@ -92,6 +92,11 @@ type StructureForm = {
   warehouseName: string;
 };
 
+type EditingStructure =
+  | { id: string; kind: "Branch" }
+  | { id: string; kind: "Warehouse" }
+  | null;
+
 type InviteForm = {
   branchId: string;
   displayName: string;
@@ -352,6 +357,8 @@ export default function SettingsPage() {
     | "creating-branch"
     | "creating-document-template"
     | "creating-warehouse"
+    | "deactivating-branch"
+    | "deactivating-warehouse"
     | "disabling-member"
     | "granting-permission"
     | "idle"
@@ -368,7 +375,9 @@ export default function SettingsPage() {
     | "creating-payment-link"
     | "verifying-payment"
     | "saving-market"
+    | "updating-branch"
     | "updating-document-template"
+    | "updating-warehouse"
   >("idle");
   const [documentRenderForm, setDocumentRenderForm] =
     useState<DocumentRenderForm>(emptyDocumentRenderForm);
@@ -401,6 +410,8 @@ export default function SettingsPage() {
     timezone: "",
   });
   const [message, setMessage] = useState("");
+  const [editingStructure, setEditingStructure] =
+    useState<EditingStructure>(null);
   const [structureForm, setStructureForm] =
     useState<StructureForm>(emptyStructureForm);
   const [roleAssignmentForm, setRoleAssignmentForm] =
@@ -574,6 +585,37 @@ export default function SettingsPage() {
     }
   }
 
+  async function saveBranch() {
+    if (!editingStructure || editingStructure.kind !== "Branch") {
+      await createBranch();
+      return;
+    }
+
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("updating-branch");
+    setMessage("");
+
+    try {
+      await ordraApi.updateTenantBranch(session.accessToken, editingStructure.id, {
+        code: structureForm.branchCode.trim().toUpperCase(),
+        name: structureForm.branchName.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      resetStructureForm();
+      setMessage("Branch updated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Branch could not be updated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   async function createWarehouse() {
     const session = readSession();
 
@@ -600,6 +642,101 @@ export default function SettingsPage() {
       setMessage("Warehouse created.");
     } catch (error) {
       setMessage(errorMessage(error, "Warehouse could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function saveWarehouse() {
+    if (!editingStructure || editingStructure.kind !== "Warehouse") {
+      await createWarehouse();
+      return;
+    }
+
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("updating-warehouse");
+    setMessage("");
+
+    try {
+      await ordraApi.updateTenantWarehouse(
+        session.accessToken,
+        editingStructure.id,
+        {
+          branchId: structureForm.warehouseBranchId || undefined,
+          code: structureForm.warehouseCode.trim().toUpperCase(),
+          name: structureForm.warehouseName.trim(),
+        },
+      );
+      await refreshSettings(session.accessToken);
+      resetStructureForm();
+      setMessage("Warehouse updated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Warehouse could not be updated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  function editStructureRow(row: ReturnType<typeof buildSettingsView>["structureRows"][number]) {
+    setEditingStructure({
+      id: row.id,
+      kind: row.kind as "Branch" | "Warehouse",
+    });
+    setStructureForm((current) => ({
+      ...current,
+      branchCode: row.kind === "Branch" ? row.code : current.branchCode,
+      branchName: row.kind === "Branch" ? row.name : current.branchName,
+      warehouseBranchId:
+        row.kind === "Warehouse" ? row.branchId ?? "" : current.warehouseBranchId,
+      warehouseCode: row.kind === "Warehouse" ? row.code : current.warehouseCode,
+      warehouseName: row.kind === "Warehouse" ? row.name : current.warehouseName,
+    }));
+    setMessage("");
+  }
+
+  function resetStructureForm() {
+    setEditingStructure(null);
+    setStructureForm((current) => ({
+      ...emptyStructureForm,
+      warehouseBranchId:
+        data?.structure.branches.find((branch) => branch.isActive)?.id ??
+        current.warehouseBranchId,
+    }));
+  }
+
+  async function deactivateStructureRow(
+    row: ReturnType<typeof buildSettingsView>["structureRows"][number],
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      row.kind === "Branch" ? "deactivating-branch" : "deactivating-warehouse",
+    );
+    setMessage("");
+
+    try {
+      if (row.kind === "Branch") {
+        await ordraApi.deactivateTenantBranch(session.accessToken, row.id);
+      } else {
+        await ordraApi.deactivateTenantWarehouse(session.accessToken, row.id);
+      }
+
+      await refreshSettings(session.accessToken);
+      resetStructureForm();
+      setMessage(`${row.kind} deactivated.`);
+    } catch (error) {
+      setMessage(errorMessage(error, `${row.kind} could not be deactivated.`));
     } finally {
       setFormState("idle");
     }
@@ -1434,10 +1571,7 @@ export default function SettingsPage() {
           ) : null}
 
           {activePanel === "structure" ? (
-            <PanelShell
-              kicker={view.structureMeta}
-              title="Branches and warehouses"
-            >
+            <PanelShell kicker={view.structureMeta} title="Branches and warehouses">
               <div className="grid gap-4">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
                   <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
@@ -1466,16 +1600,24 @@ export default function SettingsPage() {
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
+                      (editingStructure !== null &&
+                        editingStructure.kind !== "Branch") ||
                       !structureForm.branchCode.trim() ||
                       !structureForm.branchName.trim()
                     }
-                    onClick={createBranch}
+                    onClick={saveBranch}
                     type="button"
                   >
-                    <Plus size={16} aria-hidden="true" />
-                    {formState === "creating-branch"
-                      ? "Creating"
-                      : "Add branch"}
+                    {editingStructure?.kind === "Branch" ? (
+                      <Save size={16} aria-hidden="true" />
+                    ) : (
+                      <Plus size={16} aria-hidden="true" />
+                    )}
+                    {formState === "creating-branch" || formState === "updating-branch"
+                      ? "Saving"
+                      : editingStructure?.kind === "Branch"
+                        ? "Save branch"
+                        : "Add branch"}
                   </button>
                 </div>
 
@@ -1517,25 +1659,45 @@ export default function SettingsPage() {
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
+                      (editingStructure !== null &&
+                        editingStructure.kind !== "Warehouse") ||
                       !structureForm.warehouseCode.trim() ||
                       !structureForm.warehouseName.trim()
                     }
-                    onClick={createWarehouse}
+                    onClick={saveWarehouse}
                     type="button"
                   >
-                    <Plus size={16} aria-hidden="true" />
-                    {formState === "creating-warehouse"
-                      ? "Creating"
-                      : "Add warehouse"}
+                    {editingStructure?.kind === "Warehouse" ? (
+                      <Save size={16} aria-hidden="true" />
+                    ) : (
+                      <Plus size={16} aria-hidden="true" />
+                    )}
+                    {formState === "creating-warehouse" ||
+                    formState === "updating-warehouse"
+                      ? "Saving"
+                      : editingStructure?.kind === "Warehouse"
+                        ? "Save warehouse"
+                        : "Add warehouse"}
                   </button>
                 </div>
+
+                {editingStructure ? (
+                  <button
+                    className="w-fit min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={formState !== "idle"}
+                    onClick={resetStructureForm}
+                    type="button"
+                  >
+                    Cancel edit
+                  </button>
+                ) : null}
 
                 <div className="grid gap-2">
                   {view.structureRows.length > 0 ? (
                     view.structureRows.map((row) => (
                       <div
-                        className="grid grid-cols-[minmax(145px,0.44fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
-                        key={`${row.kind}-${row.code}`}
+                        className="grid grid-cols-[minmax(145px,0.34fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[820px]:grid-cols-1"
+                        key={`${row.kind}-${row.id}`}
                       >
                         <div>
                           <strong className="block">{row.code}</strong>
@@ -1543,8 +1705,31 @@ export default function SettingsPage() {
                             {row.kind}
                           </span>
                         </div>
-                        <strong className="font-semibold">{row.name}</strong>
+                        <div>
+                          <strong className="block font-semibold">{row.name}</strong>
+                          <span className="text-[var(--muted)]">{row.detail}</span>
+                        </div>
                         <StatusPill state={row.state} />
+                        <div className="flex flex-wrap justify-end gap-2 max-[820px]:justify-start">
+                          <button
+                            className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                            disabled={formState !== "idle"}
+                            onClick={() => editStructureRow(row)}
+                            type="button"
+                          >
+                            Edit
+                          </button>
+                          {row.state === "Active" ? (
+                            <button
+                              className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                              disabled={formState !== "idle"}
+                              onClick={() => deactivateStructureRow(row)}
+                              type="button"
+                            >
+                              Deactivate
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     ))
                   ) : (
@@ -3774,13 +3959,21 @@ function buildSettingsView(data: SettingsData | null) {
       : null,
     structureRows: [
       ...(data?.structure.branches ?? []).map((branch) => ({
+        branchId: null,
         code: branch.code,
+        detail: "Operating branch",
+        id: branch.id,
         kind: "Branch",
         name: branch.name,
         state: branch.isActive ? "Active" : "Inactive",
       })),
       ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+        branchId: warehouse.branchId,
         code: warehouse.code,
+        detail:
+          data?.structure.branches.find((branch) => branch.id === warehouse.branchId)
+            ?.name ?? "No branch assigned",
+        id: warehouse.id,
         kind: "Warehouse",
         name: warehouse.name,
         state: warehouse.isActive ? "Active" : "Inactive",

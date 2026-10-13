@@ -280,11 +280,15 @@ export type CreateTenantBranchRequest = {
   name: string;
 };
 
+export type UpdateTenantBranchRequest = Partial<CreateTenantBranchRequest>;
+
 export type CreateTenantWarehouseRequest = {
   branchId?: string;
   code: string;
   name: string;
 };
+
+export type UpdateTenantWarehouseRequest = Partial<CreateTenantWarehouseRequest>;
 
 export type TenantHealthSummary = {
   tenant: {
@@ -332,7 +336,7 @@ export type TenantStructure = {
   }>;
   warehouses: Array<{
     id: string;
-    branchId: string;
+    branchId: string | null;
     code: string;
     name: string;
     isActive: boolean;
@@ -1886,6 +1890,27 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updateTenantBranch: (
+    accessToken: string,
+    branchId: string,
+    body: UpdateTenantBranchRequest,
+  ) =>
+    apiFetch<TenantStructure["branches"][number]>(
+      `/tenants/current/branches/${branchId}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
+  deactivateTenantBranch: (accessToken: string, branchId: string) =>
+    apiFetch<TenantStructure["branches"][number]>(
+      `/tenants/current/branches/${branchId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   createTenantWarehouse: (
     accessToken: string,
     body: CreateTenantWarehouseRequest,
@@ -1896,6 +1921,27 @@ export const ordraApi = {
         accessToken,
         body,
         method: "POST",
+      },
+    ),
+  updateTenantWarehouse: (
+    accessToken: string,
+    warehouseId: string,
+    body: UpdateTenantWarehouseRequest,
+  ) =>
+    apiFetch<TenantStructure["warehouses"][number]>(
+      `/tenants/current/warehouses/${warehouseId}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
+  deactivateTenantWarehouse: (accessToken: string, warehouseId: string) =>
+    apiFetch<TenantStructure["warehouses"][number]>(
+      `/tenants/current/warehouses/${warehouseId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
       },
     ),
   masterDataCustomers: (accessToken: string) =>

@@ -27,11 +27,14 @@ import {
   CurrentUserContext,
   DocumentRender,
   DocumentTemplate,
+  EmailDispatch,
   ExportJob,
   MasterDataBankAccount,
   MasterDataChartAccount,
   MasterDataTaxCode,
   IdentityMember,
+  NotificationItem,
+  NotificationPreference,
   RetentionPolicy,
   SupportAccessGrant,
   TenantHealthSummary,
@@ -48,11 +51,15 @@ type SettingsData = {
   context: CurrentUserContext;
   documentRenders: DocumentRender[];
   documentTemplates: DocumentTemplate[];
+  emailDispatches: EmailDispatch[];
   exportJobs: ExportJob[];
   health: TenantHealthSummary;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
   members: IdentityMember[];
+  notifications: NotificationItem[];
+  notificationPreferences: NotificationPreference[];
+  unreadNotificationCount: number;
   market: TenantMarketSettings;
   permissions: AccessPermission[];
   roles: AccessRole[];
@@ -152,6 +159,20 @@ type RetentionForm = {
   subject: string;
 };
 
+type EmailDispatchForm = {
+  bodyText: string;
+  entityId: string;
+  entityType: string;
+  recipientEmail: string;
+  subject: string;
+};
+
+type NotificationPreferenceForm = {
+  emailEnabled: boolean;
+  inAppEnabled: boolean;
+  notificationType: string;
+};
+
 type SettingsPanel =
   | "workspace"
   | "market"
@@ -159,6 +180,7 @@ type SettingsPanel =
   | "finance"
   | "documents"
   | "operations"
+  | "communications"
   | "access"
   | "health";
 
@@ -226,6 +248,20 @@ const emptyRetentionForm: RetentionForm = {
   subject: "AUDIT_EVENTS",
 };
 
+const emptyEmailDispatchForm: EmailDispatchForm = {
+  bodyText: "",
+  entityId: "",
+  entityType: "",
+  recipientEmail: "",
+  subject: "",
+};
+
+const emptyNotificationPreferenceForm: NotificationPreferenceForm = {
+  emailEnabled: false,
+  inAppEnabled: true,
+  notificationType: "APPROVAL_NEEDED",
+};
+
 const settingsPanels: Array<{
   detail: string;
   Icon: LucideIcon;
@@ -269,6 +305,12 @@ const settingsPanels: Array<{
     label: "Operations",
   },
   {
+    detail: "Inbox, preferences, email jobs",
+    Icon: ReceiptText,
+    key: "communications",
+    label: "Communications",
+  },
+  {
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
@@ -308,6 +350,9 @@ export default function SettingsPage() {
     | "creating-support-grant"
     | "revoking-support-grant"
     | "saving-retention-policy"
+    | "marking-notification"
+    | "saving-notification-preference"
+    | "requesting-email-dispatch"
     | "saving-market"
     | "updating-document-template"
   >("idle");
@@ -324,6 +369,10 @@ export default function SettingsPage() {
     useState<SupportAccessForm>(emptySupportAccessForm);
   const [retentionForm, setRetentionForm] =
     useState<RetentionForm>(emptyRetentionForm);
+  const [emailDispatchForm, setEmailDispatchForm] =
+    useState<EmailDispatchForm>(emptyEmailDispatchForm);
+  const [notificationPreferenceForm, setNotificationPreferenceForm] =
+    useState<NotificationPreferenceForm>(emptyNotificationPreferenceForm);
   const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
   const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
     emptyFinanceSetupForm,
@@ -394,6 +443,19 @@ export default function SettingsPage() {
         settings.chartAccounts.find((account) => account.isPosting)?.id ||
         "",
     }));
+    setNotificationPreferenceForm((current) => {
+      const preference = settings.notificationPreferences.find(
+        (item) => item.notificationType === current.notificationType,
+      );
+
+      return preference
+        ? {
+            ...current,
+            emailEnabled: preference.emailEnabled,
+            inAppEnabled: preference.inAppEnabled,
+          }
+        : current;
+    });
   }
 
   useEffect(() => {
@@ -858,6 +920,107 @@ export default function SettingsPage() {
       setMessage("Retention policy saved.");
     } catch (error) {
       setMessage(errorMessage(error, "Retention policy could not be saved."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function saveNotificationPreference() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("saving-notification-preference");
+    setMessage("");
+
+    try {
+      await ordraApi.updateNotificationPreference(session.accessToken, {
+        emailEnabled: notificationPreferenceForm.emailEnabled,
+        inAppEnabled: notificationPreferenceForm.inAppEnabled,
+        notificationType: notificationPreferenceForm.notificationType,
+      });
+      await refreshSettings(session.accessToken);
+      setMessage("Notification preference saved.");
+    } catch (error) {
+      setMessage(
+        errorMessage(error, "Notification preference could not be saved."),
+      );
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function markNotificationRead(notificationId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("marking-notification");
+    setMessage("");
+
+    try {
+      await ordraApi.markNotificationRead(session.accessToken, notificationId);
+      await refreshSettings(session.accessToken);
+      setMessage("Notification marked read.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Notification could not be marked read."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("marking-notification");
+    setMessage("");
+
+    try {
+      await ordraApi.markAllNotificationsRead(session.accessToken);
+      await refreshSettings(session.accessToken);
+      setMessage("All notifications marked read.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Notifications could not be marked read."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function requestEmailDispatch() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("requesting-email-dispatch");
+    setMessage("");
+
+    try {
+      await ordraApi.requestEmailDispatch(session.accessToken, {
+        bodyText: emailDispatchForm.bodyText,
+        entityId: emailDispatchForm.entityId.trim() || undefined,
+        entityType: emailDispatchForm.entityType.trim() || undefined,
+        recipientEmail: emailDispatchForm.recipientEmail.trim(),
+        subject: emailDispatchForm.subject.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      setEmailDispatchForm(emptyEmailDispatchForm);
+      setMessage("Email dispatch queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Email dispatch could not be queued."));
     } finally {
       setFormState("idle");
     }
@@ -1366,6 +1529,21 @@ export default function SettingsPage() {
               setTenantExportForm={setTenantExportForm}
               supportAccessForm={supportAccessForm}
               tenantExportForm={tenantExportForm}
+              view={view}
+            />
+          ) : null}
+
+          {activePanel === "communications" ? (
+            <CommunicationsPanel
+              emailDispatchForm={emailDispatchForm}
+              formState={formState}
+              markAllNotificationsRead={markAllNotificationsRead}
+              markNotificationRead={markNotificationRead}
+              notificationPreferenceForm={notificationPreferenceForm}
+              requestEmailDispatch={requestEmailDispatch}
+              saveNotificationPreference={saveNotificationPreference}
+              setEmailDispatchForm={setEmailDispatchForm}
+              setNotificationPreferenceForm={setNotificationPreferenceForm}
               view={view}
             />
           ) : null}
@@ -2747,6 +2925,244 @@ function SupportGrantList({
   );
 }
 
+function CommunicationsPanel({
+  emailDispatchForm,
+  formState,
+  markAllNotificationsRead,
+  markNotificationRead,
+  notificationPreferenceForm,
+  requestEmailDispatch,
+  saveNotificationPreference,
+  setEmailDispatchForm,
+  setNotificationPreferenceForm,
+  view,
+}: {
+  emailDispatchForm: EmailDispatchForm;
+  formState: string;
+  markAllNotificationsRead: () => void;
+  markNotificationRead: (notificationId: string) => void;
+  notificationPreferenceForm: NotificationPreferenceForm;
+  requestEmailDispatch: () => void;
+  saveNotificationPreference: () => void;
+  setEmailDispatchForm: Dispatch<SetStateAction<EmailDispatchForm>>;
+  setNotificationPreferenceForm: Dispatch<
+    SetStateAction<NotificationPreferenceForm>
+  >;
+  view: ReturnType<typeof buildSettingsView>;
+}) {
+  return (
+    <PanelShell kicker={view.communicationMeta} title="Communication controls">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-base font-semibold">Notifications</h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Inbox items for approvals, jobs, documents, and alerts.
+                </p>
+              </div>
+              <button
+                className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                disabled={formState !== "idle" || view.unreadNotificationCount === 0}
+                onClick={markAllNotificationsRead}
+                type="button"
+              >
+                Mark all read
+              </button>
+            </div>
+            {view.notificationRows.length > 0 ? (
+              <div className="grid gap-2">
+                {view.notificationRows.map((notification) => (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                    key={notification.id}
+                  >
+                    <div>
+                      <strong className="block">{notification.title}</strong>
+                      <span className="text-[var(--muted)]">
+                        {notification.body}
+                      </span>
+                      <span className="mt-1 block text-xs font-bold text-[var(--muted)]">
+                        {notification.type} - {notification.createdAt}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
+                      <StatusPill state={notification.state} />
+                      {!notification.read ? (
+                        <button
+                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={formState !== "idle"}
+                          onClick={() => markNotificationRead(notification.id)}
+                          type="button"
+                        >
+                          Read
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState message="Notifications will appear here when workflows need attention." />
+            )}
+          </div>
+
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Email dispatch</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Queue a tenant email through the audited dispatch worker.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormField
+                label="Recipient"
+                onChange={(value) =>
+                  setEmailDispatchForm((current) => ({
+                    ...current,
+                    recipientEmail: value,
+                  }))
+                }
+                value={emailDispatchForm.recipientEmail}
+              />
+              <FormField
+                label="Subject"
+                onChange={(value) =>
+                  setEmailDispatchForm((current) => ({
+                    ...current,
+                    subject: value,
+                  }))
+                }
+                value={emailDispatchForm.subject}
+              />
+              <FormField
+                label="Body"
+                onChange={(value) =>
+                  setEmailDispatchForm((current) => ({
+                    ...current,
+                    bodyText: value,
+                  }))
+                }
+                value={emailDispatchForm.bodyText}
+              />
+              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                <FormField
+                  label="Entity type"
+                  onChange={(value) =>
+                    setEmailDispatchForm((current) => ({
+                      ...current,
+                      entityType: value,
+                    }))
+                  }
+                  value={emailDispatchForm.entityType}
+                />
+                <FormField
+                  label="Entity ID"
+                  onChange={(value) =>
+                    setEmailDispatchForm((current) => ({
+                      ...current,
+                      entityId: value,
+                    }))
+                  }
+                  value={emailDispatchForm.entityId}
+                />
+              </div>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !emailDispatchForm.recipientEmail.trim() ||
+                  !emailDispatchForm.subject.trim() ||
+                  !emailDispatchForm.bodyText.trim()
+                }
+                onClick={requestEmailDispatch}
+                type="button"
+              >
+                {formState === "requesting-email-dispatch"
+                  ? "Queueing"
+                  : "Queue email"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="mb-4">
+              <h3 className="m-0 text-base font-semibold">Preference</h3>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Choose how this user receives one notification class.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <FormSelect
+                label="Notification type"
+                onChange={(value) => {
+                  const preference = view.preferenceRows.find(
+                    (item) => item.notificationType === value,
+                  );
+                  setNotificationPreferenceForm({
+                    emailEnabled: preference?.emailEnabled ?? false,
+                    inAppEnabled: preference?.inAppEnabled ?? true,
+                    notificationType: value,
+                  });
+                }}
+                options={view.notificationTypeOptions}
+                value={notificationPreferenceForm.notificationType}
+              />
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={notificationPreferenceForm.inAppEnabled}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setNotificationPreferenceForm((current) => ({
+                      ...current,
+                      inAppEnabled: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                In-app alerts
+              </label>
+              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                <input
+                  checked={notificationPreferenceForm.emailEnabled}
+                  className="size-4 accent-[var(--green-dark)]"
+                  onChange={(event) =>
+                    setNotificationPreferenceForm((current) => ({
+                      ...current,
+                      emailEnabled: event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                Email alerts
+              </label>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={formState !== "idle"}
+                onClick={saveNotificationPreference}
+                type="button"
+              >
+                {formState === "saving-notification-preference"
+                  ? "Saving"
+                  : "Save preference"}
+              </button>
+            </div>
+          </div>
+
+          <OperationList
+            empty="Email dispatch jobs will appear after emails are queued."
+            rows={view.emailDispatchRows}
+            title="Recent email dispatches"
+          />
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
 function PanelShell({
   action,
   children,
@@ -2988,6 +3404,13 @@ function buildSettingsView(data: SettingsData | null) {
       "PURCHASE_RECEIPT",
       "DISPATCH",
     ].map((value) => ({ label: humanize(value), value })),
+    communicationMeta: `${data?.unreadNotificationCount ?? 0} unread / ${data?.emailDispatches.length ?? 0} email jobs`,
+    emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
+      detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
+      id: email.id,
+      meta: humanize(email.status),
+      title: email.subject,
+    })),
     exportRows: (data?.exportJobs ?? []).slice(0, 4).map((job) => ({
       detail: `${humanize(job.exportType)} - ${formatDateTime(job.createdAt)}`,
       id: job.id,
@@ -3006,6 +3429,24 @@ function buildSettingsView(data: SettingsData | null) {
     ],
     marketSummary,
     operationsMeta: `${data?.exportJobs.length ?? 0} exports / ${data?.supportAccessGrants.length ?? 0} support grants / ${data?.retentionPolicies.length ?? 0} policies`,
+    notificationRows: (data?.notifications ?? []).slice(0, 5).map((item) => ({
+      body: item.body,
+      createdAt: formatDateTime(item.createdAt),
+      id: item.id,
+      read: Boolean(item.readAt),
+      state: item.readAt ? "Read" : "Unread",
+      title: item.title,
+      type: humanize(item.notificationType),
+    })),
+    notificationTypeOptions: [
+      "APPROVAL_NEEDED",
+      "LOW_STOCK",
+      "OVERDUE_BALANCE",
+      "JOB_DONE",
+      "JOB_FAILED",
+      "DOCUMENT_READY",
+      "SYSTEM_ALERT",
+    ].map((value) => ({ label: humanize(value), value })),
     permissionCount: permissions.length,
     permissionGroups,
     permissionOptions: (data?.permissions ?? []).map((permission) => ({
@@ -3019,6 +3460,11 @@ function buildSettingsView(data: SettingsData | null) {
         value: permission.key,
       })),
     ],
+    preferenceRows: (data?.notificationPreferences ?? []).map((preference) => ({
+      emailEnabled: preference.emailEnabled,
+      inAppEnabled: preference.inAppEnabled,
+      notificationType: preference.notificationType,
+    })),
     queueRows: [
       {
         danger: (data?.health.jobs.queuedJobCount ?? 0) > 0,
@@ -3182,6 +3628,7 @@ function buildSettingsView(data: SettingsData | null) {
       },
     ],
     workspaceName: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+    unreadNotificationCount: data?.unreadNotificationCount ?? 0,
   };
 }
 
@@ -3202,6 +3649,10 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     exportJobs,
     supportAccessGrants,
     retentionPolicies,
+    notifications,
+    notificationCount,
+    notificationPreferences,
+    emailDispatches,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -3218,6 +3669,10 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.exportJobs(accessToken),
     ordraApi.supportAccessGrants(accessToken),
     ordraApi.retentionPolicies(accessToken),
+    ordraApi.notifications(accessToken, { take: 25 }),
+    ordraApi.unreadNotificationCount(accessToken),
+    ordraApi.notificationPreferences(accessToken),
+    ordraApi.emailDispatches(accessToken),
   ]);
 
   return {
@@ -3230,12 +3685,16 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     health,
     market,
     members,
+    notifications: notifications.items,
+    notificationPreferences,
     permissions,
     retentionPolicies,
     roles,
     structure,
     supportAccessGrants,
     taxCodes,
+    emailDispatches,
+    unreadNotificationCount: notificationCount.unreadCount,
   };
 }
 

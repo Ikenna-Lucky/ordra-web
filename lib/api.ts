@@ -1461,6 +1461,78 @@ export type UpsertRetentionPolicyRequest = {
   subject: string;
 };
 
+export type NotificationItem = {
+  id: string;
+  notificationType: string;
+  title: string;
+  body: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PaginatedNotifications = {
+  items: NotificationItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export type NotificationPreference = {
+  id: string;
+  notificationType: string;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type UpdateNotificationPreferenceRequest = {
+  emailEnabled?: boolean;
+  inAppEnabled?: boolean;
+  notificationType: string;
+};
+
+export type EmailDispatch = {
+  id: string;
+  recipientEmail: string;
+  subject: string;
+  bodyText?: string | null;
+  bodyHtml?: string | null;
+  status: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  jobId: string;
+  attemptCount: number;
+  sentAt?: string | null;
+  failedAt?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  job?: {
+    id: string;
+    status: string;
+    jobType: string;
+  } | null;
+  requestedByUser?: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+  } | null;
+};
+
+export type RequestEmailDispatchRequest = {
+  bodyHtml?: string;
+  bodyText?: string;
+  entityId?: string;
+  entityType?: string;
+  recipientEmail: string;
+  subject: string;
+};
+
 export type BankStatement = {
   id: string;
   reference: string;
@@ -2297,6 +2369,49 @@ export const ordraApi = {
     body: UpsertRetentionPolicyRequest,
   ) =>
     apiFetch<RetentionPolicy>("/operations/retention-policies", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  notifications: (accessToken: string, query?: ApiFetchOptions["query"]) =>
+    apiFetch<PaginatedNotifications>("/notifications", {
+      accessToken,
+      query,
+    }),
+  unreadNotificationCount: (accessToken: string) =>
+    apiFetch<{ unreadCount: number }>("/notifications/unread-count", {
+      accessToken,
+    }),
+  notificationPreferences: (accessToken: string) =>
+    apiFetch<NotificationPreference[]>("/notifications/preferences", {
+      accessToken,
+    }),
+  updateNotificationPreference: (
+    accessToken: string,
+    body: UpdateNotificationPreferenceRequest,
+  ) =>
+    apiFetch<NotificationPreference>("/notifications/preferences", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  markNotificationRead: (accessToken: string, notificationId: string) =>
+    apiFetch<NotificationItem>(`/notifications/${notificationId}/read`, {
+      accessToken,
+      method: "POST",
+    }),
+  markAllNotificationsRead: (accessToken: string) =>
+    apiFetch<{ readAt: string; updatedCount: number }>("/notifications/read-all", {
+      accessToken,
+      method: "POST",
+    }),
+  emailDispatches: (accessToken: string) =>
+    apiFetch<EmailDispatch[]>("/email-dispatches", { accessToken }),
+  requestEmailDispatch: (
+    accessToken: string,
+    body: RequestEmailDispatchRequest,
+  ) =>
+    apiFetch<EmailDispatch>("/email-dispatches", {
       accessToken,
       body,
       method: "POST",

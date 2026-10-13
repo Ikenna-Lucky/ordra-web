@@ -25,6 +25,7 @@ import {
   ApiError,
   AccessPermission,
   AccessRole,
+  CreditNote,
   CurrentUserContext,
   DocumentRender,
   DocumentTemplate,
@@ -37,7 +38,10 @@ import {
   NotificationItem,
   NotificationPreference,
   PlatformSubscriptionInvoice,
+  PurchaseOrder,
   RetentionPolicy,
+  SalesInvoice,
+  SalesOrder,
   SupportAccessGrant,
   TenantSubscription,
   TenantHealthSummary,
@@ -52,6 +56,7 @@ const displayFont =
 
 type SettingsData = {
   context: CurrentUserContext;
+  creditNotes: CreditNote[];
   documentRenders: DocumentRender[];
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
@@ -72,6 +77,9 @@ type SettingsData = {
   retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
   platformInvoices: PlatformSubscriptionInvoice[];
+  purchaseOrders: PurchaseOrder[];
+  salesInvoices: SalesInvoice[];
+  salesOrders: SalesOrder[];
 };
 
 type MarketForm = {
@@ -2719,19 +2727,25 @@ function DocumentsPanel({
                 onChange={(value) =>
                   setDocumentRenderForm((current) => ({
                     ...current,
+                    entityId: "",
                     entityType: value,
                   }))
                 }
                 options={view.documentTypeOptions}
                 value={documentRenderForm.entityType}
               />
-              <FormField
-                label="Source record ID"
+              <FormSelect
+                label="Source record"
                 onChange={(value) =>
                   setDocumentRenderForm((current) => ({
                     ...current,
                     entityId: value,
                   }))
+                }
+                options={
+                  view.documentSourceOptionsByType[
+                    documentRenderForm.entityType
+                  ] ?? [{ label: "No records available", value: "" }]
                 }
                 value={documentRenderForm.entityId}
               />
@@ -3775,6 +3789,56 @@ function buildSettingsView(data: SettingsData | null) {
       "PURCHASE_RECEIPT",
       "DISPATCH",
     ].map((value) => ({ label: humanize(value), value })),
+    documentSourceOptionsByType: {
+      CREDIT_NOTE: sourceOptions(
+        data?.creditNotes.map((creditNote) => ({
+          detail: `${creditNote.customer.name} - ${formatMoney(
+            creditNote.grandTotalMinor,
+            creditNote.currencyCode,
+          )} - ${humanize(creditNote.status)}`,
+          id: creditNote.id,
+          reference: creditNote.reference,
+        })),
+      ),
+      DISPATCH: sourceOptions(
+        data?.salesOrders.flatMap((order) =>
+          (order.dispatches ?? []).map((dispatch) => ({
+            detail: `${order.customer.name} - ${humanize(dispatch.status)} - ${order.reference}`,
+            id: dispatch.id,
+            reference: dispatch.reference,
+          })),
+        ),
+      ),
+      INVOICE: sourceOptions(
+        data?.salesInvoices.map((invoice) => ({
+          detail: `${invoice.customer.name} - ${formatMoney(
+            invoice.grandTotalMinor,
+            invoice.currencyCode,
+          )} - ${humanize(invoice.status)}`,
+          id: invoice.id,
+          reference: invoice.reference,
+        })),
+      ),
+      PURCHASE_ORDER: sourceOptions(
+        data?.purchaseOrders.map((order) => ({
+          detail: `${order.supplier.name} - ${formatMoney(
+            order.grandTotalMinor,
+            order.currencyCode,
+          )} - ${humanize(order.status)}`,
+          id: order.id,
+          reference: order.reference,
+        })),
+      ),
+      PURCHASE_RECEIPT: sourceOptions(
+        data?.purchaseOrders.flatMap((order) =>
+          (order.receipts ?? []).map((receipt) => ({
+            detail: `${order.supplier.name} - ${humanize(receipt.status)} - ${order.reference}`,
+            id: receipt.id,
+            reference: receipt.reference,
+          })),
+        ),
+      ),
+    } as Record<string, Array<{ label: string; value: string }>>,
     communicationMeta: `${data?.unreadNotificationCount ?? 0} unread / ${data?.emailDispatches.length ?? 0} email jobs`,
     emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
       detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
@@ -4047,6 +4111,10 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     emailDispatches,
     currentSubscription,
     platformInvoices,
+    creditNotes,
+    purchaseOrders,
+    salesInvoices,
+    salesOrders,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -4069,12 +4137,17 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.emailDispatches(accessToken),
     ordraApi.currentSubscription(accessToken).catch(() => null),
     ordraApi.platformInvoices(accessToken).catch(() => []),
+    ordraApi.salesCreditNotes(accessToken).catch(() => []),
+    ordraApi.purchaseOrders(accessToken).catch(() => []),
+    ordraApi.salesInvoices(accessToken).catch(() => []),
+    ordraApi.salesOrders(accessToken).catch(() => []),
   ]);
 
   return {
     bankAccounts,
     chartAccounts,
     context,
+    creditNotes,
     currentSubscription,
     documentRenders,
     documentTemplates,
@@ -4092,8 +4165,35 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     taxCodes,
     emailDispatches,
     platformInvoices,
+    purchaseOrders,
+    salesInvoices,
+    salesOrders,
     unreadNotificationCount: notificationCount.unreadCount,
   };
+}
+
+function sourceOptions(
+  records:
+    | Array<{
+        detail: string;
+        id: string;
+        reference: string;
+      }>
+    | undefined,
+) {
+  const options =
+    records?.map((record) => ({
+      label: `${record.reference} - ${record.detail}`,
+      value: record.id,
+    })) ?? [];
+
+  return [
+    {
+      label: options.length > 0 ? "Choose source record" : "No records available",
+      value: "",
+    },
+    ...options,
+  ];
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {

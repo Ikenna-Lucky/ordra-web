@@ -799,62 +799,38 @@ export default function ProductsPage() {
         </article>
       </section>
 
-      <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(320px,0.42fr)] gap-4 max-[1120px]:grid-cols-1">
+      <section className="grid gap-4">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Stock-sensitive SKUs
-            </h2>
-            <span className="rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber)]">
-              {view.lowStockRows.length} watch
-            </span>
-          </div>
-
-          {view.lowStockRows.length > 0 ? (
-            <div className="grid gap-2">
-              {view.lowStockRows.map((row) => (
-                <div
-                  className="grid grid-cols-[minmax(140px,0.8fr)_minmax(0,1fr)_repeat(3,92px)] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
-                  key={`${row.productId}-${row.warehouse}`}
-                >
-                  <div>
-                    <strong className="block">{row.sku}</strong>
-                    <span className="text-[var(--muted)]">{row.name}</span>
-                  </div>
-                  <span className="text-[var(--muted)]">{row.warehouse}</span>
-                  <MiniStat label="Available" value={row.available} />
-                  <MiniStat label="Reserved" value={row.reserved} />
-                  <MiniStat label="Reorder" value={row.reorder} />
-                </div>
-              ))}
+          <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Product controls
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Set up the vocabulary and pricing rules products depend on.
+              </p>
             </div>
-          ) : (
-            <EmptyState message="Low stock signals will appear when availability falls below reorder level." />
-          )}
-        </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Product controls
-            </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.activeTaxCodes} active taxes
-            </span>
+            <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.priceListMeta}
+              </span>
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.activeTaxCodes} active taxes
+              </span>
+            </div>
           </div>
 
-          <div className="grid gap-4">
-            <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-              <div className="mb-3 flex items-start justify-between gap-3">
-                <div>
-                  <strong className="block">Units and categories</strong>
-                  <span className="text-sm text-[var(--muted)]">
-                    Build the product vocabulary before teams create SKUs.
-                  </span>
-                </div>
+          <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.15fr)] gap-4 max-[1180px]:grid-cols-1">
+            <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div>
+                <strong className="block">Foundation</strong>
+                <span className="text-sm text-[var(--muted)]">
+                  Units and categories used by product records.
+                </span>
               </div>
+
               <div className="grid gap-3">
-                <div className="grid grid-cols-[0.55fr_minmax(0,1fr)_0.7fr_auto] gap-2 max-[760px]:grid-cols-1">
+                <div className="grid gap-2">
                   <FormField
                     label="Unit code"
                     onChange={(value) =>
@@ -880,7 +856,7 @@ export default function ProductsPage() {
                     value={unitForm.baseDimension}
                   />
                   <button
-                    className="mt-6 min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 max-[760px]:mt-0"
+                    className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
                       !unitForm.code.trim() ||
@@ -893,7 +869,7 @@ export default function ProductsPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-[0.6fr_minmax(0,1fr)_auto] gap-2 max-[760px]:grid-cols-1">
+                <div className="grid gap-2 border-t border-[rgb(16_20_15_/_8%)] pt-3">
                   <FormField
                     label="Category code"
                     onChange={(value) =>
@@ -915,7 +891,7 @@ export default function ProductsPage() {
                     value={categoryForm.name}
                   />
                   <button
-                    className="mt-6 min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 max-[760px]:mt-0"
+                    className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={formState !== "idle" || !categoryForm.name.trim()}
                     onClick={createCategory}
                     type="button"
@@ -926,21 +902,16 @@ export default function ProductsPage() {
               </div>
             </div>
 
-            <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-              <div className="mb-3 flex items-start justify-between gap-3">
-                <div>
-                  <strong className="block">Price lists</strong>
-                  <span className="text-sm text-[var(--muted)]">
-                    Maintain default and market-specific product pricing.
-                  </span>
-                </div>
-                <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-                  {view.priceListMeta}
+            <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div>
+                <strong className="block">Price list</strong>
+                <span className="text-sm text-[var(--muted)]">
+                  Create the pricing book a team sells from.
                 </span>
               </div>
 
               <div className="grid gap-3">
-                <div className="grid grid-cols-[0.55fr_minmax(0,1fr)_0.55fr] gap-2 max-[760px]:grid-cols-1">
+                <div className="grid grid-cols-1 gap-2 max-[620px]:grid-cols-1">
                   <FormField
                     label="List code"
                     onChange={(value) =>
@@ -961,6 +932,8 @@ export default function ProductsPage() {
                     }
                     value={priceListForm.name}
                   />
+                </div>
+                <div className="grid grid-cols-1 items-end gap-3 max-[620px]:grid-cols-1">
                   <FormField
                     label="Currency"
                     onChange={(value) =>
@@ -971,8 +944,6 @@ export default function ProductsPage() {
                     }
                     value={priceListForm.currencyCode}
                   />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
                   <label className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--muted)]">
                     <input
                       checked={priceListForm.isDefault}
@@ -987,23 +958,34 @@ export default function ProductsPage() {
                     />
                     Default list
                   </label>
-                  <button
-                    className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={
-                      formState !== "idle" ||
-                      !priceListForm.code.trim() ||
-                      !priceListForm.name.trim()
-                    }
-                    onClick={createPriceList}
-                    type="button"
-                  >
-                    {formState === "creating-price-list"
-                      ? "Creating"
-                      : "Create price list"}
-                  </button>
                 </div>
+                <button
+                  className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !priceListForm.code.trim() ||
+                    !priceListForm.name.trim()
+                  }
+                  onClick={createPriceList}
+                  type="button"
+                >
+                  {formState === "creating-price-list"
+                    ? "Creating"
+                    : "Create price list"}
+                </button>
+              </div>
+            </div>
 
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_0.55fr] gap-2 max-[760px]:grid-cols-1">
+            <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div>
+                <strong className="block">Price assignment</strong>
+                <span className="text-sm text-[var(--muted)]">
+                  Add the product price that applies from a date.
+                </span>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid grid-cols-1 gap-2 max-[620px]:grid-cols-1">
                   <FormSelect
                     label="Price list"
                     onChange={(value) =>
@@ -1026,6 +1008,8 @@ export default function ProductsPage() {
                     options={view.productOptions}
                     value={priceListItemForm.productId}
                   />
+                </div>
+                <div className="grid grid-cols-1 gap-2 max-[760px]:grid-cols-1">
                   <FormField
                     label="Unit price"
                     onChange={(value) =>
@@ -1059,29 +1043,31 @@ export default function ProductsPage() {
                     type="date"
                     value={priceListItemForm.effectiveTo}
                   />
-                  <button
-                    className="mt-6 min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 max-[760px]:mt-0"
-                    disabled={
-                      formState !== "idle" ||
-                      !priceListItemForm.priceListId ||
-                      !priceListItemForm.productId ||
-                      Number(priceListItemForm.unitPrice) < 0 ||
-                      priceListItemForm.unitPrice.trim() === ""
-                    }
-                    onClick={createPriceListItem}
-                    type="button"
-                  >
-                    {formState === "creating-price-list-item"
-                      ? "Adding"
-                      : "Add price"}
-                  </button>
                 </div>
+                <button
+                  className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !priceListItemForm.priceListId ||
+                    !priceListItemForm.productId ||
+                    Number(priceListItemForm.unitPrice) < 0 ||
+                    priceListItemForm.unitPrice.trim() === ""
+                  }
+                  onClick={createPriceListItem}
+                  type="button"
+                >
+                  {formState === "creating-price-list-item"
+                    ? "Adding"
+                    : "Add price"}
+                </button>
               </div>
             </div>
+          </div>
 
+          <div className="mt-4 grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
             {view.unitRows.map((row) => (
               <div
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm"
+                className="grid min-h-[92px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm"
                 key={row.label}
               >
                 <div>
@@ -1092,6 +1078,39 @@ export default function ProductsPage() {
               </div>
             ))}
           </div>
+        </article>
+
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+              Stock-sensitive SKUs
+            </h2>
+            <span className="rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber)]">
+              {view.lowStockRows.length} watch
+            </span>
+          </div>
+
+          {view.lowStockRows.length > 0 ? (
+            <div className="grid gap-2">
+              {view.lowStockRows.map((row) => (
+                <div
+                  className="grid grid-cols-[minmax(140px,0.8fr)_minmax(0,1fr)_repeat(3,92px)] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  key={`${row.productId}-${row.warehouse}`}
+                >
+                  <div>
+                    <strong className="block">{row.sku}</strong>
+                    <span className="text-[var(--muted)]">{row.name}</span>
+                  </div>
+                  <span className="text-[var(--muted)]">{row.warehouse}</span>
+                  <MiniStat label="Available" value={row.available} />
+                  <MiniStat label="Reserved" value={row.reserved} />
+                  <MiniStat label="Reorder" value={row.reorder} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="Low stock signals will appear when availability falls below reorder level." />
+          )}
         </article>
       </section>
     </AppShell>
@@ -1455,10 +1474,10 @@ function FormField({
   value: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         min={type === "number" ? 0 : undefined}
         onChange={(event) => onChange(event.target.value)}
         type={type}
@@ -1480,10 +1499,10 @@ function FormSelect({
   value: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >

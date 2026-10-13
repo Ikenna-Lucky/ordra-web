@@ -637,6 +637,26 @@ export type CreateStockTransferRequest = {
   sourceWarehouseId: string;
 };
 
+export type CreateStockCountRequest = {
+  productIds: string[];
+  reference: string;
+  warehouseId: string;
+};
+
+export type RecordStockCountLineRequest = {
+  physicalQty: number;
+  reason?: string;
+};
+
+export type QuarantineStockRequest = {
+  productId: string;
+  quantity: number;
+  reason?: string;
+  sourceId?: string;
+  sourceType?: string;
+  warehouseId: string;
+};
+
 export type SalesControlSummary = {
   period: string;
   orderCount: number;
@@ -1561,6 +1581,51 @@ export const ordraApi = {
     }),
   inventoryCounts: (accessToken: string) =>
     apiFetch<InventoryStockCount[]>("/inventory/counts", { accessToken }),
+  createStockCount: (accessToken: string, body: CreateStockCountRequest) =>
+    apiFetch<InventoryStockCount>("/inventory/counts", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  recordStockCountLine: (
+    accessToken: string,
+    countId: string,
+    lineId: string,
+    body: RecordStockCountLineRequest,
+  ) =>
+    apiFetch<InventoryStockCount>(
+      `/inventory/counts/${countId}/lines/${lineId}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
+  submitStockCount: (accessToken: string, countId: string) =>
+    apiFetch<InventoryStockCount>(`/inventory/counts/${countId}/submit`, {
+      accessToken,
+      method: "POST",
+    }),
+  postStockCount: (accessToken: string, countId: string) =>
+    apiFetch<InventoryStockCount>(`/inventory/counts/${countId}/post`, {
+      accessToken,
+      method: "POST",
+    }),
+  quarantineStock: (accessToken: string, body: QuarantineStockRequest) =>
+    apiFetch<unknown>("/inventory/quarantine", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  releaseQuarantinedStock: (
+    accessToken: string,
+    body: QuarantineStockRequest,
+  ) =>
+    apiFetch<unknown>("/inventory/quarantine/release", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   salesControlSummary: (
     accessToken: string,
     query?: ApiFetchOptions["query"],

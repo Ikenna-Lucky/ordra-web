@@ -95,7 +95,9 @@ export default function FinancePage() {
     | "idle"
     | "locking-period"
     | "matching-bank-line"
+    | "posting-document"
     | "posting-journal"
+    | "recording-payment"
     | "reversing-bank-match"
     | "reversing-journal"
   >("idle");
@@ -315,6 +317,59 @@ export default function FinancePage() {
       setMessage(action === "post" ? "Journal posted." : "Journal reversed.");
     } catch (error) {
       setMessage(errorMessage(error, "Journal action could not be completed."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function runFinanceQueueAction(
+    item: ReturnType<typeof buildFinanceView>["queue"][number],
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      item.action === "post-invoice" || item.action === "post-bill"
+        ? "posting-document"
+        : "recording-payment",
+    );
+    setMessage("");
+
+    try {
+      if (item.action === "post-invoice") {
+        await ordraApi.postSalesInvoice(session.accessToken, item.id);
+      }
+
+      if (item.action === "post-bill") {
+        await ordraApi.postSupplierBill(session.accessToken, item.id);
+      }
+
+      if (item.action === "record-customer-payment") {
+        await ordraApi.recordInvoicePayment(session.accessToken, item.id, {
+          amountMinor: item.amountMinor,
+          method: "BANK_TRANSFER",
+          note: "Recorded from finance desk.",
+          reference: suggestedPaymentReference(item.reference),
+        });
+      }
+
+      if (item.action === "record-supplier-payment") {
+        await ordraApi.recordSupplierPayment(session.accessToken, item.id, {
+          amountMinor: item.amountMinor,
+          method: "BANK_TRANSFER",
+          note: "Recorded from finance desk.",
+          reference: suggestedPaymentReference(item.reference),
+        });
+      }
+
+      await refreshFinance(session.accessToken);
+      setMessage(`${item.actionLabel} completed.`);
+    } catch (error) {
+      setMessage(errorMessage(error, `${item.actionLabel} could not be completed.`));
     } finally {
       setFormState("idle");
     }
@@ -795,27 +850,37 @@ export default function FinancePage() {
           {view.queue.length > 0 ? (
             <div className="grid gap-2">
               {view.queue.map((item) => (
-                <Link
-                  className="grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_30%)] hover:bg-[rgb(0_123_95_/_5%)] max-[720px]:grid-cols-1"
-                  href={item.href}
+                <div
+                  className="grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1"
                   key={`${item.type}-${item.reference}`}
                 >
                   <div>
                     <strong className="block">{item.reference}</strong>
                     <span className="text-[var(--muted)]">{item.type}</span>
                   </div>
-                  <div>
+                  <Link
+                    className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
+                    href={item.href}
+                  >
                     <strong className="block font-semibold">
                       {item.partner}
                     </strong>
                     <span className="text-[var(--muted)]">{item.detail}</span>
-                  </div>
+                  </Link>
                   <strong>{item.amount}</strong>
-                </Link>
+                  <button
+                    className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                    disabled={formState !== "idle"}
+                    onClick={() => runFinanceQueueAction(item)}
+                    type="button"
+                  >
+                    {item.actionLabel}
+                  </button>
+                </div>
               ))}
             </div>
           ) : (
-            <EmptyState message="No draft invoices or supplier bills are waiting for posting." />
+            <EmptyState message="No invoices, bills, or open payments are waiting for finance." />
           )}
         </article>
 
@@ -1377,22 +1442,61 @@ function buildFinanceView(data: FinanceData | null) {
       ...(data?.salesInvoices ?? [])
         .filter((invoice) => invoice.status !== "POSTED")
         .map((invoice) => ({
+          action: "post-invoice" as const,
+          actionLabel: "Post",
           amount: formatMoney(invoice.grandTotalMinor, invoice.currencyCode),
+          amountMinor: invoice.grandTotalMinor,
           detail: `${humanize(invoice.status)} - due ${formatDate(invoice.dueDate)}`,
           href: `/orders/${invoice.salesOrder.id}`,
+          id: invoice.id,
           partner: invoice.customer.name,
           reference: invoice.reference,
           type: "Customer invoice",
         })),
+      ...(data?.salesInvoices ?? [])
+        .filter(
+          (invoice) =>
+            invoice.status === "POSTED" && invoice.outstandingMinor > 0,
+        )
+        .map((invoice) => ({
+          action: "record-customer-payment" as const,
+          actionLabel: "Record payment",
+          amount: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
+          amountMinor: invoice.outstandingMinor,
+          detail: `${humanize(invoice.paymentStatus)} - due ${formatDate(invoice.dueDate)}`,
+          href: `/orders/${invoice.salesOrder.id}`,
+          id: invoice.id,
+          partner: invoice.customer.name,
+          reference: invoice.reference,
+          type: "Customer payment",
+        })),
       ...(data?.bills ?? [])
         .filter((bill) => bill.status !== "POSTED")
         .map((bill) => ({
+          action: "post-bill" as const,
+          actionLabel: "Post",
           amount: formatMoney(bill.grandTotalMinor, bill.currencyCode),
+          amountMinor: bill.grandTotalMinor,
           detail: `${humanize(bill.status)} - due ${formatDate(bill.dueDate)}`,
           href: `/purchases/${bill.purchaseOrder.id}`,
+          id: bill.id,
           partner: bill.supplier.name,
           reference: bill.reference,
           type: "Supplier bill",
+        })),
+      ...(data?.bills ?? [])
+        .filter((bill) => bill.status === "POSTED" && bill.outstandingMinor > 0)
+        .map((bill) => ({
+          action: "record-supplier-payment" as const,
+          actionLabel: "Record payment",
+          amount: formatMoney(bill.outstandingMinor, bill.currencyCode),
+          amountMinor: bill.outstandingMinor,
+          detail: `${humanize(bill.paymentStatus)} - due ${formatDate(bill.dueDate)}`,
+          href: `/purchases/${bill.purchaseOrder.id}`,
+          id: bill.id,
+          partner: bill.supplier.name,
+          reference: bill.reference,
+          type: "Supplier payment",
         })),
     ].slice(0, 7),
     receivableBuckets: agingBuckets(data?.receivables, currency),
@@ -1785,6 +1889,15 @@ function suggestedBankStatementReference() {
     String(stamp.getHours()).padStart(2, "0") +
     String(stamp.getMinutes()).padStart(2, "0");
   return `BST-${date}-${time}`;
+}
+
+function suggestedPaymentReference(sourceReference: string) {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `PAY-${sourceReference.replace(/[^a-zA-Z0-9]/g, "").slice(-8)}-${date}-${time}`;
 }
 
 function errorMessage(error: unknown, fallback: string) {

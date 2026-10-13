@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Edit3,
   FileText,
-  Landmark,
   PackageCheck,
   ReceiptText,
   RotateCcw,
@@ -264,41 +263,6 @@ export default function OrderDetailPage() {
                     view.dispatchToInvoiceId,
                     {
                       reference: suggestedInvoiceReference(view.reference),
-                    },
-                  ),
-                )
-              }
-            />
-          ) : null}
-          {view.invoiceToPostId ? (
-            <ActionButton
-              disabled={actionState === "running"}
-              icon={FileText}
-              label="Post invoice"
-              onClick={() =>
-                runAction("Post invoice", (accessToken) =>
-                  ordraApi.postSalesInvoice(accessToken, view.invoiceToPostId),
-                )
-              }
-            />
-          ) : null}
-          {view.invoiceToPay ? (
-            <ActionButton
-              disabled={actionState === "running"}
-              icon={Landmark}
-              label="Record payment"
-              onClick={() =>
-                runAction("Record payment", (accessToken) =>
-                  ordraApi.recordInvoicePayment(
-                    accessToken,
-                    view.invoiceToPay!.id,
-                    {
-                      amountMinor: view.invoiceToPay!.outstandingMinor,
-                      method: "BANK_TRANSFER",
-                      note: "Recorded from Ordra workspace.",
-                      reference: suggestedPaymentReference(
-                        view.invoiceToPay!.reference,
-                      ),
                     },
                   ),
                 )
@@ -663,8 +627,6 @@ function buildOrderView(data: DetailData | null) {
       invoicesForOrder.length === 1
         ? "1 invoice"
         : `${invoicesForOrder.length} invoices`,
-    invoiceToPay,
-    invoiceToPostId: invoiceToPost?.id ?? "",
     lines: lines.map((line) => ({
       dispatched: formatQuantity(line.dispatchedQty),
       id: line.id,
@@ -729,11 +691,6 @@ function suggestedDispatchReference(orderReference: string) {
 function suggestedInvoiceReference(orderReference: string) {
   const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
   return `INV-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
-}
-
-function suggestedPaymentReference(invoiceReference: string) {
-  const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
-  return `PAY-${invoiceReference.replace(/^INV-/, "")}-${suffix}`.slice(0, 80);
 }
 
 function humanize(value: string) {

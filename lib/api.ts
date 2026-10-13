@@ -1613,7 +1613,64 @@ export type BankStatement = {
     status: string;
     description?: string | null;
     externalReference?: string | null;
+    matches?: Array<{
+      id: string;
+      matchedEntityType: string;
+      matchedEntityId: string;
+      amountMinor: number;
+      status: string;
+      acceptedAt: string;
+      reversedAt?: string | null;
+      reverseReason?: string | null;
+    }>;
   }>;
+};
+
+export type CreateBankStatementRequest = {
+  bankAccountId: string;
+  closingBalanceMinor?: number;
+  currencyCode?: string;
+  lines: Array<{
+    amountMinor: number;
+    description?: string;
+    direction: "INFLOW" | "OUTFLOW";
+    externalReference?: string;
+    transactionDate: string;
+  }>;
+  openingBalanceMinor?: number;
+  periodEnd: string;
+  periodStart: string;
+  reference: string;
+};
+
+export type BankMatchSuggestion = {
+  matchedEntityType: string;
+  matchedEntityId: string;
+  reference: string;
+  partnerName: string;
+  paymentDate: string;
+  amountMinor: number;
+  unmatchedAmountMinor: number;
+  score: number;
+};
+
+export type BankMatchSuggestionResponse = {
+  direction: string;
+  remainingAmountMinor: number;
+  statementLineId: string;
+  suggestions: BankMatchSuggestion[];
+  toleranceDays: number;
+};
+
+export type MatchBankStatementLineRequest = {
+  amountMinor: number;
+  matchedEntityId: string;
+  matchedEntityType: string;
+  note: string;
+};
+
+export type ReverseBankReconciliationMatchRequest = {
+  reason: string;
 };
 
 export type UsageSummary = {
@@ -2500,6 +2557,54 @@ export const ordraApi = {
     ),
   bankStatements: (accessToken: string) =>
     apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),
+  createBankStatement: (
+    accessToken: string,
+    body: CreateBankStatementRequest,
+  ) =>
+    apiFetch<BankStatement>("/finance/bank-statements", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  bankStatementLineSuggestions: (
+    accessToken: string,
+    statementId: string,
+    lineId: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<BankMatchSuggestionResponse>(
+      `/finance/bank-statements/${statementId}/lines/${lineId}/suggestions`,
+      { accessToken, query },
+    ),
+  matchBankStatementLine: (
+    accessToken: string,
+    statementId: string,
+    lineId: string,
+    body: MatchBankStatementLineRequest,
+  ) =>
+    apiFetch<BankStatement>(
+      `/finance/bank-statements/${statementId}/lines/${lineId}/matches`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
+  reverseBankReconciliationMatch: (
+    accessToken: string,
+    statementId: string,
+    lineId: string,
+    matchId: string,
+    body: ReverseBankReconciliationMatchRequest,
+  ) =>
+    apiFetch<BankStatement>(
+      `/finance/bank-statements/${statementId}/lines/${lineId}/matches/${matchId}/reverse`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   usageSummary: (accessToken: string) =>
     apiFetch<UsageSummary>("/operations/usage-summary", { accessToken }),
 };

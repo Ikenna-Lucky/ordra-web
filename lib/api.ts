@@ -793,6 +793,22 @@ export type SalesOrder = {
       displayName: string | null;
     } | null;
   }>;
+  dispatches?: Array<{
+    id: string;
+    reference: string;
+    status: string;
+    postedAt?: string | null;
+    lines: Array<{
+      id: string;
+      productId: string;
+      quantity: string | number;
+      product: {
+        id: string;
+        sku: string;
+        name: string;
+      };
+    }>;
+  }>;
 };
 
 export type SalesInvoice = {
@@ -891,6 +907,33 @@ export type CreditNote = {
       name: string;
     };
   }>;
+};
+
+export type CreateCustomerReturnRequest = {
+  dispatchId: string;
+  lines: Array<{
+    dispatchLineId: string;
+    requestedQty: number;
+  }>;
+  reason?: string;
+  reference: string;
+};
+
+export type ReceiveCustomerReturnRequest = {
+  lines: Array<{
+    receivedQty: number;
+    restockQty: number;
+    returnLineId: string;
+    writeOffQty: number;
+  }>;
+  note?: string;
+};
+
+export type GenerateCreditNoteRequest = {
+  creditNoteDate?: string;
+  invoiceId: string;
+  reason?: string;
+  reference: string;
 };
 
 export type SalesFulfilmentExceptions = {
@@ -2251,6 +2294,43 @@ export const ordraApi = {
     apiFetch<SalesReturn[]>("/sales/returns", { accessToken }),
   salesCreditNotes: (accessToken: string) =>
     apiFetch<CreditNote[]>("/sales/credit-notes", { accessToken }),
+  createCustomerReturn: (
+    accessToken: string,
+    body: CreateCustomerReturnRequest,
+  ) =>
+    apiFetch<SalesReturn>("/sales/returns/customer", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  receiveCustomerReturn: (
+    accessToken: string,
+    returnId: string,
+    body: ReceiveCustomerReturnRequest,
+  ) =>
+    apiFetch<SalesReturn>(`/sales/returns/${returnId}/receive`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  generateCreditNoteFromReturn: (
+    accessToken: string,
+    returnId: string,
+    body: GenerateCreditNoteRequest,
+  ) =>
+    apiFetch<CreditNote>(`/sales/returns/${returnId}/credit-note`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  postCreditNote: (accessToken: string, creditNoteId: string) =>
+    apiFetch<{ creditNote: CreditNote; journal: unknown }>(
+      `/sales/credit-notes/${creditNoteId}/post`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
   salesFulfilmentExceptions: (
     accessToken: string,
     query?: ApiFetchOptions["query"],

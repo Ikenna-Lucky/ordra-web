@@ -20,7 +20,6 @@ import {
   SalesControlSummary,
   SalesFulfilmentExceptions,
   SalesInvoice,
-  SalesOrder,
   SalesPayment,
   SalesReceivablesAging,
   SalesReturn,
@@ -36,7 +35,6 @@ type SalesData = {
   creditNotes: CreditNote[];
   exceptions: SalesFulfilmentExceptions;
   invoices: SalesInvoice[];
-  orders: SalesOrder[];
   payments: SalesPayment[];
   returns: SalesReturn[];
   summary: SalesControlSummary;
@@ -45,7 +43,7 @@ type SalesData = {
 export default function SalesPage() {
   const [data, setData] = useState<SalesData | null>(null);
   const [loadState, setLoadState] = useState<
-    "loading" | "ready" | "signed-out" | "error"
+    "error" | "loading" | "ready" | "signed-out"
   >("loading");
 
   useEffect(() => {
@@ -61,44 +59,15 @@ export default function SalesPage() {
       return;
     }
 
-    Promise.all([
-      ordraApi.salesOrders(session.accessToken),
-      ordraApi.salesControlSummary(session.accessToken),
-      ordraApi.salesFulfilmentExceptions(session.accessToken),
-      ordraApi.salesReceivablesAging(session.accessToken),
-      ordraApi.salesInvoices(session.accessToken),
-      ordraApi.salesPayments(session.accessToken),
-      ordraApi.salesReturns(session.accessToken),
-      ordraApi.salesCreditNotes(session.accessToken),
-    ])
-      .then(
-        ([
-          orders,
-          summary,
-          exceptions,
-          aging,
-          invoices,
-          payments,
-          returns,
-          creditNotes,
-        ]) => {
-          if (!isMounted) {
-            return;
-          }
+    loadSalesData(session.accessToken)
+      .then((nextData) => {
+        if (!isMounted) {
+          return;
+        }
 
-          setData({
-            aging,
-            creditNotes,
-            exceptions,
-            invoices,
-            orders,
-            payments,
-            returns,
-            summary,
-          });
-          setLoadState("ready");
-        },
-      )
+        setData(nextData);
+        setLoadState("ready");
+      })
       .catch(() => {
         if (isMounted) {
           setLoadState("error");
@@ -392,12 +361,14 @@ function buildSalesView(data: SalesData | null) {
     returnRows: [
       ...(data?.returns ?? []).slice(0, 4).map((item) => ({
         amount: `${item.lines.length} lines`,
+        href: "/returns",
         meta: `${item.partner.name} - ${formatDate(item.createdAt)}`,
         reference: item.reference,
         state: humanize(item.status),
       })),
       ...(data?.creditNotes ?? []).slice(0, 4).map((item) => ({
         amount: formatMoney(item.grandTotalMinor, item.currencyCode),
+        href: "/returns",
         meta: `${item.customer.name} - ${formatDate(item.creditNoteDate)}`,
         reference: item.reference,
         state: humanize(item.status),
@@ -427,7 +398,7 @@ function buildSalesView(data: SalesData | null) {
       })),
       ...(data?.exceptions.returnsAwaitingCredit ?? []).map((item) => ({
         amount: formatDate(item.createdAt),
-        href: "/sales",
+        href: "/returns",
         meta: item.customerName,
         reference: item.reference,
         state: "Credit",
@@ -505,6 +476,36 @@ function WorkPanel({
   );
 }
 
+async function loadSalesData(accessToken: string): Promise<SalesData> {
+  const [
+    summary,
+    exceptions,
+    aging,
+    invoices,
+    payments,
+    returns,
+    creditNotes,
+  ] = await Promise.all([
+    ordraApi.salesControlSummary(accessToken),
+    ordraApi.salesFulfilmentExceptions(accessToken),
+    ordraApi.salesReceivablesAging(accessToken),
+    ordraApi.salesInvoices(accessToken),
+    ordraApi.salesPayments(accessToken),
+    ordraApi.salesReturns(accessToken),
+    ordraApi.salesCreditNotes(accessToken),
+  ]);
+
+  return {
+    aging,
+    creditNotes,
+    exceptions,
+    invoices,
+    payments,
+    returns,
+    summary,
+  };
+}
+
 function Notice({ message }: { message: string }) {
   return (
     <div className="flex items-center gap-2 rounded-[12px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_9%)] px-4 py-3 text-sm font-semibold text-[var(--amber)]">
@@ -526,27 +527,27 @@ function customerExposure(
   invoices: SalesReceivablesAging["invoices"],
   currency: string,
 ) {
-  const totals = new Map<string, { count: number; total: number }>();
+  const groups = new Map<string, { amount: number; count: number }>();
 
   invoices.forEach((invoice) => {
-    const current = totals.get(invoice.customerName) ?? { count: 0, total: 0 };
-    totals.set(invoice.customerName, {
-      count: current.count + 1,
-      total: current.total + invoice.outstandingMinor,
+    const group = groups.get(invoice.customerName) ?? { amount: 0, count: 0 };
+    groups.set(invoice.customerName, {
+      amount: group.amount + invoice.outstandingMinor,
+      count: group.count + 1,
     });
   });
 
-  const rows = Array.from(totals.entries())
+  const rows = Array.from(groups.entries())
     .map(([name, value]) => ({ name, ...value }))
-    .sort((a, b) => b.total - a.total)
+    .sort((a, b) => b.amount - a.amount)
     .slice(0, 5);
-  const max = Math.max(...rows.map((row) => row.total), 1);
+  const max = Math.max(...rows.map((row) => row.amount), 1);
 
   return rows.map((row) => ({
-    amount: formatMoney(row.total, currency),
+    amount: formatMoney(row.amount, currency),
     count: row.count,
     name: row.name,
-    weight: Math.max(6, Math.round((row.total / max) * 100)),
+    weight: Math.max(6, Math.round((row.amount / max) * 100)),
   }));
 }
 
@@ -554,13 +555,13 @@ function resolveCurrency(data: SalesData | null) {
   return (
     data?.invoices[0]?.currencyCode ??
     data?.payments[0]?.currencyCode ??
-    data?.orders[0]?.currencyCode ??
+    data?.creditNotes[0]?.currencyCode ??
     "USD"
   );
 }
 
 function formatMoney(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat(localeForCurrency(currency), {
+  return new Intl.NumberFormat("en", {
     currency,
     maximumFractionDigits: 0,
     style: "currency",
@@ -568,16 +569,12 @@ function formatMoney(amountMinor: number, currency: string) {
 }
 
 function formatCompactMoney(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat(localeForCurrency(currency), {
+  return new Intl.NumberFormat("en", {
     currency,
     maximumFractionDigits: 1,
     notation: "compact",
     style: "currency",
   }).format(amountMinor / 100);
-}
-
-function localeForCurrency(currency: string) {
-  return currency === "NGN" ? "en-NG" : "en";
 }
 
 function formatDate(value: string) {

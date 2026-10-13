@@ -18,8 +18,10 @@ import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   AccountingPeriod,
   ApiError,
+  BankMatchSuggestionResponse,
   BankStatement,
   Journal,
+  MasterDataBankAccount,
   MasterDataChartAccount,
   PayablesAging,
   SalesInvoice,
@@ -36,7 +38,16 @@ import { readSession } from "@/lib/session";
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
+const paymentMethodOptions = [
+  { label: "Bank transfer", value: "BANK_TRANSFER" },
+  { label: "Card", value: "CARD" },
+  { label: "Cash", value: "CASH" },
+  { label: "Cheque", value: "CHEQUE" },
+  { label: "Other", value: "OTHER" },
+];
+
 type FinanceData = {
+  bankAccounts: MasterDataBankAccount[];
   bankStatements: BankStatement[];
   bills: SupplierBill[];
   chartAccounts: MasterDataChartAccount[];
@@ -68,16 +79,65 @@ type JournalForm = {
   reference: string;
 };
 
+type BankStatementForm = {
+  amount: string;
+  bankAccountId: string;
+  closingBalance: string;
+  currencyCode: string;
+  description: string;
+  direction: "INFLOW" | "OUTFLOW";
+  externalReference: string;
+  openingBalance: string;
+  periodEnd: string;
+  periodStart: string;
+  reference: string;
+  transactionDate: string;
+};
+
+type PaymentForm = {
+  amount: string;
+  bankAccountId: string;
+  method: string;
+  note: string;
+  paymentDate: string;
+  reference: string;
+};
+
+type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
+
 export default function FinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-journal"
     | "creating-period"
+    | "importing-bank-statement"
     | "idle"
     | "locking-period"
+    | "matching-bank-line"
+    | "posting-document"
     | "posting-journal"
+    | "recording-payment"
+    | "reversing-bank-match"
     | "reversing-journal"
   >("idle");
+  const today = new Date().toISOString().slice(0, 10);
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  const [bankStatementForm, setBankStatementForm] =
+    useState<BankStatementForm>({
+      amount: "",
+      bankAccountId: "",
+      closingBalance: "",
+      currencyCode: "",
+      description: "",
+      direction: "INFLOW",
+      externalReference: "",
+      openingBalance: "",
+      periodEnd: today,
+      periodStart: monthStart.toISOString().slice(0, 10),
+      reference: suggestedBankStatementReference(),
+      transactionDate: today,
+    });
   const [journalForm, setJournalForm] = useState<JournalForm>({
     amount: "",
     creditAccountId: "",
@@ -90,11 +150,24 @@ export default function FinancePage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
+  const [paymentForm, setPaymentForm] = useState<PaymentForm>({
+    amount: "",
+    bankAccountId: "",
+    method: "BANK_TRANSFER",
+    note: "",
+    paymentDate: today,
+    reference: "",
+  });
   const [periodForm, setPeriodForm] = useState<PeriodForm>({
     name: "",
     periodEnd: "",
     periodStart: "",
   });
+  const [selectedPaymentItem, setSelectedPaymentItem] =
+    useState<FinanceQueueItem | null>(null);
+  const [suggestionLineKey, setSuggestionLineKey] = useState("");
+  const [suggestions, setSuggestions] =
+    useState<BankMatchSuggestionResponse | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -116,12 +189,22 @@ export default function FinancePage() {
         }
 
         setData(nextData);
+        setBankStatementForm((current) => ({
+          ...current,
+          bankAccountId: current.bankAccountId || nextData.bankAccounts[0]?.id || "",
+          currencyCode:
+            current.currencyCode || nextData.bankAccounts[0]?.currencyCode || "",
+        }));
         setJournalForm((current) => ({
           ...current,
           creditAccountId:
             current.creditAccountId || nextData.chartAccounts[1]?.id || "",
           debitAccountId:
             current.debitAccountId || nextData.chartAccounts[0]?.id || "",
+        }));
+        setPaymentForm((current) => ({
+          ...current,
+          bankAccountId: current.bankAccountId || nextData.bankAccounts[0]?.id || "",
         }));
         setLoadState("ready");
       })
@@ -267,6 +350,273 @@ export default function FinancePage() {
       setMessage(action === "post" ? "Journal posted." : "Journal reversed.");
     } catch (error) {
       setMessage(errorMessage(error, "Journal action could not be completed."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  function selectPaymentItem(item: FinanceQueueItem) {
+    setSelectedPaymentItem(item);
+    setPaymentForm({
+      amount: String(item.amountMinor / 100),
+      bankAccountId: paymentForm.bankAccountId || data?.bankAccounts[0]?.id || "",
+      method: "BANK_TRANSFER",
+      note: "",
+      paymentDate: today,
+      reference: suggestedPaymentReference(item.reference),
+    });
+    setMessage("");
+  }
+
+  async function runFinanceQueueAction(item: FinanceQueueItem) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      item.action === "record-customer-payment" ||
+      item.action === "record-supplier-payment"
+    ) {
+      selectPaymentItem(item);
+      return;
+    }
+
+    setFormState("posting-document");
+    setMessage("");
+
+    try {
+      if (item.action === "post-invoice") {
+        await ordraApi.postSalesInvoice(session.accessToken, item.id);
+      }
+
+      if (item.action === "post-bill") {
+        await ordraApi.postSupplierBill(session.accessToken, item.id);
+      }
+
+      await refreshFinance(session.accessToken);
+      setMessage(`${item.actionLabel} completed.`);
+    } catch (error) {
+      setMessage(errorMessage(error, `${item.actionLabel} could not be completed.`));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function recordSelectedPayment() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    if (!selectedPaymentItem) {
+      setMessage("Choose a payment from the finance queue first.");
+      return;
+    }
+
+    if (!paymentForm.reference.trim()) {
+      setMessage("Payment reference is required.");
+      return;
+    }
+
+    const amountMinor = moneyToMinor(paymentForm.amount);
+
+    if (amountMinor <= 0 || amountMinor > selectedPaymentItem.amountMinor) {
+      setMessage("Enter a payment amount within the outstanding balance.");
+      return;
+    }
+
+    setFormState("recording-payment");
+    setMessage("");
+
+    const body = {
+      amountMinor,
+      bankAccountId: paymentForm.bankAccountId || undefined,
+      method: paymentForm.method || undefined,
+      note: paymentForm.note.trim() || undefined,
+      paymentDate: paymentForm.paymentDate || undefined,
+      reference: paymentForm.reference.trim(),
+    };
+
+    try {
+      if (selectedPaymentItem.action === "record-customer-payment") {
+        await ordraApi.recordInvoicePayment(
+          session.accessToken,
+          selectedPaymentItem.id,
+          body,
+        );
+      }
+
+      if (selectedPaymentItem.action === "record-supplier-payment") {
+        await ordraApi.recordSupplierPayment(
+          session.accessToken,
+          selectedPaymentItem.id,
+          body,
+        );
+      }
+
+      await refreshFinance(session.accessToken);
+      setSelectedPaymentItem(null);
+      setPaymentForm({
+        amount: "",
+        bankAccountId: paymentForm.bankAccountId,
+        method: "BANK_TRANSFER",
+        note: "",
+        paymentDate: today,
+        reference: "",
+      });
+      setMessage("Payment recorded.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Payment could not be recorded."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function importBankStatement() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("importing-bank-statement");
+    setMessage("");
+
+    try {
+      await ordraApi.createBankStatement(session.accessToken, {
+        bankAccountId: bankStatementForm.bankAccountId,
+        closingBalanceMinor: optionalMoneyToMinor(bankStatementForm.closingBalance),
+        currencyCode: bankStatementForm.currencyCode.trim() || undefined,
+        lines: [
+          {
+            amountMinor: moneyToMinor(bankStatementForm.amount),
+            description: bankStatementForm.description.trim() || undefined,
+            direction: bankStatementForm.direction,
+            externalReference:
+              bankStatementForm.externalReference.trim() || undefined,
+            transactionDate: bankStatementForm.transactionDate,
+          },
+        ],
+        openingBalanceMinor: optionalMoneyToMinor(bankStatementForm.openingBalance),
+        periodEnd: bankStatementForm.periodEnd,
+        periodStart: bankStatementForm.periodStart,
+        reference: bankStatementForm.reference.trim().toUpperCase(),
+      });
+      await refreshFinance(session.accessToken);
+      setSuggestions(null);
+      setSuggestionLineKey("");
+      setBankStatementForm((current) => ({
+        ...current,
+        amount: "",
+        description: "",
+        externalReference: "",
+        reference: suggestedBankStatementReference(),
+      }));
+      setMessage("Bank statement imported.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Bank statement could not be imported."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function loadBankSuggestions(statementId: string, lineId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    const lineKey = `${statementId}:${lineId}`;
+    setSuggestionLineKey(lineKey);
+    setMessage("");
+
+    try {
+      const response = await ordraApi.bankStatementLineSuggestions(
+        session.accessToken,
+        statementId,
+        lineId,
+        { toleranceDays: 7 },
+      );
+      setSuggestions(response);
+      setMessage(
+        response.suggestions.length > 0
+          ? "Match suggestions loaded."
+          : "No exact payment suggestions found for this line.",
+      );
+    } catch (error) {
+      setSuggestions(null);
+      setMessage(errorMessage(error, "Match suggestions could not be loaded."));
+    }
+  }
+
+  async function acceptBankSuggestion(
+    statementId: string,
+    lineId: string,
+    suggestion: BankMatchSuggestionResponse["suggestions"][number],
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("matching-bank-line");
+    setMessage("");
+
+    try {
+      await ordraApi.matchBankStatementLine(session.accessToken, statementId, lineId, {
+        amountMinor: suggestion.unmatchedAmountMinor,
+        matchedEntityId: suggestion.matchedEntityId,
+        matchedEntityType: suggestion.matchedEntityType,
+        note: "Accepted from finance reconciliation suggestions.",
+      });
+      await refreshFinance(session.accessToken);
+      setSuggestions(null);
+      setSuggestionLineKey("");
+      setMessage("Bank statement line matched.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Bank statement line could not be matched."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function reverseBankMatch(
+    statementId: string,
+    lineId: string,
+    matchId: string,
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("reversing-bank-match");
+    setMessage("");
+
+    try {
+      await ordraApi.reverseBankReconciliationMatch(
+        session.accessToken,
+        statementId,
+        lineId,
+        matchId,
+        { reason: "Reversed from finance reconciliation desk." },
+      );
+      await refreshFinance(session.accessToken);
+      setMessage("Bank reconciliation match reversed.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Bank match could not be reversed."));
     } finally {
       setFormState("idle");
     }
@@ -600,29 +950,150 @@ export default function FinancePage() {
           </div>
 
           {view.queue.length > 0 ? (
-            <div className="grid gap-2">
-              {view.queue.map((item) => (
-                <Link
-                  className="grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_30%)] hover:bg-[rgb(0_123_95_/_5%)] max-[720px]:grid-cols-1"
-                  href={item.href}
-                  key={`${item.type}-${item.reference}`}
-                >
-                  <div>
-                    <strong className="block">{item.reference}</strong>
-                    <span className="text-[var(--muted)]">{item.type}</span>
+            <div className="grid gap-3">
+              <div className="grid gap-2">
+                {view.queue.map((item) => (
+                  <div
+                    className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
+                      selectedPaymentItem?.id === item.id
+                        ? "border-[rgb(0_123_95_/_34%)] bg-[rgb(0_123_95_/_5%)]"
+                        : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+                    }`}
+                    key={`${item.type}-${item.reference}`}
+                  >
+                    <div>
+                      <strong className="block">{item.reference}</strong>
+                      <span className="text-[var(--muted)]">{item.type}</span>
+                    </div>
+                    <Link
+                      className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
+                      href={item.href}
+                    >
+                      <strong className="block font-semibold">
+                        {item.partner}
+                      </strong>
+                      <span className="text-[var(--muted)]">{item.detail}</span>
+                    </Link>
+                    <strong>{item.amount}</strong>
+                    <button
+                      className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => runFinanceQueueAction(item)}
+                      type="button"
+                    >
+                      {item.action.includes("payment")
+                        ? "Prepare payment"
+                        : item.actionLabel}
+                    </button>
                   </div>
-                  <div>
-                    <strong className="block font-semibold">
-                      {item.partner}
-                    </strong>
-                    <span className="text-[var(--muted)]">{item.detail}</span>
+                ))}
+              </div>
+
+              {selectedPaymentItem ? (
+                <div className="grid gap-4 rounded-[12px] border border-[rgb(0_123_95_/_20%)] bg-[#fffdf7] p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <strong className="block">Record payment</strong>
+                      <span className="text-sm text-[var(--muted)]">
+                        {selectedPaymentItem.reference} -{" "}
+                        {selectedPaymentItem.partner}
+                      </span>
+                    </div>
+                    <strong className="text-sm">{selectedPaymentItem.amount}</strong>
                   </div>
-                  <strong>{item.amount}</strong>
-                </Link>
-              ))}
+
+                  <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                    <FormField
+                      label="Amount"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          amount: value,
+                        }))
+                      }
+                      type="number"
+                      value={paymentForm.amount}
+                    />
+                    <FormField
+                      label="Reference"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          reference: value,
+                        }))
+                      }
+                      value={paymentForm.reference}
+                    />
+                    <FormField
+                      label="Payment date"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          paymentDate: value,
+                        }))
+                      }
+                      type="date"
+                      value={paymentForm.paymentDate}
+                    />
+                    <FormSelect
+                      label="Method"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          method: value,
+                        }))
+                      }
+                      options={paymentMethodOptions}
+                      value={paymentForm.method}
+                    />
+                    <FormSelect
+                      label="Bank account"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          bankAccountId: value,
+                        }))
+                      }
+                      options={view.bankAccountOptions}
+                      value={paymentForm.bankAccountId}
+                    />
+                    <FormField
+                      label="Note"
+                      onChange={(value) =>
+                        setPaymentForm((current) => ({
+                          ...current,
+                          note: value,
+                        }))
+                      }
+                      value={paymentForm.note}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={recordSelectedPayment}
+                      type="button"
+                    >
+                      {formState === "recording-payment"
+                        ? "Recording"
+                        : "Record payment"}
+                    </button>
+                    <button
+                      className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={formState !== "idle"}
+                      onClick={() => setSelectedPaymentItem(null)}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : (
-            <EmptyState message="No draft invoices or supplier bills are waiting for posting." />
+            <EmptyState message="No invoices, bills, or open payments are waiting for finance." />
           )}
         </article>
 
@@ -634,6 +1105,161 @@ export default function FinancePage() {
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.bankMeta}
             </span>
+          </div>
+
+          <div className="mb-4 grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="grid grid-cols-1 gap-3 max-[620px]:grid-cols-1">
+              <FormField
+                label="Reference"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    reference: value,
+                  }))
+                }
+                value={bankStatementForm.reference}
+              />
+              <FormSelect
+                label="Bank account"
+                onChange={(value) => {
+                  const account = data?.bankAccounts.find(
+                    (item) => item.id === value,
+                  );
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    bankAccountId: value,
+                    currencyCode: account?.currencyCode ?? current.currencyCode,
+                  }));
+                }}
+                options={view.bankAccountOptions}
+                value={bankStatementForm.bankAccountId}
+              />
+              <FormField
+                label="Period start"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    periodStart: value,
+                  }))
+                }
+                type="date"
+                value={bankStatementForm.periodStart}
+              />
+              <FormField
+                label="Period end"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    periodEnd: value,
+                  }))
+                }
+                type="date"
+                value={bankStatementForm.periodEnd}
+              />
+              <FormField
+                label="Opening balance"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    openingBalance: value,
+                  }))
+                }
+                type="number"
+                value={bankStatementForm.openingBalance}
+              />
+              <FormField
+                label="Closing balance"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    closingBalance: value,
+                  }))
+                }
+                type="number"
+                value={bankStatementForm.closingBalance}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 max-[860px]:grid-cols-1">
+              <FormField
+                label="Line date"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    transactionDate: value,
+                  }))
+                }
+                type="date"
+                value={bankStatementForm.transactionDate}
+              />
+              <FormSelect
+                label="Direction"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    direction: value as BankStatementForm["direction"],
+                  }))
+                }
+                options={[
+                  { label: "Money in", value: "INFLOW" },
+                  { label: "Money out", value: "OUTFLOW" },
+                ]}
+                value={bankStatementForm.direction}
+              />
+              <FormField
+                label="Line amount"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    amount: value,
+                  }))
+                }
+                type="number"
+                value={bankStatementForm.amount}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
+              <FormField
+                label="Description"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    description: value,
+                  }))
+                }
+                value={bankStatementForm.description}
+              />
+              <FormField
+                label="External reference"
+                onChange={(value) =>
+                  setBankStatementForm((current) => ({
+                    ...current,
+                    externalReference: value,
+                  }))
+                }
+                value={bankStatementForm.externalReference}
+              />
+            </div>
+
+            <button
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={
+                formState !== "idle" ||
+                !bankStatementForm.reference.trim() ||
+                !bankStatementForm.bankAccountId ||
+                !bankStatementForm.periodStart ||
+                !bankStatementForm.periodEnd ||
+                !bankStatementForm.transactionDate ||
+                Number(bankStatementForm.amount) <= 0
+              }
+              onClick={importBankStatement}
+              type="button"
+            >
+              {formState === "importing-bank-statement"
+                ? "Importing"
+                : "Import statement"}
+            </button>
           </div>
 
           {view.bankStatements.length > 0 ? (
@@ -659,6 +1285,120 @@ export default function FinancePage() {
                     <MiniStat label="Unmatched" value={statement.unmatched} />
                     <MiniStat label="Closing" value={statement.closing} />
                   </div>
+                  {statement.workLines.length > 0 ? (
+                    <div className="mt-3 grid gap-2">
+                      {statement.workLines.map((line) => {
+                        const activeSuggestions =
+                          suggestionLineKey === `${statement.id}:${line.id}`
+                            ? suggestions
+                            : null;
+
+                        return (
+                          <div
+                            className="rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3 text-sm"
+                            key={line.id}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <strong className="block">
+                                  {line.amount} {line.direction}
+                                </strong>
+                                <span className="text-[var(--muted)]">
+                                  {line.description}
+                                </span>
+                              </div>
+                              {line.canSuggest ? (
+                                <button
+                                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                                  disabled={formState !== "idle"}
+                                  onClick={() =>
+                                    loadBankSuggestions(statement.id, line.id)
+                                  }
+                                  type="button"
+                                >
+                                  Suggest
+                                </button>
+                              ) : null}
+                            </div>
+
+                            {line.matches.length > 0 ? (
+                              <div className="mt-2 grid gap-2">
+                                {line.matches.map((match) => (
+                                  <div
+                                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] bg-[rgb(0_123_95_/_6%)] px-3 py-2"
+                                    key={match.id}
+                                  >
+                                    <span>
+                                      {match.amount} matched to{" "}
+                                      {humanize(match.matchedEntityType)}
+                                    </span>
+                                    <button
+                                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                                      disabled={formState !== "idle"}
+                                      onClick={() =>
+                                        reverseBankMatch(
+                                          statement.id,
+                                          line.id,
+                                          match.id,
+                                        )
+                                      }
+                                      type="button"
+                                    >
+                                      Reverse
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+
+                            {activeSuggestions ? (
+                              <div className="mt-2 grid gap-2">
+                                {activeSuggestions.suggestions.length > 0 ? (
+                                  activeSuggestions.suggestions.map(
+                                    (suggestion) => (
+                                      <button
+                                        className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] border border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_5%)] px-3 py-2 text-left text-sm text-[var(--ink)] transition hover:border-[rgb(0_123_95_/_40%)] disabled:cursor-not-allowed disabled:opacity-55"
+                                        disabled={formState !== "idle"}
+                                        key={suggestion.matchedEntityId}
+                                        onClick={() =>
+                                          acceptBankSuggestion(
+                                            statement.id,
+                                            line.id,
+                                            suggestion,
+                                          )
+                                        }
+                                        type="button"
+                                      >
+                                        <span>
+                                          <strong className="block">
+                                            {suggestion.reference}
+                                          </strong>
+                                          <span className="text-[var(--muted)]">
+                                            {suggestion.partnerName} - score{" "}
+                                            {suggestion.score}
+                                          </span>
+                                        </span>
+                                        <strong>
+                                          {formatMoney(
+                                            suggestion.unmatchedAmountMinor,
+                                            statement.currencyCode,
+                                          )}
+                                        </strong>
+                                      </button>
+                                    ),
+                                  )
+                                ) : (
+                                  <span className="rounded-[9px] bg-[rgb(16_20_15_/_4%)] px-3 py-2 text-[var(--muted)]">
+                                    No exact payment suggestions found.
+                                  </span>
+                                )}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -764,6 +1504,15 @@ function buildFinanceView(data: FinanceData | null) {
           value: account.id,
         })),
     ],
+    bankAccountOptions: [
+      { label: "Choose bank account", value: "" },
+      ...(data?.bankAccounts ?? [])
+        .filter((account) => account.isActive)
+        .map((account) => ({
+          label: `${account.bankName ?? account.name} - ${account.currencyCode}`,
+          value: account.id,
+        })),
+    ],
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
     bankStatements: (data?.bankStatements ?? [])
       .slice(0, 3)
@@ -777,6 +1526,7 @@ function buildFinanceView(data: FinanceData | null) {
                 statement.closingBalanceMinor,
                 statement.currencyCode,
               ),
+        currencyCode: statement.currencyCode,
         id: statement.id,
         lines: String(statement.lines.length),
         reference: statement.reference,
@@ -784,6 +1534,34 @@ function buildFinanceView(data: FinanceData | null) {
         unmatched: String(
           statement.lines.filter((line) => line.status !== "MATCHED").length,
         ),
+        workLines: statement.lines
+          .filter(
+            (line) =>
+              line.status !== "MATCHED" ||
+              (line.matches ?? []).some((match) => match.status === "ACCEPTED"),
+          )
+          .slice(0, 4)
+          .map((line) => ({
+            amount: `${formatMoney(
+              line.amountMinor - line.matchedAmountMinor,
+              statement.currencyCode,
+            )}`,
+            canSuggest: line.amountMinor > line.matchedAmountMinor,
+            description:
+              line.description ??
+              line.externalReference ??
+              formatDate(line.transactionDate),
+            direction:
+              line.direction === "INFLOW" ? "Money in" : "Money out",
+            id: line.id,
+            matches: (line.matches ?? [])
+              .filter((match) => match.status === "ACCEPTED")
+              .map((match) => ({
+                amount: formatMoney(match.amountMinor, statement.currencyCode),
+                id: match.id,
+                matchedEntityType: match.matchedEntityType,
+              })),
+          })),
       })),
     cashRows: [
       ...(data?.salesPayments ?? []).map((payment) => ({
@@ -877,22 +1655,61 @@ function buildFinanceView(data: FinanceData | null) {
       ...(data?.salesInvoices ?? [])
         .filter((invoice) => invoice.status !== "POSTED")
         .map((invoice) => ({
+          action: "post-invoice" as const,
+          actionLabel: "Post",
           amount: formatMoney(invoice.grandTotalMinor, invoice.currencyCode),
+          amountMinor: invoice.grandTotalMinor,
           detail: `${humanize(invoice.status)} - due ${formatDate(invoice.dueDate)}`,
           href: `/orders/${invoice.salesOrder.id}`,
+          id: invoice.id,
           partner: invoice.customer.name,
           reference: invoice.reference,
           type: "Customer invoice",
         })),
+      ...(data?.salesInvoices ?? [])
+        .filter(
+          (invoice) =>
+            invoice.status === "POSTED" && invoice.outstandingMinor > 0,
+        )
+        .map((invoice) => ({
+          action: "record-customer-payment" as const,
+          actionLabel: "Record payment",
+          amount: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
+          amountMinor: invoice.outstandingMinor,
+          detail: `${humanize(invoice.paymentStatus)} - due ${formatDate(invoice.dueDate)}`,
+          href: `/orders/${invoice.salesOrder.id}`,
+          id: invoice.id,
+          partner: invoice.customer.name,
+          reference: invoice.reference,
+          type: "Customer payment",
+        })),
       ...(data?.bills ?? [])
         .filter((bill) => bill.status !== "POSTED")
         .map((bill) => ({
+          action: "post-bill" as const,
+          actionLabel: "Post",
           amount: formatMoney(bill.grandTotalMinor, bill.currencyCode),
+          amountMinor: bill.grandTotalMinor,
           detail: `${humanize(bill.status)} - due ${formatDate(bill.dueDate)}`,
           href: `/purchases/${bill.purchaseOrder.id}`,
+          id: bill.id,
           partner: bill.supplier.name,
           reference: bill.reference,
           type: "Supplier bill",
+        })),
+      ...(data?.bills ?? [])
+        .filter((bill) => bill.status === "POSTED" && bill.outstandingMinor > 0)
+        .map((bill) => ({
+          action: "record-supplier-payment" as const,
+          actionLabel: "Record payment",
+          amount: formatMoney(bill.outstandingMinor, bill.currencyCode),
+          amountMinor: bill.outstandingMinor,
+          detail: `${humanize(bill.paymentStatus)} - due ${formatDate(bill.dueDate)}`,
+          href: `/purchases/${bill.purchaseOrder.id}`,
+          id: bill.id,
+          partner: bill.supplier.name,
+          reference: bill.reference,
+          type: "Supplier payment",
         })),
     ].slice(0, 7),
     receivableBuckets: agingBuckets(data?.receivables, currency),
@@ -1156,6 +1973,7 @@ async function loadFinance(accessToken: string): Promise<FinanceData> {
     supplierPayments,
     usage,
     chartAccounts,
+    bankAccounts,
   ] = await Promise.all([
     ordraApi.accountingPeriods(accessToken),
     ordraApi.financeJournals(accessToken),
@@ -1169,9 +1987,11 @@ async function loadFinance(accessToken: string): Promise<FinanceData> {
     ordraApi.supplierPayments(accessToken),
     ordraApi.usageSummary(accessToken),
     ordraApi.masterDataChartAccounts(accessToken),
+    ordraApi.masterDataBankAccounts(accessToken),
   ]);
 
   return {
+    bankAccounts,
     bankStatements,
     bills,
     chartAccounts,
@@ -1234,6 +2054,14 @@ function formatCompactMoney(amountMinor: number, currency: string) {
   }).format(amountMinor / 100);
 }
 
+function moneyToMinor(value: string) {
+  return Math.round(Number(value) * 100);
+}
+
+function optionalMoneyToMinor(value: string) {
+  return value.trim() ? moneyToMinor(value) : undefined;
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en", {
     day: "2-digit",
@@ -1265,6 +2093,24 @@ function suggestedReversalReference() {
     String(stamp.getHours()).padStart(2, "0") +
     String(stamp.getMinutes()).padStart(2, "0");
   return `REV-${date}-${time}`;
+}
+
+function suggestedBankStatementReference() {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `BST-${date}-${time}`;
+}
+
+function suggestedPaymentReference(sourceReference: string) {
+  const stamp = new Date();
+  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
+  const time =
+    String(stamp.getHours()).padStart(2, "0") +
+    String(stamp.getMinutes()).padStart(2, "0");
+  return `PAY-${sourceReference.replace(/[^a-zA-Z0-9]/g, "").slice(-8)}-${date}-${time}`;
 }
 
 function errorMessage(error: unknown, fallback: string) {

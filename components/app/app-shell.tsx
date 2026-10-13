@@ -12,6 +12,7 @@ import {
   Globe2,
   Home,
   Package,
+  RotateCcw,
   Tags,
   Settings,
   ShoppingCart,
@@ -35,6 +36,7 @@ type AppShellProps = {
     | "products"
     | "purchases"
     | "reports"
+    | "returns"
     | "sales"
     | "settings"
     | "suppliers";
@@ -52,6 +54,7 @@ const navItems: Array<{
   { key: "inventory", label: "Inventory", href: "/inventory", icon: Package },
   { key: "purchases", label: "Purchases", href: "/purchases", icon: FileSpreadsheet },
   { key: "sales", label: "Sales", href: "/sales", icon: ChartNoAxesColumn },
+  { key: "returns", label: "Returns", href: "/returns", icon: RotateCcw },
   { key: "finance", label: "Finance", href: "/finance", icon: CreditCard },
   { key: "products", label: "Products", href: "/products", icon: Tags },
   { key: "customers", label: "Customers", href: "/customers", icon: UsersRound },

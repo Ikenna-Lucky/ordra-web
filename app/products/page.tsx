@@ -21,6 +21,7 @@ import {
   InventoryAvailabilityRow,
   MasterDataProduct,
   MasterDataProductCategory,
+  MasterDataPriceList,
   MasterDataTaxCode,
   MasterDataUnit,
   UsageSummary,
@@ -35,6 +36,7 @@ const displayFont =
 type ProductsData = {
   availability: InventoryAvailabilityRow[];
   categories: MasterDataProductCategory[];
+  priceLists: MasterDataPriceList[];
   products: MasterDataProduct[];
   taxCodes: MasterDataTaxCode[];
   units: MasterDataUnit[];
@@ -50,6 +52,32 @@ type ProductForm = {
   reorderLevel: string;
   sellingPrice: string;
   sku: string;
+};
+
+type UnitForm = {
+  baseDimension: string;
+  code: string;
+  name: string;
+};
+
+type CategoryForm = {
+  code: string;
+  name: string;
+};
+
+type PriceListForm = {
+  code: string;
+  currencyCode: string;
+  isDefault: boolean;
+  name: string;
+};
+
+type PriceListItemForm = {
+  effectiveFrom: string;
+  effectiveTo: string;
+  priceListId: string;
+  productId: string;
+  unitPrice: string;
 };
 
 type ProductFilter = "all" | "stocked" | "service" | "missing-price" | "inactive";
@@ -72,12 +100,36 @@ export default function ProductsPage() {
   const [data, setData] = useState<ProductsData | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [formState, setFormState] = useState<
-    "deactivating-product" | "idle" | "saving-product"
+    | "creating-category"
+    | "creating-price-list"
+    | "creating-price-list-item"
+    | "creating-unit"
+    | "deactivating-product"
+    | "idle"
+    | "saving-product"
   >("idle");
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
+  const [categoryForm, setCategoryForm] = useState<CategoryForm>({
+    code: "",
+    name: "",
+  });
+  const [priceListForm, setPriceListForm] = useState<PriceListForm>({
+    code: "",
+    currencyCode: "",
+    isDefault: false,
+    name: "",
+  });
+  const [priceListItemForm, setPriceListItemForm] =
+    useState<PriceListItemForm>({
+      effectiveFrom: new Date().toISOString().slice(0, 10),
+      effectiveTo: "",
+      priceListId: "",
+      productId: "",
+      unitPrice: "",
+    });
   const [productForm, setProductForm] = useState<ProductForm>({
     baseUnitId: "",
     categoryId: "",
@@ -90,6 +142,11 @@ export default function ProductsPage() {
   });
   const [productFilter, setProductFilter] = useState<ProductFilter>("all");
   const [productQuery, setProductQuery] = useState("");
+  const [unitForm, setUnitForm] = useState<UnitForm>({
+    baseDimension: "quantity",
+    code: "",
+    name: "",
+  });
 
   function applyProductsData(loadedData: ProductsData) {
     setData(loadedData);
@@ -99,6 +156,19 @@ export default function ProductsPage() {
       categoryId: current.categoryId || loadedData.categories[0]?.id || "",
       currencyCode:
         current.currencyCode || loadedData.products[0]?.currencyCode || "",
+    }));
+    setPriceListForm((current) => ({
+      ...current,
+      currencyCode:
+        current.currencyCode ||
+        loadedData.priceLists[0]?.currencyCode ||
+        loadedData.products[0]?.currencyCode ||
+        "",
+    }));
+    setPriceListItemForm((current) => ({
+      ...current,
+      priceListId: current.priceListId || loadedData.priceLists[0]?.id || "",
+      productId: current.productId || loadedData.products[0]?.id || "",
     }));
   }
 
@@ -247,6 +317,135 @@ export default function ProductsPage() {
       setMessage("Product deactivated.");
     } catch (error) {
       setMessage(errorMessage(error, "Product could not be deactivated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createUnit() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-unit");
+    setMessage("");
+
+    try {
+      await ordraApi.createMasterDataUnit(session.accessToken, {
+        baseDimension: unitForm.baseDimension.trim() || undefined,
+        code: unitForm.code.trim().toUpperCase(),
+        name: unitForm.name.trim(),
+      });
+      await refreshProducts(session.accessToken);
+      setUnitForm({ baseDimension: "quantity", code: "", name: "" });
+      setMessage("Unit created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Unit could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createCategory() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-category");
+    setMessage("");
+
+    try {
+      await ordraApi.createMasterDataProductCategory(session.accessToken, {
+        code: categoryForm.code.trim().toUpperCase() || undefined,
+        name: categoryForm.name.trim(),
+      });
+      await refreshProducts(session.accessToken);
+      setCategoryForm({ code: "", name: "" });
+      setMessage("Product category created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Product category could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createPriceList() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-price-list");
+    setMessage("");
+
+    try {
+      const priceList = await ordraApi.createMasterDataPriceList(
+        session.accessToken,
+        {
+          code: priceListForm.code.trim().toUpperCase(),
+          currencyCode: priceListForm.currencyCode.trim().toUpperCase() || undefined,
+          isDefault: priceListForm.isDefault,
+          name: priceListForm.name.trim(),
+        },
+      );
+      await refreshProducts(session.accessToken);
+      setPriceListForm((current) => ({
+        ...current,
+        code: "",
+        isDefault: false,
+        name: "",
+      }));
+      setPriceListItemForm((current) => ({
+        ...current,
+        priceListId: priceList.id,
+      }));
+      setMessage("Price list created.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Price list could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function createPriceListItem() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("creating-price-list-item");
+    setMessage("");
+
+    try {
+      await ordraApi.createMasterDataPriceListItem(
+        session.accessToken,
+        priceListItemForm.priceListId,
+        {
+          effectiveFrom: priceListItemForm.effectiveFrom || undefined,
+          effectiveTo: priceListItemForm.effectiveTo || undefined,
+          productId: priceListItemForm.productId,
+          unitPriceMinor: Math.round(Number(priceListItemForm.unitPrice) * 100),
+        },
+      );
+      await refreshProducts(session.accessToken);
+      setPriceListItemForm((current) => ({
+        ...current,
+        effectiveTo: "",
+        unitPrice: "",
+      }));
+      setMessage("Price list item added.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Price list item could not be added."));
     } finally {
       setFormState("idle");
     }
@@ -600,7 +799,287 @@ export default function ProductsPage() {
         </article>
       </section>
 
-      <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(320px,0.42fr)] gap-4 max-[1120px]:grid-cols-1">
+      <section className="grid gap-4">
+        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div>
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Product controls
+              </h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                Set up the vocabulary and pricing rules products depend on.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.priceListMeta}
+              </span>
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.activeTaxCodes} active taxes
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.15fr)] gap-4 max-[1180px]:grid-cols-1">
+            <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div>
+                <strong className="block">Foundation</strong>
+                <span className="text-sm text-[var(--muted)]">
+                  Units and categories used by product records.
+                </span>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid gap-2">
+                  <FormField
+                    label="Unit code"
+                    onChange={(value) =>
+                      setUnitForm((current) => ({ ...current, code: value }))
+                    }
+                    value={unitForm.code}
+                  />
+                  <FormField
+                    label="Unit name"
+                    onChange={(value) =>
+                      setUnitForm((current) => ({ ...current, name: value }))
+                    }
+                    value={unitForm.name}
+                  />
+                  <FormField
+                    label="Dimension"
+                    onChange={(value) =>
+                      setUnitForm((current) => ({
+                        ...current,
+                        baseDimension: value,
+                      }))
+                    }
+                    value={unitForm.baseDimension}
+                  />
+                  <button
+                    className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !unitForm.code.trim() ||
+                      !unitForm.name.trim()
+                    }
+                    onClick={createUnit}
+                    type="button"
+                  >
+                    {formState === "creating-unit" ? "Adding" : "Add unit"}
+                  </button>
+                </div>
+
+                <div className="grid gap-2 border-t border-[rgb(16_20_15_/_8%)] pt-3">
+                  <FormField
+                    label="Category code"
+                    onChange={(value) =>
+                      setCategoryForm((current) => ({
+                        ...current,
+                        code: value,
+                      }))
+                    }
+                    value={categoryForm.code}
+                  />
+                  <FormField
+                    label="Category name"
+                    onChange={(value) =>
+                      setCategoryForm((current) => ({
+                        ...current,
+                        name: value,
+                      }))
+                    }
+                    value={categoryForm.name}
+                  />
+                  <button
+                    className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={formState !== "idle" || !categoryForm.name.trim()}
+                    onClick={createCategory}
+                    type="button"
+                  >
+                    {formState === "creating-category" ? "Adding" : "Add category"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div>
+                <strong className="block">Price list</strong>
+                <span className="text-sm text-[var(--muted)]">
+                  Create the pricing book a team sells from.
+                </span>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid grid-cols-1 gap-2 max-[620px]:grid-cols-1">
+                  <FormField
+                    label="List code"
+                    onChange={(value) =>
+                      setPriceListForm((current) => ({
+                        ...current,
+                        code: value,
+                      }))
+                    }
+                    value={priceListForm.code}
+                  />
+                  <FormField
+                    label="List name"
+                    onChange={(value) =>
+                      setPriceListForm((current) => ({
+                        ...current,
+                        name: value,
+                      }))
+                    }
+                    value={priceListForm.name}
+                  />
+                </div>
+                <div className="grid grid-cols-1 items-end gap-3 max-[620px]:grid-cols-1">
+                  <FormField
+                    label="Currency"
+                    onChange={(value) =>
+                      setPriceListForm((current) => ({
+                        ...current,
+                        currencyCode: value,
+                      }))
+                    }
+                    value={priceListForm.currencyCode}
+                  />
+                  <label className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--muted)]">
+                    <input
+                      checked={priceListForm.isDefault}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setPriceListForm((current) => ({
+                          ...current,
+                          isDefault: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Default list
+                  </label>
+                </div>
+                <button
+                  className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !priceListForm.code.trim() ||
+                    !priceListForm.name.trim()
+                  }
+                  onClick={createPriceList}
+                  type="button"
+                >
+                  {formState === "creating-price-list"
+                    ? "Creating"
+                    : "Create price list"}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div>
+                <strong className="block">Price assignment</strong>
+                <span className="text-sm text-[var(--muted)]">
+                  Add the product price that applies from a date.
+                </span>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid grid-cols-1 gap-2 max-[620px]:grid-cols-1">
+                  <FormSelect
+                    label="Price list"
+                    onChange={(value) =>
+                      setPriceListItemForm((current) => ({
+                        ...current,
+                        priceListId: value,
+                      }))
+                    }
+                    options={view.priceListOptions}
+                    value={priceListItemForm.priceListId}
+                  />
+                  <FormSelect
+                    label="Product"
+                    onChange={(value) =>
+                      setPriceListItemForm((current) => ({
+                        ...current,
+                        productId: value,
+                      }))
+                    }
+                    options={view.productOptions}
+                    value={priceListItemForm.productId}
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-2 max-[760px]:grid-cols-1">
+                  <FormField
+                    label="Unit price"
+                    onChange={(value) =>
+                      setPriceListItemForm((current) => ({
+                        ...current,
+                        unitPrice: value,
+                      }))
+                    }
+                    type="number"
+                    value={priceListItemForm.unitPrice}
+                  />
+                  <FormField
+                    label="Effective from"
+                    onChange={(value) =>
+                      setPriceListItemForm((current) => ({
+                        ...current,
+                        effectiveFrom: value,
+                      }))
+                    }
+                    type="date"
+                    value={priceListItemForm.effectiveFrom}
+                  />
+                  <FormField
+                    label="Effective to"
+                    onChange={(value) =>
+                      setPriceListItemForm((current) => ({
+                        ...current,
+                        effectiveTo: value,
+                      }))
+                    }
+                    type="date"
+                    value={priceListItemForm.effectiveTo}
+                  />
+                </div>
+                <button
+                  className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !priceListItemForm.priceListId ||
+                    !priceListItemForm.productId ||
+                    Number(priceListItemForm.unitPrice) < 0 ||
+                    priceListItemForm.unitPrice.trim() === ""
+                  }
+                  onClick={createPriceListItem}
+                  type="button"
+                >
+                  {formState === "creating-price-list-item"
+                    ? "Adding"
+                    : "Add price"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+            {view.unitRows.map((row) => (
+              <div
+                className="grid min-h-[92px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm"
+                key={row.label}
+              >
+                <div>
+                  <strong className="block">{row.label}</strong>
+                  <span className="text-[var(--muted)]">{row.detail}</span>
+                </div>
+                <strong>{row.value}</strong>
+              </div>
+            ))}
+          </div>
+        </article>
+
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
@@ -632,31 +1111,6 @@ export default function ProductsPage() {
           ) : (
             <EmptyState message="Low stock signals will appear when availability falls below reorder level." />
           )}
-        </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Product controls
-            </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.activeTaxCodes} active taxes
-            </span>
-          </div>
-          <div className="grid gap-3">
-            {view.unitRows.map((row) => (
-              <div
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm"
-                key={row.label}
-              >
-                <div>
-                  <strong className="block">{row.label}</strong>
-                  <span className="text-[var(--muted)]">{row.detail}</span>
-                </div>
-                <strong>{row.value}</strong>
-              </div>
-            ))}
-          </div>
         </article>
       </section>
     </AppShell>
@@ -760,6 +1214,23 @@ function buildProductsView(
       type: humanize(product.productType),
       unit: product.baseUnit?.code ?? "-",
     })),
+    priceListMeta: `${data?.priceLists.length ?? 0} lists`,
+    priceListOptions: [
+      { label: "Choose price list", value: "" },
+      ...(data?.priceLists ?? [])
+        .filter((list) => list.isActive)
+        .map((list) => ({
+          label: `${list.code} - ${list.name}`,
+          value: list.id,
+        })),
+    ],
+    productOptions: [
+      { label: "Choose product", value: "" },
+      ...activeProducts.map((product) => ({
+        label: `${product.sku} - ${product.name}`,
+        value: product.id,
+      })),
+    ],
     productTotal: products.length,
     readiness: [
       {
@@ -799,7 +1270,7 @@ function buildProductsView(
 }
 
 async function loadProductsData(accessToken: string): Promise<ProductsData> {
-  const [products, availability, taxCodes, usage, units, categories] =
+  const [products, availability, taxCodes, usage, units, categories, priceLists] =
     await Promise.all([
       ordraApi.masterDataProducts(accessToken),
       ordraApi.inventoryAvailability(accessToken),
@@ -807,9 +1278,18 @@ async function loadProductsData(accessToken: string): Promise<ProductsData> {
       ordraApi.usageSummary(accessToken),
       ordraApi.masterDataUnits(accessToken),
       ordraApi.masterDataProductCategories(accessToken),
+      ordraApi.masterDataPriceLists(accessToken),
     ]);
 
-  return { availability, categories, products, taxCodes, units, usage };
+  return {
+    availability,
+    categories,
+    priceLists,
+    products,
+    taxCodes,
+    units,
+    usage,
+  };
 }
 
 function filterProducts(
@@ -990,14 +1470,14 @@ function FormField({
 }: {
   label: string;
   onChange: (value: string) => void;
-  type?: "number" | "text";
+  type?: "date" | "number" | "text";
   value: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         min={type === "number" ? 0 : undefined}
         onChange={(event) => onChange(event.target.value)}
         type={type}
@@ -1019,10 +1499,10 @@ function FormSelect({
   value: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >

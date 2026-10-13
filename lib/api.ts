@@ -280,11 +280,15 @@ export type CreateTenantBranchRequest = {
   name: string;
 };
 
+export type UpdateTenantBranchRequest = Partial<CreateTenantBranchRequest>;
+
 export type CreateTenantWarehouseRequest = {
   branchId?: string;
   code: string;
   name: string;
 };
+
+export type UpdateTenantWarehouseRequest = Partial<CreateTenantWarehouseRequest>;
 
 export type TenantHealthSummary = {
   tenant: {
@@ -332,7 +336,7 @@ export type TenantStructure = {
   }>;
   warehouses: Array<{
     id: string;
-    branchId: string;
+    branchId: string | null;
     code: string;
     name: string;
     isActive: boolean;
@@ -352,6 +356,17 @@ export type MasterDataProductCategory = {
   code?: string | null;
   name: string;
   isActive: boolean;
+};
+
+export type CreateMasterDataUnitRequest = {
+  baseDimension?: string;
+  code: string;
+  name: string;
+};
+
+export type CreateMasterDataProductCategoryRequest = {
+  code?: string;
+  name: string;
 };
 
 export type CreateMasterDataProductRequest = {
@@ -479,6 +494,39 @@ export type CreateMasterDataBankAccountRequest = {
   currencyCode?: string;
   ledgerAccountId?: string;
   name: string;
+};
+
+export type MasterDataPriceListItem = {
+  id: string;
+  productId: string;
+  unitPriceMinor: number;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  product?: MasterDataProduct | null;
+};
+
+export type MasterDataPriceList = {
+  id: string;
+  code: string;
+  name: string;
+  currencyCode: string;
+  isDefault: boolean;
+  isActive: boolean;
+  items?: MasterDataPriceListItem[];
+};
+
+export type CreateMasterDataPriceListRequest = {
+  code: string;
+  currencyCode?: string;
+  isDefault?: boolean;
+  name: string;
+};
+
+export type CreateMasterDataPriceListItemRequest = {
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  productId: string;
+  unitPriceMinor: number;
 };
 
 export type InventoryAvailabilityRow = {
@@ -749,6 +797,22 @@ export type SalesOrder = {
       displayName: string | null;
     } | null;
   }>;
+  dispatches?: Array<{
+    id: string;
+    reference: string;
+    status: string;
+    postedAt?: string | null;
+    lines: Array<{
+      id: string;
+      productId: string;
+      quantity: string | number;
+      product: {
+        id: string;
+        sku: string;
+        name: string;
+      };
+    }>;
+  }>;
 };
 
 export type SalesInvoice = {
@@ -847,6 +911,33 @@ export type CreditNote = {
       name: string;
     };
   }>;
+};
+
+export type CreateCustomerReturnRequest = {
+  dispatchId: string;
+  lines: Array<{
+    dispatchLineId: string;
+    requestedQty: number;
+  }>;
+  reason?: string;
+  reference: string;
+};
+
+export type ReceiveCustomerReturnRequest = {
+  lines: Array<{
+    receivedQty: number;
+    restockQty: number;
+    returnLineId: string;
+    writeOffQty: number;
+  }>;
+  note?: string;
+};
+
+export type GenerateCreditNoteRequest = {
+  creditNoteDate?: string;
+  invoiceId: string;
+  reason?: string;
+  reference: string;
 };
 
 export type SalesFulfilmentExceptions = {
@@ -1613,7 +1704,64 @@ export type BankStatement = {
     status: string;
     description?: string | null;
     externalReference?: string | null;
+    matches?: Array<{
+      id: string;
+      matchedEntityType: string;
+      matchedEntityId: string;
+      amountMinor: number;
+      status: string;
+      acceptedAt: string;
+      reversedAt?: string | null;
+      reverseReason?: string | null;
+    }>;
   }>;
+};
+
+export type CreateBankStatementRequest = {
+  bankAccountId: string;
+  closingBalanceMinor?: number;
+  currencyCode?: string;
+  lines: Array<{
+    amountMinor: number;
+    description?: string;
+    direction: "INFLOW" | "OUTFLOW";
+    externalReference?: string;
+    transactionDate: string;
+  }>;
+  openingBalanceMinor?: number;
+  periodEnd: string;
+  periodStart: string;
+  reference: string;
+};
+
+export type BankMatchSuggestion = {
+  matchedEntityType: string;
+  matchedEntityId: string;
+  reference: string;
+  partnerName: string;
+  paymentDate: string;
+  amountMinor: number;
+  unmatchedAmountMinor: number;
+  score: number;
+};
+
+export type BankMatchSuggestionResponse = {
+  direction: string;
+  remainingAmountMinor: number;
+  statementLineId: string;
+  suggestions: BankMatchSuggestion[];
+  toleranceDays: number;
+};
+
+export type MatchBankStatementLineRequest = {
+  amountMinor: number;
+  matchedEntityId: string;
+  matchedEntityType: string;
+  note: string;
+};
+
+export type ReverseBankReconciliationMatchRequest = {
+  reason: string;
 };
 
 export type UsageSummary = {
@@ -1689,6 +1837,18 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  revokeAccessRolePermission: (
+    accessToken: string,
+    roleId: string,
+    permissionKey: string,
+  ) =>
+    apiFetch<unknown>(
+      `/access/roles/${roleId}/permissions/${encodeURIComponent(permissionKey)}`,
+      {
+        accessToken,
+        method: "DELETE",
+      },
+    ),
   identityMembers: (accessToken: string) =>
     apiFetch<IdentityMember[]>("/identity/members", { accessToken }),
   inviteIdentityMember: (accessToken: string, body: InviteMemberRequest) =>
@@ -1717,6 +1877,15 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  removeIdentityMemberRole: (
+    accessToken: string,
+    membershipId: string,
+    roleId: string,
+  ) =>
+    apiFetch<unknown>(`/identity/members/${membershipId}/roles/${roleId}`, {
+      accessToken,
+      method: "DELETE",
+    }),
   tenantHealth: (accessToken: string) =>
     apiFetch<TenantHealthSummary>("/tenants/current/health-summary", {
       accessToken,
@@ -1742,6 +1911,27 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  updateTenantBranch: (
+    accessToken: string,
+    branchId: string,
+    body: UpdateTenantBranchRequest,
+  ) =>
+    apiFetch<TenantStructure["branches"][number]>(
+      `/tenants/current/branches/${branchId}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
+  deactivateTenantBranch: (accessToken: string, branchId: string) =>
+    apiFetch<TenantStructure["branches"][number]>(
+      `/tenants/current/branches/${branchId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
+      },
+    ),
   createTenantWarehouse: (
     accessToken: string,
     body: CreateTenantWarehouseRequest,
@@ -1752,6 +1942,27 @@ export const ordraApi = {
         accessToken,
         body,
         method: "POST",
+      },
+    ),
+  updateTenantWarehouse: (
+    accessToken: string,
+    warehouseId: string,
+    body: UpdateTenantWarehouseRequest,
+  ) =>
+    apiFetch<TenantStructure["warehouses"][number]>(
+      `/tenants/current/warehouses/${warehouseId}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
+  deactivateTenantWarehouse: (accessToken: string, warehouseId: string) =>
+    apiFetch<TenantStructure["warehouses"][number]>(
+      `/tenants/current/warehouses/${warehouseId}/deactivate`,
+      {
+        accessToken,
+        method: "PATCH",
       },
     ),
   masterDataCustomers: (accessToken: string) =>
@@ -1843,10 +2054,54 @@ export const ordraApi = {
     ),
   masterDataUnits: (accessToken: string) =>
     apiFetch<MasterDataUnit[]>("/master-data/units", { accessToken }),
+  createMasterDataUnit: (
+    accessToken: string,
+    body: CreateMasterDataUnitRequest,
+  ) =>
+    apiFetch<MasterDataUnit>("/master-data/units", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   masterDataProductCategories: (accessToken: string) =>
     apiFetch<MasterDataProductCategory[]>("/master-data/product-categories", {
       accessToken,
     }),
+  createMasterDataProductCategory: (
+    accessToken: string,
+    body: CreateMasterDataProductCategoryRequest,
+  ) =>
+    apiFetch<MasterDataProductCategory>("/master-data/product-categories", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  masterDataPriceLists: (accessToken: string) =>
+    apiFetch<MasterDataPriceList[]>("/master-data/price-lists", {
+      accessToken,
+    }),
+  createMasterDataPriceList: (
+    accessToken: string,
+    body: CreateMasterDataPriceListRequest,
+  ) =>
+    apiFetch<MasterDataPriceList>("/master-data/price-lists", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createMasterDataPriceListItem: (
+    accessToken: string,
+    priceListId: string,
+    body: CreateMasterDataPriceListItemRequest,
+  ) =>
+    apiFetch<MasterDataPriceListItem>(
+      `/master-data/price-lists/${priceListId}/items`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   masterDataTaxCodes: (accessToken: string) =>
     apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
   createMasterDataTaxCode: (
@@ -2086,6 +2341,7 @@ export const ordraApi = {
     invoiceId: string,
     body: {
       amountMinor: number;
+      bankAccountId?: string;
       method?: string;
       note?: string;
       paymentDate?: string;
@@ -2106,6 +2362,43 @@ export const ordraApi = {
     apiFetch<SalesReturn[]>("/sales/returns", { accessToken }),
   salesCreditNotes: (accessToken: string) =>
     apiFetch<CreditNote[]>("/sales/credit-notes", { accessToken }),
+  createCustomerReturn: (
+    accessToken: string,
+    body: CreateCustomerReturnRequest,
+  ) =>
+    apiFetch<SalesReturn>("/sales/returns/customer", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  receiveCustomerReturn: (
+    accessToken: string,
+    returnId: string,
+    body: ReceiveCustomerReturnRequest,
+  ) =>
+    apiFetch<SalesReturn>(`/sales/returns/${returnId}/receive`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  generateCreditNoteFromReturn: (
+    accessToken: string,
+    returnId: string,
+    body: GenerateCreditNoteRequest,
+  ) =>
+    apiFetch<CreditNote>(`/sales/returns/${returnId}/credit-note`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  postCreditNote: (accessToken: string, creditNoteId: string) =>
+    apiFetch<{ creditNote: CreditNote; journal: unknown }>(
+      `/sales/credit-notes/${creditNoteId}/post`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
   salesFulfilmentExceptions: (
     accessToken: string,
     query?: ApiFetchOptions["query"],
@@ -2500,6 +2793,54 @@ export const ordraApi = {
     ),
   bankStatements: (accessToken: string) =>
     apiFetch<BankStatement[]>("/finance/bank-statements", { accessToken }),
+  createBankStatement: (
+    accessToken: string,
+    body: CreateBankStatementRequest,
+  ) =>
+    apiFetch<BankStatement>("/finance/bank-statements", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  bankStatementLineSuggestions: (
+    accessToken: string,
+    statementId: string,
+    lineId: string,
+    query?: ApiFetchOptions["query"],
+  ) =>
+    apiFetch<BankMatchSuggestionResponse>(
+      `/finance/bank-statements/${statementId}/lines/${lineId}/suggestions`,
+      { accessToken, query },
+    ),
+  matchBankStatementLine: (
+    accessToken: string,
+    statementId: string,
+    lineId: string,
+    body: MatchBankStatementLineRequest,
+  ) =>
+    apiFetch<BankStatement>(
+      `/finance/bank-statements/${statementId}/lines/${lineId}/matches`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
+  reverseBankReconciliationMatch: (
+    accessToken: string,
+    statementId: string,
+    lineId: string,
+    matchId: string,
+    body: ReverseBankReconciliationMatchRequest,
+  ) =>
+    apiFetch<BankStatement>(
+      `/finance/bank-statements/${statementId}/lines/${lineId}/matches/${matchId}/reverse`,
+      {
+        accessToken,
+        body,
+        method: "POST",
+      },
+    ),
   usageSummary: (accessToken: string) =>
     apiFetch<UsageSummary>("/operations/usage-summary", { accessToken }),
 };

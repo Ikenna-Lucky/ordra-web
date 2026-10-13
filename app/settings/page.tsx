@@ -25,6 +25,7 @@ import {
   ApiError,
   AccessPermission,
   AccessRole,
+  CreditNote,
   CurrentUserContext,
   DocumentRender,
   DocumentTemplate,
@@ -37,7 +38,10 @@ import {
   NotificationItem,
   NotificationPreference,
   PlatformSubscriptionInvoice,
+  PurchaseOrder,
   RetentionPolicy,
+  SalesInvoice,
+  SalesOrder,
   SupportAccessGrant,
   TenantSubscription,
   TenantHealthSummary,
@@ -52,6 +56,7 @@ const displayFont =
 
 type SettingsData = {
   context: CurrentUserContext;
+  creditNotes: CreditNote[];
   documentRenders: DocumentRender[];
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
@@ -72,6 +77,9 @@ type SettingsData = {
   retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
   platformInvoices: PlatformSubscriptionInvoice[];
+  purchaseOrders: PurchaseOrder[];
+  salesInvoices: SalesInvoice[];
+  salesOrders: SalesOrder[];
 };
 
 type MarketForm = {
@@ -91,6 +99,11 @@ type StructureForm = {
   warehouseCode: string;
   warehouseName: string;
 };
+
+type EditingStructure =
+  | { id: string; kind: "Branch" }
+  | { id: string; kind: "Warehouse" }
+  | null;
 
 type InviteForm = {
   branchId: string;
@@ -352,6 +365,8 @@ export default function SettingsPage() {
     | "creating-branch"
     | "creating-document-template"
     | "creating-warehouse"
+    | "deactivating-branch"
+    | "deactivating-warehouse"
     | "disabling-member"
     | "granting-permission"
     | "idle"
@@ -363,12 +378,16 @@ export default function SettingsPage() {
     | "revoking-support-grant"
     | "saving-retention-policy"
     | "marking-notification"
+    | "removing-member-role"
+    | "revoking-role-permission"
     | "saving-notification-preference"
     | "requesting-email-dispatch"
     | "creating-payment-link"
     | "verifying-payment"
     | "saving-market"
+    | "updating-branch"
     | "updating-document-template"
+    | "updating-warehouse"
   >("idle");
   const [documentRenderForm, setDocumentRenderForm] =
     useState<DocumentRenderForm>(emptyDocumentRenderForm);
@@ -401,6 +420,8 @@ export default function SettingsPage() {
     timezone: "",
   });
   const [message, setMessage] = useState("");
+  const [editingStructure, setEditingStructure] =
+    useState<EditingStructure>(null);
   const [structureForm, setStructureForm] =
     useState<StructureForm>(emptyStructureForm);
   const [roleAssignmentForm, setRoleAssignmentForm] =
@@ -574,6 +595,37 @@ export default function SettingsPage() {
     }
   }
 
+  async function saveBranch() {
+    if (!editingStructure || editingStructure.kind !== "Branch") {
+      await createBranch();
+      return;
+    }
+
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("updating-branch");
+    setMessage("");
+
+    try {
+      await ordraApi.updateTenantBranch(session.accessToken, editingStructure.id, {
+        code: structureForm.branchCode.trim().toUpperCase(),
+        name: structureForm.branchName.trim(),
+      });
+      await refreshSettings(session.accessToken);
+      resetStructureForm();
+      setMessage("Branch updated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Branch could not be updated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   async function createWarehouse() {
     const session = readSession();
 
@@ -600,6 +652,101 @@ export default function SettingsPage() {
       setMessage("Warehouse created.");
     } catch (error) {
       setMessage(errorMessage(error, "Warehouse could not be created."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function saveWarehouse() {
+    if (!editingStructure || editingStructure.kind !== "Warehouse") {
+      await createWarehouse();
+      return;
+    }
+
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("updating-warehouse");
+    setMessage("");
+
+    try {
+      await ordraApi.updateTenantWarehouse(
+        session.accessToken,
+        editingStructure.id,
+        {
+          branchId: structureForm.warehouseBranchId || undefined,
+          code: structureForm.warehouseCode.trim().toUpperCase(),
+          name: structureForm.warehouseName.trim(),
+        },
+      );
+      await refreshSettings(session.accessToken);
+      resetStructureForm();
+      setMessage("Warehouse updated.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Warehouse could not be updated."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  function editStructureRow(row: ReturnType<typeof buildSettingsView>["structureRows"][number]) {
+    setEditingStructure({
+      id: row.id,
+      kind: row.kind as "Branch" | "Warehouse",
+    });
+    setStructureForm((current) => ({
+      ...current,
+      branchCode: row.kind === "Branch" ? row.code : current.branchCode,
+      branchName: row.kind === "Branch" ? row.name : current.branchName,
+      warehouseBranchId:
+        row.kind === "Warehouse" ? row.branchId ?? "" : current.warehouseBranchId,
+      warehouseCode: row.kind === "Warehouse" ? row.code : current.warehouseCode,
+      warehouseName: row.kind === "Warehouse" ? row.name : current.warehouseName,
+    }));
+    setMessage("");
+  }
+
+  function resetStructureForm() {
+    setEditingStructure(null);
+    setStructureForm((current) => ({
+      ...emptyStructureForm,
+      warehouseBranchId:
+        data?.structure.branches.find((branch) => branch.isActive)?.id ??
+        current.warehouseBranchId,
+    }));
+  }
+
+  async function deactivateStructureRow(
+    row: ReturnType<typeof buildSettingsView>["structureRows"][number],
+  ) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState(
+      row.kind === "Branch" ? "deactivating-branch" : "deactivating-warehouse",
+    );
+    setMessage("");
+
+    try {
+      if (row.kind === "Branch") {
+        await ordraApi.deactivateTenantBranch(session.accessToken, row.id);
+      } else {
+        await ordraApi.deactivateTenantWarehouse(session.accessToken, row.id);
+      }
+
+      await refreshSettings(session.accessToken);
+      resetStructureForm();
+      setMessage(`${row.kind} deactivated.`);
+    } catch (error) {
+      setMessage(errorMessage(error, `${row.kind} could not be deactivated.`));
     } finally {
       setFormState("idle");
     }
@@ -1215,6 +1362,58 @@ export default function SettingsPage() {
     }
   }
 
+  async function revokeRolePermission(roleId: string, permissionKey: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("revoking-role-permission");
+    setMessage("");
+
+    try {
+      await ordraApi.revokeAccessRolePermission(
+        session.accessToken,
+        roleId,
+        permissionKey,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage("Permission revoked.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Permission could not be revoked."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
+  async function removeMemberRole(membershipId: string, roleId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setFormState("removing-member-role");
+    setMessage("");
+
+    try {
+      await ordraApi.removeIdentityMemberRole(
+        session.accessToken,
+        membershipId,
+        roleId,
+      );
+      await refreshSettings(session.accessToken);
+      setMessage("Member role removed.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Member role could not be removed."));
+    } finally {
+      setFormState("idle");
+    }
+  }
+
   async function activateMember(membershipId: string) {
     const session = readSession();
 
@@ -1434,10 +1633,7 @@ export default function SettingsPage() {
           ) : null}
 
           {activePanel === "structure" ? (
-            <PanelShell
-              kicker={view.structureMeta}
-              title="Branches and warehouses"
-            >
+            <PanelShell kicker={view.structureMeta} title="Branches and warehouses">
               <div className="grid gap-4">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
                   <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
@@ -1466,16 +1662,24 @@ export default function SettingsPage() {
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
+                      (editingStructure !== null &&
+                        editingStructure.kind !== "Branch") ||
                       !structureForm.branchCode.trim() ||
                       !structureForm.branchName.trim()
                     }
-                    onClick={createBranch}
+                    onClick={saveBranch}
                     type="button"
                   >
-                    <Plus size={16} aria-hidden="true" />
-                    {formState === "creating-branch"
-                      ? "Creating"
-                      : "Add branch"}
+                    {editingStructure?.kind === "Branch" ? (
+                      <Save size={16} aria-hidden="true" />
+                    ) : (
+                      <Plus size={16} aria-hidden="true" />
+                    )}
+                    {formState === "creating-branch" || formState === "updating-branch"
+                      ? "Saving"
+                      : editingStructure?.kind === "Branch"
+                        ? "Save branch"
+                        : "Add branch"}
                   </button>
                 </div>
 
@@ -1517,25 +1721,45 @@ export default function SettingsPage() {
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
+                      (editingStructure !== null &&
+                        editingStructure.kind !== "Warehouse") ||
                       !structureForm.warehouseCode.trim() ||
                       !structureForm.warehouseName.trim()
                     }
-                    onClick={createWarehouse}
+                    onClick={saveWarehouse}
                     type="button"
                   >
-                    <Plus size={16} aria-hidden="true" />
-                    {formState === "creating-warehouse"
-                      ? "Creating"
-                      : "Add warehouse"}
+                    {editingStructure?.kind === "Warehouse" ? (
+                      <Save size={16} aria-hidden="true" />
+                    ) : (
+                      <Plus size={16} aria-hidden="true" />
+                    )}
+                    {formState === "creating-warehouse" ||
+                    formState === "updating-warehouse"
+                      ? "Saving"
+                      : editingStructure?.kind === "Warehouse"
+                        ? "Save warehouse"
+                        : "Add warehouse"}
                   </button>
                 </div>
+
+                {editingStructure ? (
+                  <button
+                    className="w-fit min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={formState !== "idle"}
+                    onClick={resetStructureForm}
+                    type="button"
+                  >
+                    Cancel edit
+                  </button>
+                ) : null}
 
                 <div className="grid gap-2">
                   {view.structureRows.length > 0 ? (
                     view.structureRows.map((row) => (
                       <div
-                        className="grid grid-cols-[minmax(145px,0.44fr)_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
-                        key={`${row.kind}-${row.code}`}
+                        className="grid grid-cols-[minmax(145px,0.34fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[820px]:grid-cols-1"
+                        key={`${row.kind}-${row.id}`}
                       >
                         <div>
                           <strong className="block">{row.code}</strong>
@@ -1543,8 +1767,31 @@ export default function SettingsPage() {
                             {row.kind}
                           </span>
                         </div>
-                        <strong className="font-semibold">{row.name}</strong>
+                        <div>
+                          <strong className="block font-semibold">{row.name}</strong>
+                          <span className="text-[var(--muted)]">{row.detail}</span>
+                        </div>
                         <StatusPill state={row.state} />
+                        <div className="flex flex-wrap justify-end gap-2 max-[820px]:justify-start">
+                          <button
+                            className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                            disabled={formState !== "idle"}
+                            onClick={() => editStructureRow(row)}
+                            type="button"
+                          >
+                            Edit
+                          </button>
+                          {row.state === "Active" ? (
+                            <button
+                              className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                              disabled={formState !== "idle"}
+                              onClick={() => deactivateStructureRow(row)}
+                              type="button"
+                            >
+                              Deactivate
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     ))
                   ) : (
@@ -1635,9 +1882,11 @@ export default function SettingsPage() {
               grantRolePermission={grantRolePermission}
               inviteForm={inviteForm}
               inviteMember={inviteMember}
+              removeMemberRole={removeMemberRole}
               permissionGrantForm={permissionGrantForm}
               roleForm={roleForm}
               roleAssignmentForm={roleAssignmentForm}
+              revokeRolePermission={revokeRolePermission}
               setInviteForm={setInviteForm}
               setPermissionGrantForm={setPermissionGrantForm}
               setRoleForm={setRoleForm}
@@ -1769,9 +2018,11 @@ function AccessPanel({
   grantRolePermission,
   inviteForm,
   inviteMember,
+  removeMemberRole,
   permissionGrantForm,
   roleForm,
   roleAssignmentForm,
+  revokeRolePermission,
   setInviteForm,
   setPermissionGrantForm,
   setRoleForm,
@@ -1786,9 +2037,11 @@ function AccessPanel({
   grantRolePermission: () => void;
   inviteForm: InviteForm;
   inviteMember: () => void;
+  removeMemberRole: (membershipId: string, roleId: string) => void;
   permissionGrantForm: PermissionGrantForm;
   roleForm: RoleForm;
   roleAssignmentForm: RoleAssignmentForm;
+  revokeRolePermission: (roleId: string, permissionKey: string) => void;
   setInviteForm: Dispatch<SetStateAction<InviteForm>>;
   setPermissionGrantForm: Dispatch<SetStateAction<PermissionGrantForm>>;
   setRoleForm: Dispatch<SetStateAction<RoleForm>>;
@@ -2017,7 +2270,36 @@ function AccessPanel({
                     <strong className="block">{member.name}</strong>
                     <span className="text-[var(--muted)]">{member.email}</span>
                   </div>
-                  <span className="text-[var(--muted)]">{member.detail}</span>
+                  <div className="grid gap-2">
+                    <span className="text-[var(--muted)]">{member.detail}</span>
+                    <div className="flex flex-wrap gap-2">
+                      {member.roles.length > 0 ? (
+                        member.roles.map((role) => (
+                          <span
+                            className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                            key={role.id}
+                          >
+                            {role.name}
+                            {!member.isCurrent || member.roles.length > 1 ? (
+                              <button
+                                className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                                disabled={formState !== "idle"}
+                                onClick={() => removeMemberRole(member.id, role.id)}
+                                title={`Remove ${role.name}`}
+                                type="button"
+                              >
+                                Remove
+                              </button>
+                            ) : null}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs font-semibold text-[var(--amber)]">
+                          No role assigned
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <StatusPill state={member.status} />
                   <div className="flex justify-end gap-2 max-[920px]:justify-start">
                     {member.status === "DISABLED" ? (
@@ -2052,12 +2334,47 @@ function AccessPanel({
           <SettingGroup title="Roles">
             {view.roleRows.length > 0 ? (
               view.roleRows.map((role) => (
-                <SettingRow
-                  detail={role.detail}
-                  key={role.name}
-                  label={role.name}
-                  value={role.kind}
-                />
+                <div
+                  className="border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
+                  key={role.id}
+                >
+                  <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                    <div>
+                      <strong className="block text-sm">{role.name}</strong>
+                      <span className="text-sm text-[var(--muted)]">
+                        {role.detail}
+                      </span>
+                    </div>
+                    <StatusPill state={role.kind} />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {role.permissions.length > 0 ? (
+                      role.permissions.map((permission) => (
+                        <span
+                          className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                          key={`${role.id}-${permission}`}
+                        >
+                          {permission}
+                          <button
+                            className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                            disabled={formState !== "idle"}
+                            onClick={() =>
+                              revokeRolePermission(role.id, permission)
+                            }
+                            title={`Revoke ${permission}`}
+                            type="button"
+                          >
+                            Revoke
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-xs font-semibold text-[var(--amber)]">
+                        No permissions granted
+                      </span>
+                    )}
+                  </div>
+                </div>
               ))
             ) : (
               <EmptyState message="Roles will appear after access setup." />
@@ -2534,19 +2851,25 @@ function DocumentsPanel({
                 onChange={(value) =>
                   setDocumentRenderForm((current) => ({
                     ...current,
+                    entityId: "",
                     entityType: value,
                   }))
                 }
                 options={view.documentTypeOptions}
                 value={documentRenderForm.entityType}
               />
-              <FormField
-                label="Source record ID"
+              <FormSelect
+                label="Source record"
                 onChange={(value) =>
                   setDocumentRenderForm((current) => ({
                     ...current,
                     entityId: value,
                   }))
+                }
+                options={
+                  view.documentSourceOptionsByType[
+                    documentRenderForm.entityType
+                  ] ?? [{ label: "No records available", value: "" }]
                 }
                 value={documentRenderForm.entityId}
               />
@@ -3590,6 +3913,56 @@ function buildSettingsView(data: SettingsData | null) {
       "PURCHASE_RECEIPT",
       "DISPATCH",
     ].map((value) => ({ label: humanize(value), value })),
+    documentSourceOptionsByType: {
+      CREDIT_NOTE: sourceOptions(
+        data?.creditNotes.map((creditNote) => ({
+          detail: `${creditNote.customer.name} - ${formatMoney(
+            creditNote.grandTotalMinor,
+            creditNote.currencyCode,
+          )} - ${humanize(creditNote.status)}`,
+          id: creditNote.id,
+          reference: creditNote.reference,
+        })),
+      ),
+      DISPATCH: sourceOptions(
+        data?.salesOrders.flatMap((order) =>
+          (order.dispatches ?? []).map((dispatch) => ({
+            detail: `${order.customer.name} - ${humanize(dispatch.status)} - ${order.reference}`,
+            id: dispatch.id,
+            reference: dispatch.reference,
+          })),
+        ),
+      ),
+      INVOICE: sourceOptions(
+        data?.salesInvoices.map((invoice) => ({
+          detail: `${invoice.customer.name} - ${formatMoney(
+            invoice.grandTotalMinor,
+            invoice.currencyCode,
+          )} - ${humanize(invoice.status)}`,
+          id: invoice.id,
+          reference: invoice.reference,
+        })),
+      ),
+      PURCHASE_ORDER: sourceOptions(
+        data?.purchaseOrders.map((order) => ({
+          detail: `${order.supplier.name} - ${formatMoney(
+            order.grandTotalMinor,
+            order.currencyCode,
+          )} - ${humanize(order.status)}`,
+          id: order.id,
+          reference: order.reference,
+        })),
+      ),
+      PURCHASE_RECEIPT: sourceOptions(
+        data?.purchaseOrders.flatMap((order) =>
+          (order.receipts ?? []).map((receipt) => ({
+            detail: `${order.supplier.name} - ${humanize(receipt.status)} - ${order.reference}`,
+            id: receipt.id,
+            reference: receipt.reference,
+          })),
+        ),
+      ),
+    } as Record<string, Array<{ label: string; value: string }>>,
     communicationMeta: `${data?.unreadNotificationCount ?? 0} unread / ${data?.emailDispatches.length ?? 0} email jobs`,
     emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
       detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
@@ -3691,6 +4064,11 @@ function buildSettingsView(data: SettingsData | null) {
       id: member.id,
       isCurrent: member.id === data?.context.membership.id,
       name: member.user.displayName ?? member.user.email,
+      roles: member.roles.map(({ role }) => ({
+        id: role.id,
+        isSystem: role.isSystem,
+        name: role.name,
+      })),
       status: member.status,
     })),
     roleOptions: roles.map((role) => ({
@@ -3699,8 +4077,10 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     roleRows: roles.map((role) => ({
       detail: `${role.permissions.length} permissions - ${role.description ?? "Workspace access role"}`,
+      id: role.id,
       kind: role.isSystem ? "System" : "Custom",
       name: role.name,
+      permissions: role.permissions.map(({ permission }) => permission.key),
     })),
     retentionRows: (data?.retentionPolicies ?? []).map((policy) => ({
       detail: `${policy.retainForDays} days${policy.legalHold ? " / legal hold" : ""}`,
@@ -3774,13 +4154,21 @@ function buildSettingsView(data: SettingsData | null) {
       : null,
     structureRows: [
       ...(data?.structure.branches ?? []).map((branch) => ({
+        branchId: null,
         code: branch.code,
+        detail: "Operating branch",
+        id: branch.id,
         kind: "Branch",
         name: branch.name,
         state: branch.isActive ? "Active" : "Inactive",
       })),
       ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+        branchId: warehouse.branchId,
         code: warehouse.code,
+        detail:
+          data?.structure.branches.find((branch) => branch.id === warehouse.branchId)
+            ?.name ?? "No branch assigned",
+        id: warehouse.id,
         kind: "Warehouse",
         name: warehouse.name,
         state: warehouse.isActive ? "Active" : "Inactive",
@@ -3854,6 +4242,10 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     emailDispatches,
     currentSubscription,
     platformInvoices,
+    creditNotes,
+    purchaseOrders,
+    salesInvoices,
+    salesOrders,
   ] = await Promise.all([
     ordraApi.me(accessToken),
     ordraApi.tenantHealth(accessToken),
@@ -3876,12 +4268,17 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.emailDispatches(accessToken),
     ordraApi.currentSubscription(accessToken).catch(() => null),
     ordraApi.platformInvoices(accessToken).catch(() => []),
+    ordraApi.salesCreditNotes(accessToken).catch(() => []),
+    ordraApi.purchaseOrders(accessToken).catch(() => []),
+    ordraApi.salesInvoices(accessToken).catch(() => []),
+    ordraApi.salesOrders(accessToken).catch(() => []),
   ]);
 
   return {
     bankAccounts,
     chartAccounts,
     context,
+    creditNotes,
     currentSubscription,
     documentRenders,
     documentTemplates,
@@ -3899,8 +4296,35 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     taxCodes,
     emailDispatches,
     platformInvoices,
+    purchaseOrders,
+    salesInvoices,
+    salesOrders,
     unreadNotificationCount: notificationCount.unreadCount,
   };
+}
+
+function sourceOptions(
+  records:
+    | Array<{
+        detail: string;
+        id: string;
+        reference: string;
+      }>
+    | undefined,
+) {
+  const options =
+    records?.map((record) => ({
+      label: `${record.reference} - ${record.detail}`,
+      value: record.id,
+    })) ?? [];
+
+  return [
+    {
+      label: options.length > 0 ? "Choose source record" : "No records available",
+      value: "",
+    },
+    ...options,
+  ];
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {

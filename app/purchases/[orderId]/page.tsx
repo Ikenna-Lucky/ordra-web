@@ -9,7 +9,6 @@ import {
   Ban,
   CheckCircle2,
   Edit3,
-  FileText,
   Landmark,
   ReceiptText,
   RotateCcw,
@@ -258,41 +257,6 @@ export default function PurchaseOrderDetailPage() {
               }
             />
           ) : null}
-          {view.billToPostId ? (
-            <ActionButton
-              disabled={actionState === "running"}
-              icon={FileText}
-              label="Post bill"
-              onClick={() =>
-                runAction("Post bill", (accessToken) =>
-                  ordraApi.postSupplierBill(accessToken, view.billToPostId),
-                )
-              }
-            />
-          ) : null}
-          {view.billToPay ? (
-            <ActionButton
-              disabled={actionState === "running"}
-              icon={Landmark}
-              label="Record payment"
-              onClick={() =>
-                runAction("Record payment", (accessToken) =>
-                  ordraApi.recordSupplierPayment(
-                    accessToken,
-                    view.billToPay!.id,
-                    {
-                      amountMinor: view.billToPay!.outstandingMinor,
-                      method: "BANK_TRANSFER",
-                      note: "Recorded from Ordra workspace.",
-                      reference: suggestedPaymentReference(
-                        view.billToPay!.reference,
-                      ),
-                    },
-                  ),
-                )
-              }
-            />
-          ) : null}
         </div>
       </section>
 
@@ -527,14 +491,11 @@ function buildPurchaseOrderView(data: DetailData | null) {
       }))
       .filter((line) => line.receivedQty > 0) ?? [];
   const receiptToBill = receipts.find((receipt) => !receipt.supplierBill);
-  const billToPost = bills.find((bill) => bill.status === "DRAFT");
   const billToPay = bills.find(
     (bill) => bill.status === "POSTED" && bill.outstandingMinor > 0,
   );
 
   return {
-    billToPay,
-    billToPostId: billToPost?.id ?? "",
     canApprove:
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
@@ -688,10 +649,6 @@ function suggestedReceiptReference(reference: string) {
 
 function suggestedBillReference(reference: string) {
   return `BILL-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
-}
-
-function suggestedPaymentReference(reference: string) {
-  return `SPAY-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
 }
 
 function toNumber(value: number | string | null | undefined) {

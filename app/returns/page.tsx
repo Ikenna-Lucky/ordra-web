@@ -13,6 +13,7 @@ import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
   CreditNote,
+  CurrentUserContext,
   SalesInvoice,
   SalesOrder,
   SalesReturn,
@@ -24,6 +25,7 @@ const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
 type ReturnsData = {
+  context: CurrentUserContext;
   creditNotes: CreditNote[];
   invoices: SalesInvoice[];
   orders: SalesOrder[];
@@ -157,8 +159,21 @@ export default function ReturnsPage() {
 
     const selectedLine = view.dispatchLinesByKey.get(returnForm.dispatchLineKey);
 
+    if (!canManageSalesReturns(data)) {
+      setMessage("You need sales order permission to create customer returns.");
+      return;
+    }
+
     if (!selectedLine) {
       setMessage("Choose a posted dispatch line before creating a return.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Create return ${returnForm.reference.trim().toUpperCase()}? This starts a customer return workflow.`,
+      )
+    ) {
       return;
     }
 
@@ -202,6 +217,11 @@ export default function ReturnsPage() {
 
     const selectedLine = view.returnLinesById.get(receiveReturnForm.returnLineId);
 
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to receive returned stock.");
+      return;
+    }
+
     if (!selectedLine) {
       setMessage("Choose a return line before receiving stock.");
       return;
@@ -209,6 +229,14 @@ export default function ReturnsPage() {
 
     const restockQty = Number(receiveReturnForm.restockQty);
     const writeOffQty = Number(receiveReturnForm.writeOffQty || 0);
+
+    if (
+      !window.confirm(
+        "Receive this return line? Restocked quantity will re-enter inventory and write-offs will stay out of stock.",
+      )
+    ) {
+      return;
+    }
 
     setFormState("receiving-return");
     setMessage("");
@@ -252,6 +280,19 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to generate credit notes.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Generate credit note ${creditNoteForm.reference.trim().toUpperCase()}? Finance will own posting after this.`,
+      )
+    ) {
+      return;
+    }
+
     setFormState("creating-credit-note");
     setMessage("");
 
@@ -285,6 +326,19 @@ export default function ReturnsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to post credit notes.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        "Post this credit note? The credit will affect customer balance and ledger reporting.",
+      )
+    ) {
       return;
     }
 
@@ -412,6 +466,7 @@ export default function ReturnsPage() {
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
                   formState !== "idle" ||
+                  !view.canManageSalesReturns ||
                   !returnForm.dispatchLineKey ||
                   !returnForm.reference.trim() ||
                   Number(returnForm.quantity) <= 0
@@ -476,6 +531,7 @@ export default function ReturnsPage() {
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
                   formState !== "idle" ||
+                  !view.canManageInventory ||
                   !receiveReturnForm.returnLineId ||
                   Number(receiveReturnForm.restockQty) +
                     Number(receiveReturnForm.writeOffQty || 0) <=
@@ -561,6 +617,7 @@ export default function ReturnsPage() {
               className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageFinance ||
                 !creditNoteForm.returnId ||
                 !creditNoteForm.invoiceId ||
                 !creditNoteForm.reference.trim()
@@ -590,7 +647,7 @@ export default function ReturnsPage() {
                     {note.canPost ? (
                       <button
                         className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle"}
+                        disabled={formState !== "idle" || !view.canManageFinance}
                         onClick={() => postCreditNote(note.id)}
                         type="button"
                       >
@@ -611,6 +668,13 @@ export default function ReturnsPage() {
 }
 
 function buildReturnsView(data: ReturnsData | null) {
+  const permissions = data?.context.permissions ?? [];
+  const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
+  const canManageInventory = hasPermission(permissions, "inventory.manage");
+  const canManageSalesReturns = hasPermission(
+    permissions,
+    "sales.orders.manage",
+  );
   const dispatchLineOptions = (data?.orders ?? []).flatMap((order) =>
     (order.dispatches ?? [])
       .filter((dispatch) => dispatch.status === "POSTED")
@@ -658,6 +722,9 @@ function buildReturnsView(data: ReturnsData | null) {
     }));
 
   return {
+    canManageFinance,
+    canManageInventory,
+    canManageSalesReturns,
     creditNoteRows: (data?.creditNotes ?? []).slice(0, 7).map((note) => ({
       amount: formatMoney(note.grandTotalMinor, note.currencyCode),
       canPost: note.status === "DRAFT",
@@ -714,14 +781,31 @@ function buildReturnsView(data: ReturnsData | null) {
 }
 
 async function loadReturnsData(accessToken: string): Promise<ReturnsData> {
-  const [orders, invoices, returns, creditNotes] = await Promise.all([
+  const [context, orders, invoices, returns, creditNotes] = await Promise.all([
+    ordraApi.me(accessToken),
     ordraApi.salesOrders(accessToken),
     ordraApi.salesInvoices(accessToken),
     ordraApi.salesReturns(accessToken),
     ordraApi.salesCreditNotes(accessToken),
   ]);
 
-  return { creditNotes, invoices, orders, returns };
+  return { context, creditNotes, invoices, orders, returns };
+}
+
+function canManageFinance(data: ReturnsData | null) {
+  return hasPermission(data?.context.permissions ?? [], "finance.ledger.manage");
+}
+
+function canManageInventory(data: ReturnsData | null) {
+  return hasPermission(data?.context.permissions ?? [], "inventory.manage");
+}
+
+function canManageSalesReturns(data: ReturnsData | null) {
+  return hasPermission(data?.context.permissions ?? [], "sales.orders.manage");
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function FormField({

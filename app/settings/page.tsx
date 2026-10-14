@@ -21,6 +21,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { AppShell } from "@/components/app/app-shell";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import {
   ApiError,
   AccessPermission,
@@ -350,6 +351,7 @@ const settingsPanels: Array<{
 ];
 
 export default function SettingsPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const [activePanel, setActivePanel] = useState<SettingsPanel>("workspace");
   const [data, setData] = useState<SettingsData | null>(null);
   const [loadState, setLoadState] = useState<
@@ -794,9 +796,12 @@ export default function SettingsPage() {
     }
 
     if (
-      !window.confirm(
-        `Deactivate ${row.name}? New work should no longer be assigned to this ${row.kind.toLowerCase()}.`,
-      )
+      !(await confirm({
+        confirmLabel: "Deactivate",
+        description: `New work should no longer be assigned to ${row.name}.`,
+        title: `Deactivate ${row.kind.toLowerCase()}`,
+        tone: "danger",
+      }))
     ) {
       return;
     }
@@ -1046,7 +1051,14 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Archive this document template?")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Archive template",
+        description: "This document template will be removed from active use.",
+        title: "Archive document template",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
 
@@ -1121,7 +1133,13 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Queue a tenant export? This can include sensitive workspace data.")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Queue export",
+        description: "This export can include sensitive workspace data.",
+        title: "Queue tenant export",
+      }))
+    ) {
       return;
     }
 
@@ -1161,9 +1179,12 @@ export default function SettingsPage() {
     }
 
     if (
-      !window.confirm(
-        "Create a support access grant? Platform support will be allowed to inspect this workspace for the approved window.",
-      )
+      !(await confirm({
+        confirmLabel: "Grant access",
+        description:
+          "Platform support will be allowed to inspect this workspace for the approved window.",
+        title: "Create support access grant",
+      }))
     ) {
       return;
     }
@@ -1207,7 +1228,14 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Revoke this support access grant?")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Revoke grant",
+        description: "Platform support access will be removed for this grant.",
+        title: "Revoke support access",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
 
@@ -1246,7 +1274,13 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Save this retention policy? It controls how long tenant records are retained.")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Save policy",
+        description: "This controls how long tenant records are retained.",
+        title: "Save retention policy",
+      }))
+    ) {
       return;
     }
 
@@ -1619,7 +1653,13 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Grant this permission to the selected role?")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Grant permission",
+        description: "The selected role will receive this permission.",
+        title: "Grant role permission",
+      }))
+    ) {
       return;
     }
 
@@ -1658,7 +1698,14 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm(`Revoke ${permissionKey} from this role?`)) {
+    if (
+      !(await confirm({
+        confirmLabel: "Revoke permission",
+        description: `${permissionKey} will be removed from this role.`,
+        title: "Revoke role permission",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
 
@@ -1697,7 +1744,14 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Remove this role from the member?")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Remove role",
+        description: "This member will lose access granted by the selected role.",
+        title: "Remove member role",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
 
@@ -1767,7 +1821,14 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!window.confirm("Disable this member? They will no longer be able to operate in the workspace.")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Disable member",
+        description: "They will no longer be able to operate in the workspace.",
+        title: "Disable member",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
 
@@ -1787,6 +1848,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell active="settings">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="Workspace settings could not be loaded from the backend." />
       ) : null}

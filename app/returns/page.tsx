@@ -9,6 +9,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
@@ -55,6 +56,7 @@ type CreditNoteForm = {
 };
 
 export default function ReturnsPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<ReturnsData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-credit-note"
@@ -170,9 +172,11 @@ export default function ReturnsPage() {
     }
 
     if (
-      !window.confirm(
-        `Create return ${returnForm.reference.trim().toUpperCase()}? This starts a customer return workflow.`,
-      )
+      !(await confirm({
+        confirmLabel: "Create return",
+        description: `This starts customer return workflow ${returnForm.reference.trim().toUpperCase()}.`,
+        title: "Create customer return",
+      }))
     ) {
       return;
     }
@@ -231,9 +235,12 @@ export default function ReturnsPage() {
     const writeOffQty = Number(receiveReturnForm.writeOffQty || 0);
 
     if (
-      !window.confirm(
-        "Receive this return line? Restocked quantity will re-enter inventory and write-offs will stay out of stock.",
-      )
+      !(await confirm({
+        confirmLabel: "Receive return",
+        description:
+          "Restocked quantity will re-enter inventory. Write-offs will stay out of available stock.",
+        title: "Receive returned goods",
+      }))
     ) {
       return;
     }
@@ -286,9 +293,11 @@ export default function ReturnsPage() {
     }
 
     if (
-      !window.confirm(
-        `Generate credit note ${creditNoteForm.reference.trim().toUpperCase()}? Finance will own posting after this.`,
-      )
+      !(await confirm({
+        confirmLabel: "Generate credit note",
+        description: `Finance will own posting for ${creditNoteForm.reference.trim().toUpperCase()} after this.`,
+        title: "Generate credit note",
+      }))
     ) {
       return;
     }
@@ -335,9 +344,12 @@ export default function ReturnsPage() {
     }
 
     if (
-      !window.confirm(
-        "Post this credit note? The credit will affect customer balance and ledger reporting.",
-      )
+      !(await confirm({
+        confirmLabel: "Post credit note",
+        description:
+          "The credit will affect customer balance and ledger reporting.",
+        title: "Post credit note",
+      }))
     ) {
       return;
     }
@@ -358,6 +370,7 @@ export default function ReturnsPage() {
 
   return (
     <AppShell active="returns">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="Returns data could not be loaded from the backend." />
       ) : null}

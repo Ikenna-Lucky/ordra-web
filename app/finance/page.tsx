@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   AccountingPeriod,
@@ -108,6 +109,7 @@ type PaymentForm = {
 type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
 
 export default function FinancePage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<FinanceData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-journal"
@@ -275,9 +277,12 @@ export default function FinancePage() {
     }
 
     if (
-      !window.confirm(
-        "Lock this accounting period? Posting into the locked window will be blocked.",
-      )
+      !(await confirm({
+        confirmLabel: "Lock period",
+        description:
+          "Posting into this accounting window will be blocked after it is locked.",
+        title: "Lock accounting period",
+      }))
     ) {
       return;
     }
@@ -364,11 +369,14 @@ export default function FinancePage() {
     }
 
     if (
-      !window.confirm(
-        action === "post"
-          ? "Post this journal to the ledger? This affects financial reporting."
-          : "Reverse this journal? A reversal entry will be recorded in the ledger.",
-      )
+      !(await confirm({
+        confirmLabel: action === "post" ? "Post journal" : "Reverse journal",
+        description:
+          action === "post"
+            ? "This journal will affect ledger reporting."
+            : "A reversal entry will be recorded in the ledger.",
+        title: action === "post" ? "Post journal" : "Reverse journal",
+      }))
     ) {
       return;
     }
@@ -430,9 +438,11 @@ export default function FinancePage() {
     }
 
     if (
-      !window.confirm(
-        `${item.actionLabel} ${item.reference}? This updates the finance ledger trail.`,
-      )
+      !(await confirm({
+        confirmLabel: item.actionLabel,
+        description: `This updates the finance ledger trail for ${item.reference}.`,
+        title: `${item.actionLabel} finance item`,
+      }))
     ) {
       return;
     }
@@ -489,9 +499,11 @@ export default function FinancePage() {
     }
 
     if (
-      !window.confirm(
-        `Record ${formatMoney(amountMinor, selectedPaymentItem.currencyCode)} against ${selectedPaymentItem.reference}?`,
-      )
+      !(await confirm({
+        confirmLabel: "Record payment",
+        description: `Record ${formatMoney(amountMinor, selectedPaymentItem.currencyCode)} against ${selectedPaymentItem.reference}.`,
+        title: "Record payment",
+      }))
     ) {
       return;
     }
@@ -646,9 +658,11 @@ export default function FinancePage() {
     }
 
     if (
-      !window.confirm(
-        `Match this bank line to ${suggestion.reference}? This will mark money against the selected record.`,
-      )
+      !(await confirm({
+        confirmLabel: "Match line",
+        description: `This will mark money against ${suggestion.reference}.`,
+        title: "Match bank line",
+      }))
     ) {
       return;
     }
@@ -691,7 +705,14 @@ export default function FinancePage() {
       return;
     }
 
-    if (!window.confirm("Reverse this bank reconciliation match?")) {
+    if (
+      !(await confirm({
+        confirmLabel: "Reverse match",
+        description: "This bank reconciliation match will be reversed.",
+        title: "Reverse bank match",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
 
@@ -717,6 +738,7 @@ export default function FinancePage() {
 
   return (
     <AppShell active="finance">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="Finance data could not be loaded from the backend." />
       ) : null}

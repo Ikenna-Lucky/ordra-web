@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { Panel } from "@/components/app/panel";
 import {
   ApiError,
@@ -43,6 +44,7 @@ type DetailData = {
 };
 
 export default function PurchaseOrderDetailPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
   const [data, setData] = useState<DetailData | null>(null);
@@ -91,7 +93,15 @@ export default function PurchaseOrderDetailPage() {
       return;
     }
 
-    if (confirmation && !window.confirm(confirmation)) {
+    if (
+      confirmation &&
+      !(await confirm({
+        confirmLabel: label,
+        description: confirmation,
+        title: `${label} purchase order`,
+        tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
+      }))
+    ) {
       return;
     }
 
@@ -115,6 +125,7 @@ export default function PurchaseOrderDetailPage() {
 
   return (
     <AppShell active="purchases">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="This purchase order could not be loaded from the backend." />
       ) : null}

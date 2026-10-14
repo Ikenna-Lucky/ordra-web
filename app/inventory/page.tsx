@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
@@ -77,6 +78,7 @@ type QuarantineForm = {
 };
 
 export default function InventoryPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<InventoryData | null>(null);
   const [adjustmentForm, setAdjustmentForm] = useState<AdjustmentForm>({
     productId: "",
@@ -282,9 +284,12 @@ export default function InventoryPage() {
     }
 
     if (
-      !window.confirm(
-        "Post this stock adjustment? Inventory balances will change immediately.",
-      )
+      !(await confirm({
+        confirmLabel: "Post adjustment",
+        description:
+          "Inventory balances will change immediately after this adjustment is posted.",
+        title: "Post stock adjustment",
+      }))
     ) {
       return;
     }
@@ -376,11 +381,15 @@ export default function InventoryPage() {
     }
 
     if (
-      !window.confirm(
-        action === "dispatch"
-          ? "Dispatch this transfer? Stock will leave the source warehouse."
-          : "Receive this transfer? Stock will enter the destination warehouse.",
-      )
+      !(await confirm({
+        confirmLabel: action === "dispatch" ? "Dispatch" : "Receive",
+        description:
+          action === "dispatch"
+            ? "Stock will leave the source warehouse and wait for receiving."
+            : "Stock will enter the destination warehouse and update availability.",
+        title:
+          action === "dispatch" ? "Dispatch stock transfer" : "Receive stock transfer",
+      }))
     ) {
       return;
     }
@@ -510,11 +519,14 @@ export default function InventoryPage() {
     }
 
     if (
-      !window.confirm(
-        action === "submit"
-          ? "Submit this count for posting?"
-          : "Post this stock count? Variances will update inventory balances.",
-      )
+      !(await confirm({
+        confirmLabel: action === "submit" ? "Submit count" : "Post count",
+        description:
+          action === "submit"
+            ? "The count will move to review before final posting."
+            : "Count variances will update inventory balances.",
+        title: action === "submit" ? "Submit stock count" : "Post stock count",
+      }))
     ) {
       return;
     }
@@ -555,11 +567,17 @@ export default function InventoryPage() {
     }
 
     if (
-      !window.confirm(
-        action === "quarantine"
-          ? "Move this quantity into quarantine? It will no longer be available to sell."
-          : "Release this quantity from quarantine? It will return to available stock.",
-      )
+      !(await confirm({
+        confirmLabel: action === "quarantine" ? "Quarantine" : "Release",
+        description:
+          action === "quarantine"
+            ? "This quantity will no longer be available to sell."
+            : "This quantity will return to available stock.",
+        title:
+          action === "quarantine"
+            ? "Move stock into quarantine"
+            : "Release quarantined stock",
+      }))
     ) {
       return;
     }
@@ -605,6 +623,7 @@ export default function InventoryPage() {
 
   return (
     <AppShell active="inventory">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="Inventory data could not be loaded from the backend." />
       ) : null}

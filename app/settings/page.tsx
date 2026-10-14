@@ -528,6 +528,15 @@ export default function SettingsPage() {
 
   const view = useMemo(() => buildSettingsView(data), [data]);
 
+  function requirePermission(permission: string, message: string) {
+    if (hasPermission(data?.context.permissions ?? [], permission)) {
+      return true;
+    }
+
+    setMessage(message);
+    return false;
+  }
+
   async function refreshSettings(accessToken: string) {
     const settings = await loadSettings(accessToken);
     applyLoadedSettings(settings);
@@ -539,6 +548,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to save market settings.",
+      )
+    ) {
       return;
     }
 
@@ -570,6 +588,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to create branches.",
+      )
+    ) {
       return;
     }
 
@@ -608,6 +635,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to update branches.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("updating-branch");
     setMessage("");
 
@@ -631,6 +667,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to create warehouses.",
+      )
+    ) {
       return;
     }
 
@@ -667,6 +712,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to update warehouses.",
+      )
+    ) {
       return;
     }
 
@@ -730,6 +784,23 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to deactivate locations.",
+      )
+    ) {
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Deactivate ${row.name}? New work should no longer be assigned to this ${row.kind.toLowerCase()}.`,
+      )
+    ) {
+      return;
+    }
+
     setFormState(
       row.kind === "Branch" ? "deactivating-branch" : "deactivating-warehouse",
     );
@@ -757,6 +828,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "master_data.manage",
+        "You need master data permission to create chart accounts.",
+      )
+    ) {
       return;
     }
 
@@ -789,6 +869,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "master_data.manage",
+        "You need master data permission to create tax codes.",
+      )
+    ) {
       return;
     }
 
@@ -825,6 +914,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "master_data.manage",
+        "You need master data permission to create bank accounts.",
+      )
+    ) {
       return;
     }
 
@@ -883,6 +981,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "documents.manage",
+        "You need document permission to save document templates.",
+      )
+    ) {
+      return;
+    }
+
     setFormState(
       editingTemplateId ? "updating-document-template" : "creating-document-template",
     );
@@ -930,6 +1037,19 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "documents.manage",
+        "You need document permission to archive document templates.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Archive this document template?")) {
+      return;
+    }
+
     setFormState("archiving-document-template");
     setMessage("");
 
@@ -954,6 +1074,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "documents.manage",
+        "You need document permission to queue document renders.",
+      )
+    ) {
       return;
     }
 
@@ -983,6 +1112,19 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "operations.data_export.manage",
+        "You need data export permission to queue tenant exports.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Queue a tenant export? This can include sensitive workspace data.")) {
+      return;
+    }
+
     setFormState("requesting-tenant-export");
     setMessage("");
 
@@ -1006,6 +1148,23 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "operations.support_access.manage",
+        "You need support access permission to create support grants.",
+      )
+    ) {
+      return;
+    }
+
+    if (
+      !window.confirm(
+        "Create a support access grant? Platform support will be allowed to inspect this workspace for the approved window.",
+      )
+    ) {
       return;
     }
 
@@ -1039,6 +1198,19 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "operations.support_access.manage",
+        "You need support access permission to revoke support grants.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Revoke this support access grant?")) {
+      return;
+    }
+
     setFormState("revoking-support-grant");
     setMessage("");
 
@@ -1062,6 +1234,19 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "operations.retention.manage",
+        "You need retention permission to save retention policies.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Save this retention policy? It controls how long tenant records are retained.")) {
       return;
     }
 
@@ -1094,6 +1279,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "notifications.read",
+        "You need notification permission to save notification preferences.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("saving-notification-preference");
     setMessage("");
 
@@ -1122,6 +1316,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "notifications.read",
+        "You need notification permission to update notifications.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("marking-notification");
     setMessage("");
 
@@ -1144,6 +1347,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "notifications.read",
+        "You need notification permission to update notifications.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("marking-notification");
     setMessage("");
 
@@ -1163,6 +1375,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "email.dispatch.manage",
+        "You need email dispatch permission to queue tenant emails.",
+      )
+    ) {
       return;
     }
 
@@ -1195,6 +1416,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "operations.billing.pay",
+        "You need billing payment permission to create subscription payment links.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("creating-payment-link");
     setMessage("");
 
@@ -1217,6 +1447,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "operations.billing.pay",
+        "You need billing payment permission to verify subscription payments.",
+      )
+    ) {
       return;
     }
 
@@ -1246,6 +1485,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "identity.members.manage",
+        "You need member management permission to invite users.",
+      )
+    ) {
       return;
     }
 
@@ -1285,6 +1533,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "identity.members.manage",
+        "You need member management permission to assign roles.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("assigning-role");
     setMessage("");
 
@@ -1308,6 +1565,15 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "access.roles.manage",
+        "You need role management permission to create roles.",
+      )
+    ) {
       return;
     }
 
@@ -1344,6 +1610,19 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "access.roles.manage",
+        "You need role management permission to grant permissions.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Grant this permission to the selected role?")) {
+      return;
+    }
+
     setFormState("granting-permission");
     setMessage("");
 
@@ -1367,6 +1646,19 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "access.roles.manage",
+        "You need role management permission to revoke permissions.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm(`Revoke ${permissionKey} from this role?`)) {
       return;
     }
 
@@ -1396,6 +1688,19 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "identity.members.manage",
+        "You need member management permission to remove member roles.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Remove this role from the member?")) {
+      return;
+    }
+
     setFormState("removing-member-role");
     setMessage("");
 
@@ -1422,6 +1727,15 @@ export default function SettingsPage() {
       return;
     }
 
+    if (
+      !requirePermission(
+        "identity.members.manage",
+        "You need member management permission to activate members.",
+      )
+    ) {
+      return;
+    }
+
     setFormState("activating-member");
     setMessage("");
 
@@ -1441,6 +1755,19 @@ export default function SettingsPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (
+      !requirePermission(
+        "identity.members.manage",
+        "You need member management permission to disable members.",
+      )
+    ) {
+      return;
+    }
+
+    if (!window.confirm("Disable this member? They will no longer be able to operate in the workspace.")) {
       return;
     }
 
@@ -1547,7 +1874,7 @@ export default function SettingsPage() {
               action={
                 <button
                   className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={formState !== "idle"}
+                  disabled={formState !== "idle" || !view.canManageTenantStructure}
                   onClick={saveMarketSettings}
                   type="button"
                 >
@@ -1662,6 +1989,7 @@ export default function SettingsPage() {
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
+                      !view.canManageTenantStructure ||
                       (editingStructure !== null &&
                         editingStructure.kind !== "Branch") ||
                       !structureForm.branchCode.trim() ||
@@ -1721,6 +2049,7 @@ export default function SettingsPage() {
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
                       formState !== "idle" ||
+                      !view.canManageTenantStructure ||
                       (editingStructure !== null &&
                         editingStructure.kind !== "Warehouse") ||
                       !structureForm.warehouseCode.trim() ||
@@ -1775,7 +2104,10 @@ export default function SettingsPage() {
                         <div className="flex flex-wrap justify-end gap-2 max-[820px]:justify-start">
                           <button
                             className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                            disabled={formState !== "idle"}
+                            disabled={
+                              formState !== "idle" ||
+                              !view.canManageTenantStructure
+                            }
                             onClick={() => editStructureRow(row)}
                             type="button"
                           >
@@ -1784,7 +2116,10 @@ export default function SettingsPage() {
                           {row.state === "Active" ? (
                             <button
                               className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                              disabled={formState !== "idle"}
+                              disabled={
+                                formState !== "idle" ||
+                                !view.canManageTenantStructure
+                              }
                               onClick={() => deactivateStructureRow(row)}
                               type="button"
                             >
@@ -2064,6 +2399,7 @@ function AccessPanel({
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageMembers ||
                 !inviteForm.email.trim() ||
                 !inviteForm.displayName.trim()
               }
@@ -2074,7 +2410,7 @@ function AccessPanel({
               {formState === "inviting-member" ? "Inviting" : "Invite member"}
             </button>
           </div>
-          <div className="grid grid-cols-5 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
             <FormField
               label="Name"
               onChange={(value) =>
@@ -2125,6 +2461,7 @@ function AccessPanel({
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageMembers ||
                 !roleAssignmentForm.membershipId ||
                 !roleAssignmentForm.roleId
               }
@@ -2168,7 +2505,11 @@ function AccessPanel({
             </h3>
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={formState !== "idle" || !roleForm.name.trim()}
+              disabled={
+                formState !== "idle" ||
+                !view.canManageRoles ||
+                !roleForm.name.trim()
+              }
               onClick={createRole}
               type="button"
             >
@@ -2176,7 +2517,7 @@ function AccessPanel({
               {formState === "creating-role" ? "Creating" : "Create role"}
             </button>
           </div>
-          <div className="grid grid-cols-[minmax(170px,0.34fr)_minmax(0,1fr)_minmax(220px,0.34fr)] gap-3 max-[920px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-3 max-[920px]:grid-cols-1">
             <FormField
               label="Role name"
               onChange={(value) =>
@@ -2217,6 +2558,7 @@ function AccessPanel({
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageRoles ||
                 !permissionGrantForm.roleId ||
                 !permissionGrantForm.permissionKey
               }
@@ -2283,7 +2625,10 @@ function AccessPanel({
                             {!member.isCurrent || member.roles.length > 1 ? (
                               <button
                                 className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
-                                disabled={formState !== "idle"}
+                                disabled={
+                                  formState !== "idle" ||
+                                  !view.canManageMembers
+                                }
                                 onClick={() => removeMemberRole(member.id, role.id)}
                                 title={`Remove ${role.name}`}
                                 type="button"
@@ -2305,7 +2650,9 @@ function AccessPanel({
                     {member.status === "DISABLED" ? (
                       <button
                         className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle"}
+                        disabled={
+                          formState !== "idle" || !view.canManageMembers
+                        }
                         onClick={() => activateMember(member.id)}
                         type="button"
                       >
@@ -2314,7 +2661,11 @@ function AccessPanel({
                     ) : (
                       <button
                         className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle" || member.isCurrent}
+                        disabled={
+                          formState !== "idle" ||
+                          !view.canManageMembers ||
+                          member.isCurrent
+                        }
                         onClick={() => disableMember(member.id)}
                         type="button"
                       >
@@ -2357,7 +2708,7 @@ function AccessPanel({
                           {permission}
                           <button
                             className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
-                            disabled={formState !== "idle"}
+                            disabled={formState !== "idle" || !view.canManageRoles}
                             onClick={() =>
                               revokeRolePermission(role.id, permission)
                             }
@@ -2466,6 +2817,7 @@ function FinanceSetupPanel({
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageMasterData ||
                 !financeSetupForm.accountCode.trim() ||
                 !financeSetupForm.accountName.trim()
               }
@@ -2520,6 +2872,7 @@ function FinanceSetupPanel({
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageMasterData ||
                 !financeSetupForm.taxCode.trim() ||
                 !financeSetupForm.taxName.trim() ||
                 !financeSetupForm.taxEffectiveFrom
@@ -2594,7 +2947,9 @@ function FinanceSetupPanel({
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" || !financeSetupForm.bankName.trim()
+                formState !== "idle" ||
+                !view.canManageMasterData ||
+                !financeSetupForm.bankName.trim()
               }
               onClick={createBankAccount}
               type="button"
@@ -2822,6 +3177,7 @@ function DocumentsPanel({
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
                   formState !== "idle" ||
+                  !view.canManageDocuments ||
                   !documentTemplateForm.name.trim() ||
                   Number(documentTemplateForm.version) < 1
                 }
@@ -2876,7 +3232,9 @@ function DocumentsPanel({
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  formState !== "idle" || !documentRenderForm.entityId.trim()
+                  formState !== "idle" ||
+                  !view.canManageDocuments ||
+                  !documentRenderForm.entityId.trim()
                 }
                 onClick={requestDocumentRender}
                 type="button"
@@ -2892,6 +3250,7 @@ function DocumentsPanel({
         <div className="grid grid-cols-[minmax(0,0.54fr)_minmax(0,0.46fr)] gap-4 max-[1120px]:grid-cols-1">
           <DocumentList
             archiveDocumentTemplate={archiveDocumentTemplate}
+            canManageDocuments={view.canManageDocuments}
             editDocumentTemplate={editDocumentTemplate}
             formState={formState}
             templates={view.documentTemplateRows}
@@ -2905,11 +3264,13 @@ function DocumentsPanel({
 
 function DocumentList({
   archiveDocumentTemplate,
+  canManageDocuments,
   editDocumentTemplate,
   formState,
   templates,
 }: {
   archiveDocumentTemplate: (templateId: string) => void;
+  canManageDocuments: boolean;
   editDocumentTemplate: (template: DocumentTemplate) => void;
   formState: string;
   templates: ReturnType<typeof buildSettingsView>["documentTemplateRows"];
@@ -2934,7 +3295,7 @@ function DocumentList({
               <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
                 <button
                   className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                  disabled={formState !== "idle"}
+                  disabled={formState !== "idle" || !canManageDocuments}
                   onClick={() => editDocumentTemplate(template.raw)}
                   type="button"
                 >
@@ -2942,7 +3303,7 @@ function DocumentList({
                 </button>
                 <button
                   className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                  disabled={formState !== "idle"}
+                  disabled={formState !== "idle" || !canManageDocuments}
                   onClick={() => archiveDocumentTemplate(template.id)}
                   type="button"
                 >
@@ -3059,7 +3420,7 @@ function OperationsPanel({
               </label>
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={formState !== "idle"}
+                disabled={formState !== "idle" || !view.canManageDataExport}
                 onClick={requestTenantExport}
                 type="button"
               >
@@ -3118,6 +3479,7 @@ function OperationsPanel({
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
                   formState !== "idle" ||
+                  !view.canManageSupportAccess ||
                   !supportAccessForm.expiresAt ||
                   !supportAccessForm.reason.trim()
                 }
@@ -3204,6 +3566,7 @@ function OperationsPanel({
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
                   formState !== "idle" ||
+                  !view.canManageRetention ||
                   Number(retentionForm.retainForDays) < 30
                 }
                 onClick={saveRetentionPolicy}
@@ -3223,6 +3586,7 @@ function OperationsPanel({
               title="Recent exports"
             />
             <SupportGrantList
+              canManageSupportAccess={view.canManageSupportAccess}
               formState={formState}
               revokeSupportAccessGrant={revokeSupportAccessGrant}
               rows={view.supportGrantRows}
@@ -3274,10 +3638,12 @@ function OperationList({
 }
 
 function SupportGrantList({
+  canManageSupportAccess,
   formState,
   revokeSupportAccessGrant,
   rows,
 }: {
+  canManageSupportAccess: boolean;
   formState: string;
   revokeSupportAccessGrant: (grantId: string) => void;
   rows: Array<{
@@ -3307,7 +3673,7 @@ function SupportGrantList({
                 {row.status === "ACTIVE" ? (
                   <button
                     className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                    disabled={formState !== "idle"}
+                    disabled={formState !== "idle" || !canManageSupportAccess}
                     onClick={() => revokeSupportAccessGrant(row.id)}
                     type="button"
                   >
@@ -3364,7 +3730,11 @@ function CommunicationsPanel({
               </div>
               <button
                 className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                disabled={formState !== "idle" || view.unreadNotificationCount === 0}
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageNotifications ||
+                  view.unreadNotificationCount === 0
+                }
                 onClick={markAllNotificationsRead}
                 type="button"
               >
@@ -3392,7 +3762,10 @@ function CommunicationsPanel({
                       {!notification.read ? (
                         <button
                           className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                          disabled={formState !== "idle"}
+                          disabled={
+                            formState !== "idle" ||
+                            !view.canManageNotifications
+                          }
                           onClick={() => markNotificationRead(notification.id)}
                           type="button"
                         >
@@ -3472,6 +3845,7 @@ function CommunicationsPanel({
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
                   formState !== "idle" ||
+                  !view.canManageEmailDispatch ||
                   !emailDispatchForm.recipientEmail.trim() ||
                   !emailDispatchForm.subject.trim() ||
                   !emailDispatchForm.bodyText.trim()
@@ -3541,7 +3915,7 @@ function CommunicationsPanel({
               </label>
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={formState !== "idle"}
+                disabled={formState !== "idle" || !view.canManageNotifications}
                 onClick={saveNotificationPreference}
                 type="button"
               >
@@ -3629,7 +4003,7 @@ function BillingPanel({
                       {invoice.canPay ? (
                         <button
                           className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                          disabled={formState !== "idle"}
+                          disabled={formState !== "idle" || !view.canPayBilling}
                           onClick={() => createPaymentLink(invoice.id)}
                           type="button"
                         >
@@ -3639,7 +4013,7 @@ function BillingPanel({
                       {invoice.canVerify ? (
                         <button
                           className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                          disabled={formState !== "idle"}
+                          disabled={formState !== "idle" || !view.canPayBilling}
                           onClick={() => verifyInvoicePayment(invoice.id)}
                           type="button"
                         >
@@ -3743,6 +4117,45 @@ function SettingRow({
 }
 
 function buildSettingsView(data: SettingsData | null) {
+  const userPermissions = data?.context.permissions ?? [];
+  const canManageDataExport = hasPermission(
+    userPermissions,
+    "operations.data_export.manage",
+  );
+  const canManageDocuments = hasPermission(userPermissions, "documents.manage");
+  const canManageEmailDispatch = hasPermission(
+    userPermissions,
+    "email.dispatch.manage",
+  );
+  const canManageMasterData = hasPermission(
+    userPermissions,
+    "master_data.manage",
+  );
+  const canManageMembers = hasPermission(
+    userPermissions,
+    "identity.members.manage",
+  );
+  const canManageNotifications = hasPermission(
+    userPermissions,
+    "notifications.read",
+  );
+  const canManageRetention = hasPermission(
+    userPermissions,
+    "operations.retention.manage",
+  );
+  const canManageRoles = hasPermission(userPermissions, "access.roles.manage");
+  const canManageSupportAccess = hasPermission(
+    userPermissions,
+    "operations.support_access.manage",
+  );
+  const canManageTenantStructure = hasPermission(
+    userPermissions,
+    "tenant.structure.manage",
+  );
+  const canPayBilling = hasPermission(
+    userPermissions,
+    "operations.billing.pay",
+  );
   const failedWork =
     (data?.health.jobs.failedJobCount ?? 0) +
     (data?.health.communication.failedEmailDispatchCount ?? 0);
@@ -3857,6 +4270,17 @@ function buildSettingsView(data: SettingsData | null) {
       reference: invoice.reference,
       status: humanize(invoice.status),
     })),
+    canManageDataExport,
+    canManageDocuments,
+    canManageEmailDispatch,
+    canManageMasterData,
+    canManageMembers,
+    canManageNotifications,
+    canManageRetention,
+    canManageRoles,
+    canManageSupportAccess,
+    canManageTenantStructure,
+    canPayBilling,
     healthRows: [
       {
         danger: failedWork > 0,
@@ -4535,6 +4959,10 @@ function formatMoney(amountMinor: number, currency: string) {
     maximumFractionDigits: 0,
     style: "currency",
   }).format(amountMinor / 100);
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function humanize(value: string) {

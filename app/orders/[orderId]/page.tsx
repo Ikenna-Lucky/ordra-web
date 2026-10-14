@@ -21,6 +21,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
   ApiError,
@@ -135,12 +136,7 @@ export default function OrderDetailPage() {
         <Notice message="Sign in to view and work this order." />
       ) : null}
 
-      {message ? (
-        <Notice
-          message={message}
-          tone={actionState === "success" ? "success" : "warning"}
-        />
-      ) : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>

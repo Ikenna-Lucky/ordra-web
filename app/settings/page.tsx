@@ -22,6 +22,7 @@ import type { LucideIcon } from "lucide-react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
   AccessPermission,
@@ -1857,7 +1858,7 @@ export default function SettingsPage() {
         <Notice message="Sign in to load workspace identity, market settings, structure, and health." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 max-[860px]:grid-cols-1">

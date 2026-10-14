@@ -11,6 +11,7 @@ import {
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
   CreditNote,
@@ -379,7 +380,7 @@ export default function ReturnsPage() {
         <Notice message="Sign in to manage returns and credit notes." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div>

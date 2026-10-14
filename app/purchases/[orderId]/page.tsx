@@ -22,6 +22,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { Panel } from "@/components/app/panel";
 import {
   ApiError,
+  CurrentUserContext,
   PurchaseOrder,
   SupplierBill,
   SupplierPayment,
@@ -36,6 +37,7 @@ type LoadState = "loading" | "ready" | "signed-out" | "error";
 type ActionState = "idle" | "running" | "success" | "error";
 type DetailData = {
   bills: SupplierBill[];
+  context: CurrentUserContext;
   order: PurchaseOrder;
   payments: SupplierPayment[];
 };
@@ -57,12 +59,13 @@ export default function PurchaseOrderDetailPage() {
     }
 
     try {
-      const [order, bills, payments] = await Promise.all([
+      const [context, order, bills, payments] = await Promise.all([
+        ordraApi.me(session.accessToken),
         ordraApi.purchaseOrder(session.accessToken, orderId),
         ordraApi.supplierBills(session.accessToken),
         ordraApi.supplierPayments(session.accessToken),
       ]);
-      setData({ bills, order, payments });
+      setData({ bills, context, order, payments });
       setLoadState("ready");
     } catch {
       setLoadState("error");
@@ -78,12 +81,17 @@ export default function PurchaseOrderDetailPage() {
   async function runAction(
     label: string,
     action: (accessToken: string) => Promise<unknown>,
+    confirmation?: string,
   ) {
     const session = readSession();
 
     if (!session) {
       setActionState("error");
       setMessage("Sign in before changing this purchase order.");
+      return;
+    }
+
+    if (confirmation && !window.confirm(confirmation)) {
       return;
     }
 
@@ -175,6 +183,7 @@ export default function PurchaseOrderDetailPage() {
               onClick={() =>
                 runAction("Cancel", (accessToken) =>
                   ordraApi.cancelPurchaseOrder(accessToken, orderId),
+                  `Cancel ${view.reference}? This stops the purchase workflow.`,
                 )
               }
             />
@@ -189,6 +198,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.approvePurchaseOrder(accessToken, orderId, {
                     decisionNote: "Approved from Ordra workspace.",
                   }),
+                  `Approve ${view.reference}? Warehouse receiving can follow after this.`,
                 )
               }
             />
@@ -204,6 +214,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.returnPurchaseOrder(accessToken, orderId, {
                     decisionNote: "Returned for changes from Ordra workspace.",
                   }),
+                  `Return ${view.reference} for changes? The buyer will need to revise it.`,
                 )
               }
             />
@@ -219,6 +230,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.rejectPurchaseOrder(accessToken, orderId, {
                     decisionNote: "Rejected from Ordra workspace.",
                   }),
+                  `Reject ${view.reference}? This records a negative approval decision.`,
                 )
               }
             />
@@ -235,11 +247,12 @@ export default function PurchaseOrderDetailPage() {
                     note: "Received from Ordra workspace.",
                     reference: suggestedReceiptReference(view.reference),
                   }),
+                  `Receive stock for ${view.reference}? Inventory balances will be increased.`,
                 )
               }
             />
           ) : null}
-          {view.receiptToBillId ? (
+          {view.canGenerateBill ? (
             <ActionButton
               disabled={actionState === "running"}
               icon={ReceiptText}
@@ -253,6 +266,7 @@ export default function PurchaseOrderDetailPage() {
                       reference: suggestedBillReference(view.reference),
                     },
                   ),
+                  `Generate a supplier bill for ${view.reference}? Finance will own posting and payment after this.`,
                 )
               }
             />
@@ -470,6 +484,11 @@ function EmptyState({ message }: { message: string }) {
 
 function buildPurchaseOrderView(data: DetailData | null) {
   const order = data?.order;
+  const permissions = data?.context.permissions ?? [];
+  const canApproveOrders = hasPermission(permissions, "purchasing.orders.approve");
+  const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
+  const canManageInventory = hasPermission(permissions, "inventory.manage");
+  const canManageOrders = hasPermission(permissions, "purchasing.orders.manage");
   const bills = (data?.bills ?? []).filter(
     (bill) => bill.purchaseOrder.id === order?.id,
   );
@@ -497,22 +516,28 @@ function buildPurchaseOrderView(data: DetailData | null) {
 
   return {
     canApprove:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
     canCancel:
-      order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL",
-    canEdit: order?.status === "DRAFT",
+      canManageOrders &&
+      (order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL"),
+    canEdit: canManageOrders && order?.status === "DRAFT",
     canReceive:
+      canManageInventory &&
       Boolean(order) &&
       ["APPROVED", "PARTIALLY_RECEIVED"].includes(order!.status) &&
       receiveLines.length > 0,
     canReject:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
     canReturn:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
-    canSubmit: order?.status === "DRAFT",
+    canSubmit: canManageOrders && order?.status === "DRAFT",
+    canGenerateBill: canManageFinance && Boolean(receiptToBill),
     currency,
     facts: [
       {
@@ -649,6 +674,10 @@ function suggestedReceiptReference(reference: string) {
 
 function suggestedBillReference(reference: string) {
   return `BILL-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function toNumber(value: number | string | null | undefined) {

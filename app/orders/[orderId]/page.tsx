@@ -23,6 +23,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { Panel } from "@/components/app/panel";
 import {
   ApiError,
+  CurrentUserContext,
   SalesFulfilmentExceptions,
   SalesInvoice,
   SalesOrder,
@@ -36,6 +37,7 @@ const displayFont =
 type LoadState = "loading" | "ready" | "signed-out" | "error";
 type ActionState = "idle" | "running" | "success" | "error";
 type DetailData = {
+  context: CurrentUserContext;
   exceptions: SalesFulfilmentExceptions;
   invoices: SalesInvoice[];
   order: SalesOrder;
@@ -58,12 +60,13 @@ export default function OrderDetailPage() {
     }
 
     try {
-      const [nextOrder, invoices, exceptions] = await Promise.all([
+      const [context, nextOrder, invoices, exceptions] = await Promise.all([
+        ordraApi.me(session.accessToken),
         ordraApi.salesOrder(session.accessToken, orderId),
         ordraApi.salesInvoices(session.accessToken),
         ordraApi.salesFulfilmentExceptions(session.accessToken),
       ]);
-      setData({ exceptions, invoices, order: nextOrder });
+      setData({ context, exceptions, invoices, order: nextOrder });
       setLoadState("ready");
     } catch {
       setLoadState("error");
@@ -79,12 +82,17 @@ export default function OrderDetailPage() {
   async function runAction(
     label: string,
     action: (accessToken: string) => Promise<unknown>,
+    confirmation?: string,
   ) {
     const session = readSession();
 
     if (!session) {
       setActionState("error");
       setMessage("Sign in before changing this order.");
+      return;
+    }
+
+    if (confirmation && !window.confirm(confirmation)) {
       return;
     }
 
@@ -176,6 +184,7 @@ export default function OrderDetailPage() {
               onClick={() =>
                 runAction("Cancel", (accessToken) =>
                   ordraApi.cancelSalesOrder(accessToken, orderId),
+                  `Cancel ${view.reference}? This stops the order workflow.`,
                 )
               }
             />
@@ -190,6 +199,7 @@ export default function OrderDetailPage() {
                   ordraApi.approveSalesOrder(accessToken, orderId, {
                     decisionNote: "Approved from Ordra workspace.",
                   }),
+                  `Approve ${view.reference}? Stock reservation and dispatch can follow after this.`,
                 )
               }
             />
@@ -205,6 +215,7 @@ export default function OrderDetailPage() {
                   ordraApi.returnSalesOrder(accessToken, orderId, {
                     decisionNote: "Returned for changes from Ordra workspace.",
                   }),
+                  `Return ${view.reference} for changes? The draft owner will need to revise it.`,
                 )
               }
             />
@@ -220,6 +231,7 @@ export default function OrderDetailPage() {
                   ordraApi.rejectSalesOrder(accessToken, orderId, {
                     decisionNote: "Rejected from Ordra workspace.",
                   }),
+                  `Reject ${view.reference}? This records a negative approval decision.`,
                 )
               }
             />
@@ -232,6 +244,7 @@ export default function OrderDetailPage() {
               onClick={() =>
                 runAction("Reserve stock", (accessToken) =>
                   ordraApi.reserveSalesOrder(accessToken, orderId),
+                  `Reserve stock for ${view.reference}? Available inventory will be committed to this order.`,
                 )
               }
             />
@@ -247,6 +260,7 @@ export default function OrderDetailPage() {
                     note: "Dispatched from Ordra workspace.",
                     reference: suggestedDispatchReference(view.reference),
                   }),
+                  `Dispatch ${view.reference}? This posts stock movement out of the warehouse.`,
                 )
               }
             />
@@ -265,6 +279,7 @@ export default function OrderDetailPage() {
                       reference: suggestedInvoiceReference(view.reference),
                     },
                   ),
+                  `Generate an invoice for ${view.reference}? Finance will own posting and payment after this.`,
                 )
               }
             />
@@ -513,6 +528,11 @@ function EmptyState({ message }: { message: string }) {
 
 function buildOrderView(data: DetailData | null) {
   const order = data?.order ?? null;
+  const permissions = data?.context.permissions ?? [];
+  const canApproveOrders = hasPermission(permissions, "sales.orders.approve");
+  const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
+  const canManageInventory = hasPermission(permissions, "inventory.manage");
+  const canManageOrders = hasPermission(permissions, "sales.orders.manage");
   const currency = order?.currencyCode ?? "USD";
   const lines = order?.lines ?? [];
   const approvalEvents = order?.approvalEvents ?? [];
@@ -540,26 +560,32 @@ function buildOrderView(data: DetailData | null) {
         "Decision recorded",
     })),
     canApprove:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
     canCancel:
-      order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL",
+      canManageOrders &&
+      (order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL"),
     canDispatch:
+      canManageInventory &&
       order?.reservationStatus === "RESERVED" &&
       (order?.status === "APPROVED" || order?.status === "PARTIALLY_FULFILLED"),
-    canEdit: order?.status === "DRAFT",
+    canEdit: canManageOrders && order?.status === "DRAFT",
     canReject:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
     canReserve:
+      canManageInventory &&
       order?.status === "APPROVED" &&
       (order?.reservationStatus === "NOT_RESERVED" ||
         order?.reservationStatus === "SHORTAGE"),
     canReturn:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
-    canSubmit: order?.status === "DRAFT",
-    canGenerateInvoice: Boolean(shippedNotInvoiced),
+    canSubmit: canManageOrders && order?.status === "DRAFT",
+    canGenerateInvoice: canManageFinance && Boolean(shippedNotInvoiced),
     context: [
       {
         Icon: UserRound,
@@ -691,6 +717,10 @@ function suggestedDispatchReference(orderReference: string) {
 function suggestedInvoiceReference(orderReference: string) {
   const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
   return `INV-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function humanize(value: string) {

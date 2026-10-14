@@ -20,9 +20,14 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { AppEmptyState, AppNotice } from "@/components/app/app-state";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
   ApiError,
+  CurrentUserContext,
   SalesFulfilmentExceptions,
   SalesInvoice,
   SalesOrder,
@@ -36,12 +41,14 @@ const displayFont =
 type LoadState = "loading" | "ready" | "signed-out" | "error";
 type ActionState = "idle" | "running" | "success" | "error";
 type DetailData = {
+  context: CurrentUserContext;
   exceptions: SalesFulfilmentExceptions;
   invoices: SalesInvoice[];
   order: SalesOrder;
 };
 
 export default function OrderDetailPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
   const [data, setData] = useState<DetailData | null>(null);
@@ -58,12 +65,13 @@ export default function OrderDetailPage() {
     }
 
     try {
-      const [nextOrder, invoices, exceptions] = await Promise.all([
+      const [context, nextOrder, invoices, exceptions] = await Promise.all([
+        ordraApi.me(session.accessToken),
         ordraApi.salesOrder(session.accessToken, orderId),
         ordraApi.salesInvoices(session.accessToken),
         ordraApi.salesFulfilmentExceptions(session.accessToken),
       ]);
-      setData({ exceptions, invoices, order: nextOrder });
+      setData({ context, exceptions, invoices, order: nextOrder });
       setLoadState("ready");
     } catch {
       setLoadState("error");
@@ -79,12 +87,25 @@ export default function OrderDetailPage() {
   async function runAction(
     label: string,
     action: (accessToken: string) => Promise<unknown>,
+    confirmation?: string,
   ) {
     const session = readSession();
 
     if (!session) {
       setActionState("error");
       setMessage("Sign in before changing this order.");
+      return;
+    }
+
+    if (
+      confirmation &&
+      !(await confirm({
+        confirmLabel: label,
+        description: confirmation,
+        title: `${label} order`,
+        tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
+      }))
+    ) {
       return;
     }
 
@@ -106,8 +127,18 @@ export default function OrderDetailPage() {
     }
   }
 
+  if (loadState === "loading") {
+    return (
+      <AppShell active="orders">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading sales order" />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell active="orders">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="This order could not be loaded from the backend." />
       ) : null}
@@ -116,12 +147,7 @@ export default function OrderDetailPage() {
         <Notice message="Sign in to view and work this order." />
       ) : null}
 
-      {message ? (
-        <Notice
-          message={message}
-          tone={actionState === "success" ? "success" : "warning"}
-        />
-      ) : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>
@@ -176,6 +202,7 @@ export default function OrderDetailPage() {
               onClick={() =>
                 runAction("Cancel", (accessToken) =>
                   ordraApi.cancelSalesOrder(accessToken, orderId),
+                  `Cancel ${view.reference}? This stops the order workflow.`,
                 )
               }
             />
@@ -190,6 +217,7 @@ export default function OrderDetailPage() {
                   ordraApi.approveSalesOrder(accessToken, orderId, {
                     decisionNote: "Approved from Ordra workspace.",
                   }),
+                  `Approve ${view.reference}? Stock reservation and dispatch can follow after this.`,
                 )
               }
             />
@@ -205,6 +233,7 @@ export default function OrderDetailPage() {
                   ordraApi.returnSalesOrder(accessToken, orderId, {
                     decisionNote: "Returned for changes from Ordra workspace.",
                   }),
+                  `Return ${view.reference} for changes? The draft owner will need to revise it.`,
                 )
               }
             />
@@ -220,6 +249,7 @@ export default function OrderDetailPage() {
                   ordraApi.rejectSalesOrder(accessToken, orderId, {
                     decisionNote: "Rejected from Ordra workspace.",
                   }),
+                  `Reject ${view.reference}? This records a negative approval decision.`,
                 )
               }
             />
@@ -232,6 +262,7 @@ export default function OrderDetailPage() {
               onClick={() =>
                 runAction("Reserve stock", (accessToken) =>
                   ordraApi.reserveSalesOrder(accessToken, orderId),
+                  `Reserve stock for ${view.reference}? Available inventory will be committed to this order.`,
                 )
               }
             />
@@ -247,6 +278,7 @@ export default function OrderDetailPage() {
                     note: "Dispatched from Ordra workspace.",
                     reference: suggestedDispatchReference(view.reference),
                   }),
+                  `Dispatch ${view.reference}? This posts stock movement out of the warehouse.`,
                 )
               }
             />
@@ -265,6 +297,7 @@ export default function OrderDetailPage() {
                       reference: suggestedInvoiceReference(view.reference),
                     },
                   ),
+                  `Generate an invoice for ${view.reference}? Finance will own posting and payment after this.`,
                 )
               }
             />
@@ -490,29 +523,20 @@ function Notice({
   message: string;
   tone?: "success" | "warning";
 }) {
-  return (
-    <section
-      className={`rounded-[14px] border p-4 text-sm font-semibold ${
-        tone === "success"
-          ? "border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-          : "border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] text-[var(--amber)]"
-      }`}
-    >
-      {message}
-    </section>
-  );
+  return <AppNotice message={message} tone={tone} />;
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="grid min-h-[150px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
-      {message}
-    </div>
-  );
+  return <AppEmptyState message={message} />;
 }
 
 function buildOrderView(data: DetailData | null) {
   const order = data?.order ?? null;
+  const permissions = data?.context.permissions ?? [];
+  const canApproveOrders = hasPermission(permissions, "sales.orders.approve");
+  const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
+  const canManageInventory = hasPermission(permissions, "inventory.manage");
+  const canManageOrders = hasPermission(permissions, "sales.orders.manage");
   const currency = order?.currencyCode ?? "USD";
   const lines = order?.lines ?? [];
   const approvalEvents = order?.approvalEvents ?? [];
@@ -540,26 +564,32 @@ function buildOrderView(data: DetailData | null) {
         "Decision recorded",
     })),
     canApprove:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
     canCancel:
-      order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL",
+      canManageOrders &&
+      (order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL"),
     canDispatch:
+      canManageInventory &&
       order?.reservationStatus === "RESERVED" &&
       (order?.status === "APPROVED" || order?.status === "PARTIALLY_FULFILLED"),
-    canEdit: order?.status === "DRAFT",
+    canEdit: canManageOrders && order?.status === "DRAFT",
     canReject:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
     canReserve:
+      canManageInventory &&
       order?.status === "APPROVED" &&
       (order?.reservationStatus === "NOT_RESERVED" ||
         order?.reservationStatus === "SHORTAGE"),
     canReturn:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order?.approvalStatus === "PENDING",
-    canSubmit: order?.status === "DRAFT",
-    canGenerateInvoice: Boolean(shippedNotInvoiced),
+    canSubmit: canManageOrders && order?.status === "DRAFT",
+    canGenerateInvoice: canManageFinance && Boolean(shippedNotInvoiced),
     context: [
       {
         Icon: UserRound,
@@ -691,6 +721,10 @@ function suggestedDispatchReference(orderReference: string) {
 function suggestedInvoiceReference(orderReference: string) {
   const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
   return `INV-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function humanize(value: string) {

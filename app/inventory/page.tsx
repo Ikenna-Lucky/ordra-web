@@ -15,9 +15,14 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { AppEmptyState, AppNotice } from "@/components/app/app-state";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
+  CurrentUserContext,
   InventoryAvailabilityRow,
   InventoryReservation,
   InventoryStockCount,
@@ -33,6 +38,7 @@ const displayFont =
 
 type InventoryData = {
   availability: InventoryAvailabilityRow[];
+  context: CurrentUserContext;
   counts: InventoryStockCount[];
   products: MasterDataProduct[];
   reservations: InventoryReservation[];
@@ -75,6 +81,7 @@ type QuarantineForm = {
 };
 
 export default function InventoryPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<InventoryData | null>(null);
   const [adjustmentForm, setAdjustmentForm] = useState<AdjustmentForm>({
     productId: "",
@@ -138,6 +145,7 @@ export default function InventoryPage() {
     }
 
     Promise.all([
+      ordraApi.me(session.accessToken),
       ordraApi.inventoryAvailability(session.accessToken),
       ordraApi.inventoryReservations(session.accessToken),
       ordraApi.inventoryTransfers(session.accessToken),
@@ -147,6 +155,7 @@ export default function InventoryPage() {
     ])
       .then(
         ([
+          context,
           availability,
           reservations,
           transfers,
@@ -160,6 +169,7 @@ export default function InventoryPage() {
 
           setData({
             availability,
+            context,
             counts,
             products,
             reservations,
@@ -240,8 +250,9 @@ export default function InventoryPage() {
   );
 
   async function refreshInventory(accessToken: string) {
-    const [availability, reservations, transfers, counts, products, structure] =
+    const [context, availability, reservations, transfers, counts, products, structure] =
       await Promise.all([
+        ordraApi.me(accessToken),
         ordraApi.inventoryAvailability(accessToken),
         ordraApi.inventoryReservations(accessToken),
         ordraApi.inventoryTransfers(accessToken),
@@ -252,6 +263,7 @@ export default function InventoryPage() {
 
     setData({
       availability,
+      context,
       counts,
       products,
       reservations,
@@ -266,6 +278,22 @@ export default function InventoryPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to post stock adjustments.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: "Post adjustment",
+        description:
+          "Inventory balances will change immediately after this adjustment is posted.",
+        title: "Post stock adjustment",
+      }))
+    ) {
       return;
     }
 
@@ -300,6 +328,11 @@ export default function InventoryPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to create stock transfers.");
       return;
     }
 
@@ -345,6 +378,25 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to dispatch or receive transfers.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: action === "dispatch" ? "Dispatch" : "Receive",
+        description:
+          action === "dispatch"
+            ? "Stock will leave the source warehouse and wait for receiving."
+            : "Stock will enter the destination warehouse and update availability.",
+        title:
+          action === "dispatch" ? "Dispatch stock transfer" : "Receive stock transfer",
+      }))
+    ) {
+      return;
+    }
+
     setFormState(
       action === "dispatch" ? "dispatching-transfer" : "receiving-transfer",
     );
@@ -374,6 +426,11 @@ export default function InventoryPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to open stock counts.");
       return;
     }
 
@@ -418,6 +475,11 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to record count lines.");
+      return;
+    }
+
     setFormState("recording-count");
     setMessage("");
 
@@ -454,6 +516,24 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to submit or post stock counts.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: action === "submit" ? "Submit count" : "Post count",
+        description:
+          action === "submit"
+            ? "The count will move to review before final posting."
+            : "Count variances will update inventory balances.",
+        title: action === "submit" ? "Submit stock count" : "Post stock count",
+      }))
+    ) {
+      return;
+    }
+
     setFormState(action === "submit" ? "submitting-count" : "posting-count");
     setMessage("");
 
@@ -481,6 +561,27 @@ export default function InventoryPage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageInventory(data)) {
+      setMessage("You need inventory permission to manage quarantine stock.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: action === "quarantine" ? "Quarantine" : "Release",
+        description:
+          action === "quarantine"
+            ? "This quantity will no longer be available to sell."
+            : "This quantity will return to available stock.",
+        title:
+          action === "quarantine"
+            ? "Move stock into quarantine"
+            : "Release quarantined stock",
+      }))
+    ) {
       return;
     }
 
@@ -523,8 +624,18 @@ export default function InventoryPage() {
     }
   }
 
+  if (loadState === "loading") {
+    return (
+      <AppShell active="inventory">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading inventory controls" />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell active="inventory">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="Inventory data could not be loaded from the backend." />
       ) : null}
@@ -533,7 +644,7 @@ export default function InventoryPage() {
         <Notice message="Sign in to load warehouse availability and stock controls." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
@@ -607,6 +718,7 @@ export default function InventoryPage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageInventory ||
                 !adjustmentForm.productId ||
                 !adjustmentForm.warehouseId ||
                 !adjustmentForm.quantityDelta ||
@@ -682,6 +794,7 @@ export default function InventoryPage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageInventory ||
                 !transferForm.reference.trim() ||
                 !transferForm.productId ||
                 !transferForm.sourceWarehouseId ||
@@ -771,6 +884,7 @@ export default function InventoryPage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageInventory ||
                 !stockCountForm.reference.trim() ||
                 !stockCountForm.productId ||
                 !stockCountForm.warehouseId
@@ -854,6 +968,7 @@ export default function InventoryPage() {
               className="mt-[1.4rem] inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60 max-[980px]:mt-0"
               disabled={
                 formState !== "idle" ||
+                !view.canManageInventory ||
                 !stockCountForm.lineId ||
                 stockCountForm.physicalQty === "" ||
                 Number(stockCountForm.physicalQty) < 0
@@ -925,6 +1040,7 @@ export default function InventoryPage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageInventory ||
                 !quarantineForm.productId ||
                 !quarantineForm.warehouseId ||
                 Number(quarantineForm.quantity) <= 0
@@ -938,6 +1054,7 @@ export default function InventoryPage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageInventory ||
                 !quarantineForm.productId ||
                 !quarantineForm.warehouseId ||
                 Number(quarantineForm.quantity) <= 0
@@ -1066,7 +1183,7 @@ export default function InventoryPage() {
           items={view.movements}
           meta="Backend lists"
           onTransferAction={runTransferAction}
-          running={formState !== "idle"}
+          running={formState !== "idle" || !view.canManageInventory}
           title="Movement records"
         />
         <MovementPanel
@@ -1074,7 +1191,7 @@ export default function InventoryPage() {
           items={view.countItems}
           meta={view.countMeta}
           onCountAction={runCountAction}
-          running={formState !== "idle"}
+          running={formState !== "idle" || !view.canManageInventory}
           title="Count control"
           warm
         />
@@ -1261,19 +1378,11 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 }
 
 function Notice({ message }: { message: string }) {
-  return (
-    <section className="rounded-[14px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] p-4 text-sm font-semibold text-[var(--amber)]">
-      {message}
-    </section>
-  );
+  return <AppNotice message={message} />;
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="grid min-h-[190px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
-      {message}
-    </div>
-  );
+  return <AppEmptyState message={message} />;
 }
 
 function FormField({
@@ -1355,6 +1464,8 @@ function buildInventoryView(
   searchQuery: string,
   filter: StockFilter,
 ) {
+  const permissions = data?.context.permissions ?? [];
+  const canManageInventory = hasPermission(permissions, "inventory.manage");
   const availability = data?.availability ?? [];
   const reservations = data?.reservations ?? [];
   const transfers = data?.transfers ?? [];
@@ -1379,6 +1490,7 @@ function buildInventoryView(
     .size;
 
   return {
+    canManageInventory,
     countLineOptions: [
       { label: "Choose count line", value: "" },
       ...activeCounts
@@ -1532,6 +1644,14 @@ function buildInventoryView(
     ],
     warehouses: buildWarehouseCards(availability, lowRows, watchRows),
   };
+}
+
+function canManageInventory(data: InventoryData | null) {
+  return hasPermission(data?.context.permissions ?? [], "inventory.manage");
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function filterStockRows(

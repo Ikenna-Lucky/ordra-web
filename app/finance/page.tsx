@@ -14,12 +14,17 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { AppEmptyState, AppNotice } from "@/components/app/app-state";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   AccountingPeriod,
   ApiError,
   BankMatchSuggestionResponse,
   BankStatement,
+  CurrentUserContext,
   Journal,
   MasterDataBankAccount,
   MasterDataChartAccount,
@@ -51,6 +56,7 @@ type FinanceData = {
   bankStatements: BankStatement[];
   bills: SupplierBill[];
   chartAccounts: MasterDataChartAccount[];
+  context: CurrentUserContext;
   journals: Journal[];
   payables: PayablesAging;
   periods: AccountingPeriod[];
@@ -106,6 +112,7 @@ type PaymentForm = {
 type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
 
 export default function FinancePage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<FinanceData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-journal"
@@ -235,6 +242,11 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to open accounting periods.");
+      return;
+    }
+
     setFormState("creating-period");
     setMessage("");
 
@@ -262,6 +274,22 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to lock accounting periods.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: "Lock period",
+        description:
+          "Posting into this accounting window will be blocked after it is locked.",
+        title: "Lock accounting period",
+      }))
+    ) {
+      return;
+    }
+
     setFormState("locking-period");
     setMessage("");
 
@@ -281,6 +309,11 @@ export default function FinancePage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to create manual journals.");
       return;
     }
 
@@ -333,6 +366,24 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to post or reverse journals.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: action === "post" ? "Post journal" : "Reverse journal",
+        description:
+          action === "post"
+            ? "This journal will affect ledger reporting."
+            : "A reversal entry will be recorded in the ledger.",
+        title: action === "post" ? "Post journal" : "Reverse journal",
+      }))
+    ) {
+      return;
+    }
+
     setFormState(action === "post" ? "posting-journal" : "reversing-journal");
     setMessage("");
 
@@ -376,11 +427,26 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to work this finance queue.");
+      return;
+    }
+
     if (
       item.action === "record-customer-payment" ||
       item.action === "record-supplier-payment"
     ) {
       selectPaymentItem(item);
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: item.actionLabel,
+        description: `This updates the finance ledger trail for ${item.reference}.`,
+        title: `${item.actionLabel} finance item`,
+      }))
+    ) {
       return;
     }
 
@@ -413,6 +479,11 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to record payments.");
+      return;
+    }
+
     if (!selectedPaymentItem) {
       setMessage("Choose a payment from the finance queue first.");
       return;
@@ -427,6 +498,16 @@ export default function FinancePage() {
 
     if (amountMinor <= 0 || amountMinor > selectedPaymentItem.amountMinor) {
       setMessage("Enter a payment amount within the outstanding balance.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: "Record payment",
+        description: `Record ${formatMoney(amountMinor, selectedPaymentItem.currencyCode)} against ${selectedPaymentItem.reference}.`,
+        title: "Record payment",
+      }))
+    ) {
       return;
     }
 
@@ -482,6 +563,11 @@ export default function FinancePage() {
 
     if (!session) {
       setLoadState("signed-out");
+      return;
+    }
+
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to import bank statements.");
       return;
     }
 
@@ -569,6 +655,21 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to match bank statement lines.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: "Match line",
+        description: `This will mark money against ${suggestion.reference}.`,
+        title: "Match bank line",
+      }))
+    ) {
+      return;
+    }
+
     setFormState("matching-bank-line");
     setMessage("");
 
@@ -602,6 +703,22 @@ export default function FinancePage() {
       return;
     }
 
+    if (!canManageFinance(data)) {
+      setMessage("You need finance ledger permission to reverse bank matches.");
+      return;
+    }
+
+    if (
+      !(await confirm({
+        confirmLabel: "Reverse match",
+        description: "This bank reconciliation match will be reversed.",
+        title: "Reverse bank match",
+        tone: "danger",
+      }))
+    ) {
+      return;
+    }
+
     setFormState("reversing-bank-match");
     setMessage("");
 
@@ -622,8 +739,18 @@ export default function FinancePage() {
     }
   }
 
+  if (loadState === "loading") {
+    return (
+      <AppShell active="finance">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading finance close desk" />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell active="finance">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="Finance data could not be loaded from the backend." />
       ) : null}
@@ -632,7 +759,7 @@ export default function FinancePage() {
         <Notice message="Sign in to load ledger periods, journals, receivables, payables, and bank statements." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
@@ -705,6 +832,7 @@ export default function FinancePage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageFinance ||
                 !periodForm.name.trim() ||
                 !periodForm.periodStart ||
                 !periodForm.periodEnd
@@ -756,7 +884,7 @@ export default function FinancePage() {
                   </div>
                   <button
                     className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                    disabled={formState !== "idle"}
+                    disabled={formState !== "idle" || !view.canManageFinance}
                     onClick={() => lockPeriod(period.id)}
                     type="button"
                   >
@@ -784,6 +912,7 @@ export default function FinancePage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageFinance ||
                 !journalForm.reference.trim() ||
                 !journalForm.journalDate ||
                 !journalForm.debitAccountId ||
@@ -977,7 +1106,7 @@ export default function FinancePage() {
                     <strong>{item.amount}</strong>
                     <button
                       className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle"}
+                      disabled={formState !== "idle" || !view.canManageFinance}
                       onClick={() => runFinanceQueueAction(item)}
                       type="button"
                     >
@@ -1072,7 +1201,7 @@ export default function FinancePage() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle"}
+                      disabled={formState !== "idle" || !view.canManageFinance}
                       onClick={recordSelectedPayment}
                       type="button"
                     >
@@ -1246,6 +1375,7 @@ export default function FinancePage() {
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 formState !== "idle" ||
+                !view.canManageFinance ||
                 !bankStatementForm.reference.trim() ||
                 !bankStatementForm.bankAccountId ||
                 !bankStatementForm.periodStart ||
@@ -1310,7 +1440,7 @@ export default function FinancePage() {
                               {line.canSuggest ? (
                                 <button
                                   className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                                  disabled={formState !== "idle"}
+                                  disabled={formState !== "idle" || !view.canManageFinance}
                                   onClick={() =>
                                     loadBankSuggestions(statement.id, line.id)
                                   }
@@ -1334,7 +1464,7 @@ export default function FinancePage() {
                                     </span>
                                     <button
                                       className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                                      disabled={formState !== "idle"}
+                                      disabled={formState !== "idle" || !view.canManageFinance}
                                       onClick={() =>
                                         reverseBankMatch(
                                           statement.id,
@@ -1358,7 +1488,7 @@ export default function FinancePage() {
                                     (suggestion) => (
                                       <button
                                         className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] border border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_5%)] px-3 py-2 text-left text-sm text-[var(--ink)] transition hover:border-[rgb(0_123_95_/_40%)] disabled:cursor-not-allowed disabled:opacity-55"
-                                        disabled={formState !== "idle"}
+                                        disabled={formState !== "idle" || !view.canManageFinance}
                                         key={suggestion.matchedEntityId}
                                         onClick={() =>
                                           acceptBankSuggestion(
@@ -1412,7 +1542,7 @@ export default function FinancePage() {
         <ActivityPanel
           onJournalAction={runJournalAction}
           rows={view.ledgerRows}
-          running={formState !== "idle"}
+          running={formState !== "idle" || !view.canManageFinance}
           title="Recent ledger activity"
         />
         <ActivityPanel title="Recent cash movement" rows={view.cashRows} />
@@ -1422,6 +1552,8 @@ export default function FinancePage() {
 }
 
 function buildFinanceView(data: FinanceData | null) {
+  const permissions = data?.context.permissions ?? [];
+  const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
   const currency = resolveCurrency(data);
   const openPeriods =
     data?.periods.filter((period) =>
@@ -1514,6 +1646,7 @@ function buildFinanceView(data: FinanceData | null) {
         })),
     ],
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
+    canManageFinance,
     bankStatements: (data?.bankStatements ?? [])
       .slice(0, 3)
       .map((statement) => ({
@@ -1659,6 +1792,7 @@ function buildFinanceView(data: FinanceData | null) {
           actionLabel: "Post",
           amount: formatMoney(invoice.grandTotalMinor, invoice.currencyCode),
           amountMinor: invoice.grandTotalMinor,
+          currencyCode: invoice.currencyCode,
           detail: `${humanize(invoice.status)} - due ${formatDate(invoice.dueDate)}`,
           href: `/orders/${invoice.salesOrder.id}`,
           id: invoice.id,
@@ -1676,6 +1810,7 @@ function buildFinanceView(data: FinanceData | null) {
           actionLabel: "Record payment",
           amount: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
           amountMinor: invoice.outstandingMinor,
+          currencyCode: invoice.currencyCode,
           detail: `${humanize(invoice.paymentStatus)} - due ${formatDate(invoice.dueDate)}`,
           href: `/orders/${invoice.salesOrder.id}`,
           id: invoice.id,
@@ -1690,6 +1825,7 @@ function buildFinanceView(data: FinanceData | null) {
           actionLabel: "Post",
           amount: formatMoney(bill.grandTotalMinor, bill.currencyCode),
           amountMinor: bill.grandTotalMinor,
+          currencyCode: bill.currencyCode,
           detail: `${humanize(bill.status)} - due ${formatDate(bill.dueDate)}`,
           href: `/purchases/${bill.purchaseOrder.id}`,
           id: bill.id,
@@ -1704,6 +1840,7 @@ function buildFinanceView(data: FinanceData | null) {
           actionLabel: "Record payment",
           amount: formatMoney(bill.outstandingMinor, bill.currencyCode),
           amountMinor: bill.outstandingMinor,
+          currencyCode: bill.currencyCode,
           detail: `${humanize(bill.paymentStatus)} - due ${formatDate(bill.dueDate)}`,
           href: `/purchases/${bill.purchaseOrder.id}`,
           id: bill.id,
@@ -1902,20 +2039,11 @@ function FormSelect({
 }
 
 function Notice({ message }: { message: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-[12px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_9%)] px-4 py-3 text-sm font-semibold text-[var(--amber)]">
-      <AlertTriangle size={16} aria-hidden="true" />
-      {message}
-    </div>
-  );
+  return <AppNotice message={message} />;
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="grid min-h-[126px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_14%)] bg-[#fffdf7] px-5 text-center text-sm font-semibold text-[var(--muted)]">
-      {message}
-    </div>
-  );
+  return <AppEmptyState message={message} />;
 }
 
 function StatusPill({ state }: { state: string }) {
@@ -1961,6 +2089,7 @@ function RiskPill({
 
 async function loadFinance(accessToken: string): Promise<FinanceData> {
   const [
+    context,
     periods,
     journals,
     trialBalance,
@@ -1975,6 +2104,7 @@ async function loadFinance(accessToken: string): Promise<FinanceData> {
     chartAccounts,
     bankAccounts,
   ] = await Promise.all([
+    ordraApi.me(accessToken),
     ordraApi.accountingPeriods(accessToken),
     ordraApi.financeJournals(accessToken),
     ordraApi.trialBalance(accessToken),
@@ -1995,6 +2125,7 @@ async function loadFinance(accessToken: string): Promise<FinanceData> {
     bankStatements,
     bills,
     chartAccounts,
+    context,
     journals,
     payables,
     periods,
@@ -2005,6 +2136,14 @@ async function loadFinance(accessToken: string): Promise<FinanceData> {
     trialBalance,
     usage,
   };
+}
+
+function canManageFinance(data: FinanceData | null) {
+  return hasPermission(data?.context.permissions ?? [], "finance.ledger.manage");
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function agingBuckets(

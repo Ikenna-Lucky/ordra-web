@@ -19,9 +19,14 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { AppEmptyState, AppNotice } from "@/components/app/app-state";
+import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
   ApiError,
+  CurrentUserContext,
   PurchaseOrder,
   SupplierBill,
   SupplierPayment,
@@ -36,11 +41,13 @@ type LoadState = "loading" | "ready" | "signed-out" | "error";
 type ActionState = "idle" | "running" | "success" | "error";
 type DetailData = {
   bills: SupplierBill[];
+  context: CurrentUserContext;
   order: PurchaseOrder;
   payments: SupplierPayment[];
 };
 
 export default function PurchaseOrderDetailPage() {
+  const { confirm, ConfirmationDialog } = useConfirmationDialog();
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
   const [data, setData] = useState<DetailData | null>(null);
@@ -57,12 +64,13 @@ export default function PurchaseOrderDetailPage() {
     }
 
     try {
-      const [order, bills, payments] = await Promise.all([
+      const [context, order, bills, payments] = await Promise.all([
+        ordraApi.me(session.accessToken),
         ordraApi.purchaseOrder(session.accessToken, orderId),
         ordraApi.supplierBills(session.accessToken),
         ordraApi.supplierPayments(session.accessToken),
       ]);
-      setData({ bills, order, payments });
+      setData({ bills, context, order, payments });
       setLoadState("ready");
     } catch {
       setLoadState("error");
@@ -78,12 +86,25 @@ export default function PurchaseOrderDetailPage() {
   async function runAction(
     label: string,
     action: (accessToken: string) => Promise<unknown>,
+    confirmation?: string,
   ) {
     const session = readSession();
 
     if (!session) {
       setActionState("error");
       setMessage("Sign in before changing this purchase order.");
+      return;
+    }
+
+    if (
+      confirmation &&
+      !(await confirm({
+        confirmLabel: label,
+        description: confirmation,
+        title: `${label} purchase order`,
+        tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
+      }))
+    ) {
       return;
     }
 
@@ -105,8 +126,18 @@ export default function PurchaseOrderDetailPage() {
     }
   }
 
+  if (loadState === "loading") {
+    return (
+      <AppShell active="purchases">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading purchase order" />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell active="purchases">
+      <ConfirmationDialog />
       {loadState === "error" ? (
         <Notice message="This purchase order could not be loaded from the backend." />
       ) : null}
@@ -115,12 +146,7 @@ export default function PurchaseOrderDetailPage() {
         <Notice message="Sign in to view and work this purchase order." />
       ) : null}
 
-      {message ? (
-        <Notice
-          message={message}
-          tone={actionState === "success" ? "success" : "warning"}
-        />
-      ) : null}
+      {message ? <OperationFeedback message={message} /> : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>
@@ -175,6 +201,7 @@ export default function PurchaseOrderDetailPage() {
               onClick={() =>
                 runAction("Cancel", (accessToken) =>
                   ordraApi.cancelPurchaseOrder(accessToken, orderId),
+                  `Cancel ${view.reference}? This stops the purchase workflow.`,
                 )
               }
             />
@@ -189,6 +216,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.approvePurchaseOrder(accessToken, orderId, {
                     decisionNote: "Approved from Ordra workspace.",
                   }),
+                  `Approve ${view.reference}? Warehouse receiving can follow after this.`,
                 )
               }
             />
@@ -204,6 +232,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.returnPurchaseOrder(accessToken, orderId, {
                     decisionNote: "Returned for changes from Ordra workspace.",
                   }),
+                  `Return ${view.reference} for changes? The buyer will need to revise it.`,
                 )
               }
             />
@@ -219,6 +248,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.rejectPurchaseOrder(accessToken, orderId, {
                     decisionNote: "Rejected from Ordra workspace.",
                   }),
+                  `Reject ${view.reference}? This records a negative approval decision.`,
                 )
               }
             />
@@ -235,11 +265,12 @@ export default function PurchaseOrderDetailPage() {
                     note: "Received from Ordra workspace.",
                     reference: suggestedReceiptReference(view.reference),
                   }),
+                  `Receive stock for ${view.reference}? Inventory balances will be increased.`,
                 )
               }
             />
           ) : null}
-          {view.receiptToBillId ? (
+          {view.canGenerateBill ? (
             <ActionButton
               disabled={actionState === "running"}
               icon={ReceiptText}
@@ -253,6 +284,7 @@ export default function PurchaseOrderDetailPage() {
                       reference: suggestedBillReference(view.reference),
                     },
                   ),
+                  `Generate a supplier bill for ${view.reference}? Finance will own posting and payment after this.`,
                 )
               }
             />
@@ -447,29 +479,20 @@ function Notice({
   message: string;
   tone?: "success" | "warning";
 }) {
-  return (
-    <section
-      className={`rounded-[14px] border p-4 text-sm font-semibold ${
-        tone === "success"
-          ? "border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-          : "border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] text-[var(--amber)]"
-      }`}
-    >
-      {message}
-    </section>
-  );
+  return <AppNotice message={message} tone={tone} />;
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="grid min-h-[150px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
-      {message}
-    </div>
-  );
+  return <AppEmptyState message={message} />;
 }
 
 function buildPurchaseOrderView(data: DetailData | null) {
   const order = data?.order;
+  const permissions = data?.context.permissions ?? [];
+  const canApproveOrders = hasPermission(permissions, "purchasing.orders.approve");
+  const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
+  const canManageInventory = hasPermission(permissions, "inventory.manage");
+  const canManageOrders = hasPermission(permissions, "purchasing.orders.manage");
   const bills = (data?.bills ?? []).filter(
     (bill) => bill.purchaseOrder.id === order?.id,
   );
@@ -497,22 +520,28 @@ function buildPurchaseOrderView(data: DetailData | null) {
 
   return {
     canApprove:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
     canCancel:
-      order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL",
-    canEdit: order?.status === "DRAFT",
+      canManageOrders &&
+      (order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL"),
+    canEdit: canManageOrders && order?.status === "DRAFT",
     canReceive:
+      canManageInventory &&
       Boolean(order) &&
       ["APPROVED", "PARTIALLY_RECEIVED"].includes(order!.status) &&
       receiveLines.length > 0,
     canReject:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
     canReturn:
+      canApproveOrders &&
       order?.status === "AWAITING_APPROVAL" &&
       order.approvalStatus === "PENDING",
-    canSubmit: order?.status === "DRAFT",
+    canSubmit: canManageOrders && order?.status === "DRAFT",
+    canGenerateBill: canManageFinance && Boolean(receiptToBill),
     currency,
     facts: [
       {
@@ -649,6 +678,10 @@ function suggestedReceiptReference(reference: string) {
 
 function suggestedBillReference(reference: string) {
   return `BILL-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
+}
+
+function hasPermission(permissions: string[], permission: string) {
+  return permissions.includes(permission);
 }
 
 function toNumber(value: number | string | null | undefined) {

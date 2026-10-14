@@ -17,6 +17,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { Panel } from "@/components/app/panel";
 import { SparkBars } from "@/components/app/spark-bars";
 import {
@@ -133,6 +134,14 @@ export default function DashboardPage() {
   }, []);
 
   const view = useMemo(() => buildDashboardView(data), [data]);
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="dashboard">
+        <WorkspaceLoadingState label="Loading workspace dashboard" />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell active="dashboard">

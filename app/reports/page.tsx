@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
@@ -106,6 +107,14 @@ export default function ReportsPage() {
   }, []);
 
   const view = useMemo(() => buildReportsView(data), [data]);
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="reports">
+        <WorkspaceLoadingState label="Loading reporting desk" />
+      </AppShell>
+    );
+  }
 
   async function refreshReports(accessToken: string) {
     const nextData = await loadReports(accessToken);

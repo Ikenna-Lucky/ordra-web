@@ -17,6 +17,7 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
@@ -620,6 +621,15 @@ export default function InventoryPage() {
     } finally {
       setFormState("idle");
     }
+  }
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="inventory">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading inventory controls" />
+      </AppShell>
+    );
   }
 
   return (

@@ -22,6 +22,7 @@ import type { LucideIcon } from "lucide-react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
@@ -1845,6 +1846,15 @@ export default function SettingsPage() {
     } finally {
       setFormState("idle");
     }
+  }
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="settings">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading workspace settings" />
+      </AppShell>
+    );
   }
 
   return (

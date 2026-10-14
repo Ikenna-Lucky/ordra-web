@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   CreditNote,
@@ -80,6 +81,14 @@ export default function SalesPage() {
   }, []);
 
   const view = useMemo(() => buildSalesView(data), [data]);
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="sales">
+        <WorkspaceLoadingState label="Loading sales room" />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell active="sales">

@@ -16,6 +16,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import {
   ApiError,
   MasterDataProduct,
@@ -177,6 +178,14 @@ export default function NewPurchaseOrderPage() {
     () => buildPurchaseFormView(data, form, lines),
     [data, form, lines],
   );
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="purchases">
+        <WorkspaceLoadingState label="Loading purchase order setup" />
+      </AppShell>
+    );
+  }
 
   async function submitOrder() {
     const session = readSession();

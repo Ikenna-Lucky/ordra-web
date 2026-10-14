@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
@@ -143,6 +144,14 @@ export default function SuppliersPage() {
     () => buildSuppliersView(data, supplierQuery, supplierFilter),
     [data, supplierFilter, supplierQuery],
   );
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="suppliers">
+        <WorkspaceLoadingState label="Loading supplier control" />
+      </AppShell>
+    );
+  }
 
   async function refreshSuppliers(accessToken: string) {
     const loadedData = await loadSuppliersData(accessToken);

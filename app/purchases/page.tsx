@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   PayablesAging,
@@ -82,6 +83,14 @@ export default function PurchasesPage() {
   }, []);
 
   const view = useMemo(() => buildPurchasesView(data), [data]);
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="purchases">
+        <WorkspaceLoadingState label="Loading supplier desk" />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell active="purchases">

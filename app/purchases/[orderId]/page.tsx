@@ -20,6 +20,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
@@ -122,6 +123,15 @@ export default function PurchaseOrderDetailPage() {
           : `${label} could not be completed.`,
       );
     }
+  }
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="purchases">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading purchase order" />
+      </AppShell>
+    );
   }
 
   return (

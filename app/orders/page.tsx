@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   SalesControlSummary,
@@ -92,6 +93,14 @@ export default function OrdersPage() {
     () => buildOrdersView(data, selectedFilter),
     [data, selectedFilter],
   );
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="orders">
+        <WorkspaceLoadingState label="Loading order control tower" />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell active="orders">

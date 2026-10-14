@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   ApiError,
@@ -139,6 +140,14 @@ export default function CustomersPage() {
     () => buildCustomersView(data, customerQuery, customerFilter),
     [customerFilter, customerQuery, data],
   );
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="customers">
+        <WorkspaceLoadingState label="Loading customer control" />
+      </AppShell>
+    );
+  }
 
   async function refreshCustomers(accessToken: string) {
     const loadedData = await loadCustomersData(accessToken);

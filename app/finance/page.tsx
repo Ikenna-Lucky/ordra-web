@@ -16,6 +16,7 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   AccountingPeriod,
@@ -735,6 +736,15 @@ export default function FinancePage() {
     } finally {
       setFormState("idle");
     }
+  }
+
+  if (loadState === "loading") {
+    return (
+      <AppShell active="finance">
+        <ConfirmationDialog />
+        <WorkspaceLoadingState label="Loading finance close desk" />
+      </AppShell>
+    );
   }
 
   return (

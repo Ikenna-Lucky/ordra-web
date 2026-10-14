@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { OperationFeedback } from "@/components/app/operation-feedback";
@@ -522,25 +523,11 @@ function Notice({
   message: string;
   tone?: "success" | "warning";
 }) {
-  return (
-    <section
-      className={`rounded-[14px] border p-4 text-sm font-semibold ${
-        tone === "success"
-          ? "border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-          : "border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] text-[var(--amber)]"
-      }`}
-    >
-      {message}
-    </section>
-  );
+  return <AppNotice message={message} tone={tone} />;
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="grid min-h-[150px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_16%)] bg-[#fffdf7] p-5 text-center text-sm text-[var(--muted)]">
-      {message}
-    </div>
-  );
+  return <AppEmptyState message={message} />;
 }
 
 function buildOrderView(data: DetailData | null) {

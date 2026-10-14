@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
+import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
@@ -2038,20 +2039,11 @@ function FormSelect({
 }
 
 function Notice({ message }: { message: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-[12px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_9%)] px-4 py-3 text-sm font-semibold text-[var(--amber)]">
-      <AlertTriangle size={16} aria-hidden="true" />
-      {message}
-    </div>
-  );
+  return <AppNotice message={message} />;
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="grid min-h-[126px] place-items-center rounded-[12px] border border-dashed border-[rgb(16_20_15_/_14%)] bg-[#fffdf7] px-5 text-center text-sm font-semibold text-[var(--muted)]">
-      {message}
-    </div>
-  );
+  return <AppEmptyState message={message} />;
 }
 
 function StatusPill({ state }: { state: string }) {

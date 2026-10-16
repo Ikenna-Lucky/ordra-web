@@ -868,6 +868,7 @@ export type SalesReturn = {
   creditNote?: CreditNote | null;
   lines: Array<{
     id: string;
+    sourceLineId: string;
     requestedQty: string | number;
     receivedQty: string | number;
     restockedQty: string | number;
@@ -1300,6 +1301,10 @@ export type Journal = {
   postedAt?: string | null;
   memo?: string | null;
   period: AccountingPeriod;
+  reversals?: Array<{
+    id: string;
+    reference: string;
+  }>;
   lines: Array<{
     id: string;
     accountId: string;

@@ -1524,7 +1524,9 @@ function buildInventoryView(
       countAction:
         count.status === "SUBMITTED"
           ? ("post" as const)
-          : ["DRAFT", "COUNTING"].includes(count.status)
+          : ["DRAFT", "COUNTING"].includes(count.status) &&
+              count.lines.length > 0 &&
+              count.lines.every((line) => line.physicalQty !== null && line.physicalQty !== undefined)
             ? ("submit" as const)
             : undefined,
       countId: count.id,
@@ -1776,7 +1778,9 @@ function buildMovements(
     countAction:
       count.status === "SUBMITTED"
         ? ("post" as const)
-        : ["DRAFT", "COUNTING"].includes(count.status)
+        : ["DRAFT", "COUNTING"].includes(count.status) &&
+            count.lines.length > 0 &&
+            count.lines.every((line) => line.physicalQty !== null && line.physicalQty !== undefined)
           ? ("submit" as const)
           : undefined,
     countId: count.id,

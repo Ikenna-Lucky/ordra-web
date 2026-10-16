@@ -1700,7 +1700,9 @@ function buildFinanceView(data: FinanceData | null) {
               line.amountMinor - line.matchedAmountMinor,
               statement.currencyCode,
             )}`,
-            canSuggest: line.amountMinor > line.matchedAmountMinor,
+            canSuggest:
+              statement.status !== "CANCELLED" &&
+              line.amountMinor > line.matchedAmountMinor,
             description:
               line.description ??
               line.externalReference ??
@@ -1709,7 +1711,11 @@ function buildFinanceView(data: FinanceData | null) {
               line.direction === "INFLOW" ? "Money in" : "Money out",
             id: line.id,
             matches: (line.matches ?? [])
-              .filter((match) => match.status === "ACCEPTED")
+              .filter(
+                (match) =>
+                  statement.status !== "CANCELLED" &&
+                  match.status === "ACCEPTED",
+              )
               .map((match) => ({
                 amount: formatMoney(match.amountMinor, statement.currencyCode),
                 id: match.id,
@@ -1748,7 +1754,9 @@ function buildFinanceView(data: FinanceData | null) {
       action:
         journal.status === "DRAFT"
           ? ("post" as const)
-          : journal.status === "POSTED" && journal.journalType === "MANUAL"
+          : journal.status === "POSTED" &&
+              journal.journalType === "MANUAL" &&
+              (journal.reversals?.length ?? 0) === 0
             ? ("reverse" as const)
             : undefined,
       amount: formatMoney(

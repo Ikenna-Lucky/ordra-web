@@ -109,8 +109,19 @@ export default function ReturnsPage() {
     }));
     setCreditNoteForm((current) => ({
       ...current,
-      invoiceId: current.invoiceId || viewData.invoiceOptions[0]?.value || "",
-      returnId: current.returnId || viewData.creditReturnOptions[0]?.value || "",
+      ...(() => {
+        const availableReturnIds = new Set(
+          viewData.creditReturnOptions.map((option) => option.value).filter(Boolean),
+        );
+        const returnId = availableReturnIds.has(current.returnId)
+          ? current.returnId
+          : (viewData.creditReturnOptions[1]?.value ?? "");
+        const invoices = eligibleInvoiceOptions(nextData, returnId);
+        const invoiceId = invoices.some((option) => option.value === current.invoiceId)
+          ? current.invoiceId
+          : (invoices[0]?.value ?? "");
+        return { invoiceId, returnId };
+      })(),
     }));
   }
 
@@ -147,7 +158,10 @@ export default function ReturnsPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildReturnsView(data), [data]);
+  const view = useMemo(
+    () => buildReturnsView(data, creditNoteForm.returnId),
+    [creditNoteForm.returnId, data],
+  );
 
   async function refreshReturns(accessToken: string) {
     const nextData = await loadReturnsData(accessToken);
@@ -175,6 +189,18 @@ export default function ReturnsPage() {
       return;
     }
 
+    const requestedQty = Number(returnForm.quantity);
+    if (
+      !Number.isFinite(requestedQty) ||
+      requestedQty <= 0 ||
+      requestedQty > selectedLine.remainingQty
+    ) {
+      setMessage(
+        `Enter a return quantity up to ${formatQty(selectedLine.remainingQty)} for this dispatch line.`,
+      );
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: "Create return",
@@ -195,7 +221,7 @@ export default function ReturnsPage() {
         lines: [
           {
             dispatchLineId: selectedLine.lineId,
-            requestedQty: Number(returnForm.quantity),
+            requestedQty,
           },
         ],
         reason: returnForm.reason.trim() || undefined,
@@ -239,6 +265,20 @@ export default function ReturnsPage() {
 
     const restockQty = Number(receiveReturnForm.restockQty);
     const writeOffQty = Number(receiveReturnForm.writeOffQty || 0);
+    const receivedQty = restockQty + writeOffQty;
+
+    if (
+      !Number.isFinite(receivedQty) ||
+      restockQty < 0 ||
+      writeOffQty < 0 ||
+      receivedQty <= 0 ||
+      receivedQty > selectedLine.remainingQty
+    ) {
+      setMessage(
+        `Restock and write-off must total no more than ${formatQty(selectedLine.remainingQty)} for this return line.`,
+      );
+      return;
+    }
 
     if (
       !(await confirm({
@@ -262,7 +302,7 @@ export default function ReturnsPage() {
         {
           lines: [
             {
-              receivedQty: restockQty + writeOffQty,
+              receivedQty,
               restockQty,
               returnLineId: selectedLine.lineId,
               writeOffQty,
@@ -297,6 +337,14 @@ export default function ReturnsPage() {
 
     if (!canManageFinance(data)) {
       setMessage("You need finance ledger permission to generate credit notes.");
+      return;
+    }
+
+    const eligibleInvoiceIds = new Set(
+      eligibleInvoiceOptions(data, creditNoteForm.returnId).map((option) => option.value),
+    );
+    if (!creditNoteForm.returnId || !eligibleInvoiceIds.has(creditNoteForm.invoiceId)) {
+      setMessage("Choose an inspected return and its linked invoice before generating credit.");
       return;
     }
 
@@ -594,12 +642,14 @@ export default function ReturnsPage() {
             <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
               <FormSelect
                 label="Return"
-                onChange={(value) =>
+                onChange={(value) => {
+                  const invoiceId = eligibleInvoiceOptions(data, value)[0]?.value ?? "";
                   setCreditNoteForm((current) => ({
                     ...current,
+                    invoiceId,
                     returnId: value,
-                  }))
-                }
+                  }));
+                }}
                 options={view.creditReturnOptions}
                 value={creditNoteForm.returnId}
               />
@@ -702,7 +752,7 @@ export default function ReturnsPage() {
   );
 }
 
-function buildReturnsView(data: ReturnsData | null) {
+function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "") {
   const permissions = data?.context.permissions ?? [];
   const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
   const canManageInventory = hasPermission(permissions, "inventory.manage");
@@ -710,16 +760,35 @@ function buildReturnsView(data: ReturnsData | null) {
     permissions,
     "sales.orders.manage",
   );
+  const requestedByDispatchLineId = new Map<string, number>();
+  for (const item of data?.returns ?? []) {
+    if (item.status === "CANCELLED") continue;
+    for (const line of item.lines) {
+      requestedByDispatchLineId.set(
+        line.sourceLineId,
+        (requestedByDispatchLineId.get(line.sourceLineId) ?? 0) + Number(line.requestedQty),
+      );
+    }
+  }
   const dispatchLineOptions = (data?.orders ?? []).flatMap((order) =>
     (order.dispatches ?? [])
       .filter((dispatch) => dispatch.status === "POSTED")
       .flatMap((dispatch) =>
-        dispatch.lines.map((line) => ({
-          dispatchId: dispatch.id,
-          label: `${dispatch.reference} - ${line.product.sku} (${formatQty(line.quantity)})`,
-          lineId: line.id,
-          value: `${dispatch.id}:${line.id}`,
-        })),
+        dispatch.lines
+          .map((line) => ({
+            dispatchId: dispatch.id,
+            line,
+            remainingQty:
+              Number(line.quantity) - (requestedByDispatchLineId.get(line.id) ?? 0),
+          }))
+          .filter((item) => item.remainingQty > 0)
+          .map(({ dispatchId, line, remainingQty }) => ({
+            dispatchId,
+            label: `${dispatch.reference} - ${line.product.sku} (${formatQty(remainingQty)} returnable)`,
+            lineId: line.id,
+            remainingQty,
+            value: `${dispatch.id}:${line.id}`,
+          })),
       ),
   );
   const dispatchLinesByKey = new Map(
@@ -731,8 +800,9 @@ function buildReturnsView(data: ReturnsData | null) {
       item.lines
         .filter((line) => Number(line.receivedQty) < Number(line.requestedQty))
         .map((line) => ({
-          label: `${item.reference} - ${line.product.sku} (${formatQty(line.requestedQty)} requested)`,
+          label: `${item.reference} - ${line.product.sku} (${formatQty(Number(line.requestedQty) - Number(line.receivedQty))} remaining)`,
           lineId: line.id,
+          remainingQty: Number(line.requestedQty) - Number(line.receivedQty),
           returnId: item.id,
           value: line.id,
         })),
@@ -743,18 +813,13 @@ function buildReturnsView(data: ReturnsData | null) {
   const creditReturnOptions = (data?.returns ?? [])
     .filter(
       (item) =>
-        ["INSPECTED", "RECEIVED"].includes(item.status) && !item.creditNote,
+        item.status === "INSPECTED" && !item.creditNote,
     )
     .map((item) => ({
       label: `${item.reference} - ${item.partner.name}`,
       value: item.id,
     }));
-  const invoiceOptions = (data?.invoices ?? [])
-    .filter((invoice) => invoice.status !== "CANCELLED")
-    .map((invoice) => ({
-      label: `${invoice.reference} - ${invoice.customer.name}`,
-      value: invoice.id,
-    }));
+  const invoiceOptions = eligibleInvoiceOptions(data, selectedCreditReturnId);
 
   return {
     canManageFinance,
@@ -813,6 +878,22 @@ function buildReturnsView(data: ReturnsData | null) {
     ],
     returnLinesById,
   };
+}
+
+function eligibleInvoiceOptions(data: ReturnsData | null, returnId: string) {
+  const selectedReturn = data?.returns.find((item) => item.id === returnId);
+  if (!selectedReturn || selectedReturn.status !== "INSPECTED") return [];
+
+  return (data?.invoices ?? [])
+    .filter(
+      (invoice) =>
+        invoice.dispatch.id === selectedReturn.sourceId &&
+        !["CANCELLED", "REVERSED"].includes(invoice.status),
+    )
+    .map((invoice) => ({
+      label: `${invoice.reference} - ${invoice.customer.name}`,
+      value: invoice.id,
+    }));
 }
 
 async function loadReturnsData(accessToken: string): Promise<ReturnsData> {

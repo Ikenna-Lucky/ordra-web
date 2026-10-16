@@ -12,6 +12,7 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
@@ -59,6 +60,7 @@ type CreditNoteForm = {
 
 export default function ReturnsPage() {
   const { confirm, confirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<ReturnsData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-credit-note"
@@ -183,6 +185,7 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-return");
     setMessage("");
 
@@ -198,7 +201,7 @@ export default function ReturnsPage() {
         reason: returnForm.reason.trim() || undefined,
         reference: returnForm.reference.trim().toUpperCase(),
       });
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setReturnForm((current) => ({
         ...current,
         quantity: "",
@@ -209,6 +212,7 @@ export default function ReturnsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Customer return could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -247,6 +251,7 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("receiving-return");
     setMessage("");
 
@@ -266,7 +271,7 @@ export default function ReturnsPage() {
           note: receiveReturnForm.note.trim() || undefined,
         },
       );
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setReceiveReturnForm((current) => ({
         ...current,
         note: "",
@@ -277,6 +282,7 @@ export default function ReturnsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Return could not be received."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -304,6 +310,7 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-credit-note");
     setMessage("");
 
@@ -318,7 +325,7 @@ export default function ReturnsPage() {
           reference: creditNoteForm.reference.trim().toUpperCase(),
         },
       );
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setCreditNoteForm((current) => ({
         ...current,
         reason: "",
@@ -328,6 +335,7 @@ export default function ReturnsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Credit note could not be generated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -356,16 +364,18 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("posting-credit-note");
     setMessage("");
 
     try {
       await ordraApi.postCreditNote(session.accessToken, creditNoteId);
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setMessage("Credit note posted.");
     } catch (error) {
       setMessage(errorMessage(error, "Credit note could not be posted."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -391,6 +401,7 @@ export default function ReturnsPage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div>
@@ -489,7 +500,7 @@ export default function ReturnsPage() {
               <button
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  formState !== "idle" ||
+                  (workflow.blocked || formState !== "idle") ||
                   !view.canManageSalesReturns ||
                   !returnForm.dispatchLineKey ||
                   !returnForm.reference.trim() ||
@@ -554,7 +565,7 @@ export default function ReturnsPage() {
               <button
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  formState !== "idle" ||
+                  (workflow.blocked || formState !== "idle") ||
                   !view.canManageInventory ||
                   !receiveReturnForm.returnLineId ||
                   Number(receiveReturnForm.restockQty) +
@@ -640,7 +651,7 @@ export default function ReturnsPage() {
             <button
               className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageFinance ||
                 !creditNoteForm.returnId ||
                 !creditNoteForm.invoiceId ||
@@ -671,7 +682,7 @@ export default function ReturnsPage() {
                     {note.canPost ? (
                       <button
                         className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle" || !view.canManageFinance}
+                        disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                         onClick={() => postCreditNote(note.id)}
                         type="button"
                       >

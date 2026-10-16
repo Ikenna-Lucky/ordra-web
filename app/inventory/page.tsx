@@ -19,6 +19,7 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
@@ -82,6 +83,7 @@ type QuarantineForm = {
 
 export default function InventoryPage() {
   const { confirm, confirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<InventoryData | null>(null);
   const [adjustmentForm, setAdjustmentForm] = useState<AdjustmentForm>({
     productId: "",
@@ -297,6 +299,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("posting-adjustment");
     setMessage("");
 
@@ -309,7 +312,7 @@ export default function InventoryPage() {
         sourceType: "manual_adjustment",
         warehouseId: adjustmentForm.warehouseId,
       });
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setAdjustmentForm((current) => ({
         ...current,
         quantityDelta: "",
@@ -319,6 +322,7 @@ export default function InventoryPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Stock adjustment could not be posted."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -336,6 +340,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-transfer");
     setMessage("");
 
@@ -352,7 +357,7 @@ export default function InventoryPage() {
         reference: transferForm.reference.trim().toUpperCase(),
         sourceWarehouseId: transferForm.sourceWarehouseId,
       });
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setTransferForm((current) => ({
         ...current,
         note: "",
@@ -363,6 +368,7 @@ export default function InventoryPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Stock transfer could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -397,6 +403,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(
       action === "dispatch" ? "dispatching-transfer" : "receiving-transfer",
     );
@@ -408,7 +415,7 @@ export default function InventoryPage() {
       } else {
         await ordraApi.receiveStockTransfer(session.accessToken, transferId);
       }
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setMessage(
         action === "dispatch" ? "Transfer dispatched." : "Transfer received.",
       );
@@ -417,6 +424,7 @@ export default function InventoryPage() {
         errorMessage(error, "Transfer action could not be completed."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -434,6 +442,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("starting-count");
     setMessage("");
 
@@ -443,7 +452,7 @@ export default function InventoryPage() {
         reference: stockCountForm.reference.trim().toUpperCase(),
         warehouseId: stockCountForm.warehouseId,
       });
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setStockCountForm((current) => ({
         ...current,
         lineId: count.lines[0]?.id ?? current.lineId,
@@ -455,6 +464,7 @@ export default function InventoryPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Stock count could not be opened."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -480,6 +490,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("recording-count");
     setMessage("");
 
@@ -493,7 +504,7 @@ export default function InventoryPage() {
           reason: stockCountForm.reason.trim() || undefined,
         },
       );
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setStockCountForm((current) => ({
         ...current,
         lineId: "",
@@ -504,6 +515,7 @@ export default function InventoryPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Count line could not be recorded."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -534,6 +546,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(action === "submit" ? "submitting-count" : "posting-count");
     setMessage("");
 
@@ -543,7 +556,7 @@ export default function InventoryPage() {
       } else {
         await ordraApi.postStockCount(session.accessToken, countId);
       }
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setMessage(
         action === "submit" ? "Stock count submitted." : "Stock count posted.",
       );
@@ -552,6 +565,7 @@ export default function InventoryPage() {
         errorMessage(error, "Stock count action could not be completed."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -585,6 +599,7 @@ export default function InventoryPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(
       action === "quarantine" ? "posting-quarantine" : "releasing-quarantine",
     );
@@ -604,7 +619,7 @@ export default function InventoryPage() {
       } else {
         await ordraApi.releaseQuarantinedStock(session.accessToken, body);
       }
-      await refreshInventory(session.accessToken);
+      await workflow.refresh(() => refreshInventory(session.accessToken));
       setQuarantineForm((current) => ({
         ...current,
         quantity: "1",
@@ -620,6 +635,7 @@ export default function InventoryPage() {
         errorMessage(error, "Quarantine action could not be completed."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -645,6 +661,7 @@ export default function InventoryPage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
@@ -717,7 +734,7 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageInventory ||
                 !adjustmentForm.productId ||
                 !adjustmentForm.warehouseId ||
@@ -793,7 +810,7 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageInventory ||
                 !transferForm.reference.trim() ||
                 !transferForm.productId ||
@@ -883,7 +900,7 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageInventory ||
                 !stockCountForm.reference.trim() ||
                 !stockCountForm.productId ||
@@ -967,7 +984,7 @@ export default function InventoryPage() {
             <button
               className="mt-[1.4rem] inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60 max-[980px]:mt-0"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageInventory ||
                 !stockCountForm.lineId ||
                 stockCountForm.physicalQty === "" ||
@@ -1039,7 +1056,7 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageInventory ||
                 !quarantineForm.productId ||
                 !quarantineForm.warehouseId ||
@@ -1053,7 +1070,7 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageInventory ||
                 !quarantineForm.productId ||
                 !quarantineForm.warehouseId ||
@@ -1183,7 +1200,7 @@ export default function InventoryPage() {
           items={view.movements}
           meta="Backend lists"
           onTransferAction={runTransferAction}
-          running={formState !== "idle" || !view.canManageInventory}
+          running={(workflow.blocked || formState !== "idle") || !view.canManageInventory}
           title="Movement records"
         />
         <MovementPanel
@@ -1191,7 +1208,7 @@ export default function InventoryPage() {
           items={view.countItems}
           meta={view.countMeta}
           onCountAction={runCountAction}
-          running={formState !== "idle" || !view.canManageInventory}
+          running={(workflow.blocked || formState !== "idle") || !view.canManageInventory}
           title="Count control"
           warm
         />

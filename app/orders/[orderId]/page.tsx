@@ -23,6 +23,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
@@ -49,6 +50,7 @@ type DetailData = {
 
 export default function OrderDetailPage() {
   const { confirm, confirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
   const [data, setData] = useState<DetailData | null>(null);
@@ -56,12 +58,12 @@ export default function OrderDetailPage() {
   const [actionState, setActionState] = useState<ActionState>("idle");
   const [message, setMessage] = useState("");
 
-  const loadOrder = useCallback(async () => {
+  const loadOrder = useCallback(async (afterAction = false) => {
     const session = readSession();
 
     if (!session) {
       setLoadState("signed-out");
-      return;
+      return false;
     }
 
     try {
@@ -73,13 +75,15 @@ export default function OrderDetailPage() {
       ]);
       setData({ context, exceptions, invoices, order: nextOrder });
       setLoadState("ready");
+      return true;
     } catch {
-      setLoadState("error");
+      if (!afterAction) setLoadState("error");
+      return false;
     }
   }, [orderId]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadOrder);
+    void Promise.resolve().then(() => loadOrder());
   }, [loadOrder]);
 
   const view = useMemo(() => buildOrderView(data), [data]);
@@ -109,12 +113,13 @@ export default function OrderDetailPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setActionState("running");
     setMessage("");
 
     try {
       await action(session.accessToken);
-      await loadOrder();
+      await workflow.refresh(() => loadOrder(true));
       setActionState("success");
       setMessage(`${label} completed.`);
     } catch (error) {
@@ -124,6 +129,8 @@ export default function OrderDetailPage() {
           ? error.message
           : `${label} could not be completed.`,
       );
+    } finally {
+      workflow.finish();
     }
   }
 
@@ -148,6 +155,7 @@ export default function OrderDetailPage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>
@@ -183,7 +191,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canSubmit ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={ArrowRight}
               label="Submit"
               onClick={() =>
@@ -195,7 +203,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canCancel ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={Ban}
               label="Cancel"
               tone="warning"
@@ -209,7 +217,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canApprove ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={ShieldCheck}
               label="Approve"
               onClick={() =>
@@ -224,7 +232,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canReturn ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={RotateCcw}
               label="Return"
               tone="secondary"
@@ -240,7 +248,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canReject ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={Ban}
               label="Reject"
               tone="warning"
@@ -256,7 +264,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canReserve ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={PackageCheck}
               label="Reserve"
               onClick={() =>
@@ -269,7 +277,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canDispatch ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={Truck}
               label="Dispatch"
               onClick={() =>
@@ -285,7 +293,7 @@ export default function OrderDetailPage() {
           ) : null}
           {view.canGenerateInvoice ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={ReceiptText}
               label="Generate invoice"
               onClick={() =>

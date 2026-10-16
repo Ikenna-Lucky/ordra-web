@@ -112,7 +112,7 @@ type PaymentForm = {
 type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
 
 export default function FinancePage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<FinanceData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-journal"
@@ -742,7 +742,7 @@ export default function FinancePage() {
   if (loadState === "loading") {
     return (
       <AppShell active="finance">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading finance close desk" />
       </AppShell>
     );
@@ -750,7 +750,7 @@ export default function FinancePage() {
 
   return (
     <AppShell active="finance">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Finance data could not be loaded from the backend." />
       ) : null}

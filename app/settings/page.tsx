@@ -353,7 +353,7 @@ const settingsPanels: Array<{
 ];
 
 export default function SettingsPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
   const [activePanel, setActivePanel] = useState<SettingsPanel>("workspace");
   const [data, setData] = useState<SettingsData | null>(null);
   const [loadState, setLoadState] = useState<
@@ -1851,7 +1851,7 @@ export default function SettingsPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="settings">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading workspace settings" />
       </AppShell>
     );
@@ -1859,7 +1859,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell active="settings">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Workspace settings could not be loaded from the backend." />
       ) : null}

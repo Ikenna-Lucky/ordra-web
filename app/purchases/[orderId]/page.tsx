@@ -47,7 +47,7 @@ type DetailData = {
 };
 
 export default function PurchaseOrderDetailPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
   const [data, setData] = useState<DetailData | null>(null);
@@ -129,7 +129,7 @@ export default function PurchaseOrderDetailPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="purchases">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading purchase order" />
       </AppShell>
     );
@@ -137,7 +137,7 @@ export default function PurchaseOrderDetailPage() {
 
   return (
     <AppShell active="purchases">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="This purchase order could not be loaded from the backend." />
       ) : null}

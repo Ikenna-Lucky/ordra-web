@@ -81,7 +81,7 @@ type QuarantineForm = {
 };
 
 export default function InventoryPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<InventoryData | null>(null);
   const [adjustmentForm, setAdjustmentForm] = useState<AdjustmentForm>({
     productId: "",
@@ -627,7 +627,7 @@ export default function InventoryPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="inventory">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading inventory controls" />
       </AppShell>
     );
@@ -635,7 +635,7 @@ export default function InventoryPage() {
 
   return (
     <AppShell active="inventory">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Inventory data could not be loaded from the backend." />
       ) : null}

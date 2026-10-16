@@ -58,7 +58,7 @@ type CreditNoteForm = {
 };
 
 export default function ReturnsPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
   const [data, setData] = useState<ReturnsData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-credit-note"
@@ -373,7 +373,7 @@ export default function ReturnsPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="returns">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading returns control" />
       </AppShell>
     );
@@ -381,7 +381,7 @@ export default function ReturnsPage() {
 
   return (
     <AppShell active="returns">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Returns data could not be loaded from the backend." />
       ) : null}

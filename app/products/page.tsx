@@ -14,6 +14,7 @@ import {
   Tags,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
@@ -98,6 +99,7 @@ const productTypeOptions = [
 ];
 
 export default function ProductsPage() {
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<ProductsData | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [formState, setFormState] = useState<
@@ -113,6 +115,7 @@ export default function ProductsPage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
   const [categoryForm, setCategoryForm] = useState<CategoryForm>({
     code: "",
     name: "",
@@ -241,6 +244,7 @@ export default function ProductsPage() {
       sku: product.sku,
     });
     setMessage("");
+    setMessageTone("warning");
   }
 
   function cancelEditProduct() {
@@ -262,8 +266,10 @@ export default function ProductsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("saving-product");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       const body = {
@@ -289,7 +295,7 @@ export default function ProductsPage() {
         await ordraApi.createMasterDataProduct(session.accessToken, body);
       }
 
-      await refreshProducts(session.accessToken);
+      await workflow.refresh(() => refreshProducts(session.accessToken));
       setEditingProductId(null);
       setProductForm((current) => ({
         ...current,
@@ -299,9 +305,12 @@ export default function ProductsPage() {
         sku: "",
       }));
       setMessage(editingProductId ? "Product updated." : "Product created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Product could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -314,19 +323,24 @@ export default function ProductsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("deactivating-product");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.deactivateMasterDataProduct(session.accessToken, productId);
-      await refreshProducts(session.accessToken);
+      await workflow.refresh(() => refreshProducts(session.accessToken));
       if (editingProductId === productId) {
         cancelEditProduct();
       }
       setMessage("Product deactivated.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Product could not be deactivated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -339,8 +353,10 @@ export default function ProductsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-unit");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.createMasterDataUnit(session.accessToken, {
@@ -348,12 +364,15 @@ export default function ProductsPage() {
         code: unitForm.code.trim().toUpperCase(),
         name: unitForm.name.trim(),
       });
-      await refreshProducts(session.accessToken);
+      await workflow.refresh(() => refreshProducts(session.accessToken));
       setUnitForm({ baseDimension: "quantity", code: "", name: "" });
       setMessage("Unit created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Unit could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -366,20 +385,25 @@ export default function ProductsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-category");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.createMasterDataProductCategory(session.accessToken, {
         code: categoryForm.code.trim().toUpperCase() || undefined,
         name: categoryForm.name.trim(),
       });
-      await refreshProducts(session.accessToken);
+      await workflow.refresh(() => refreshProducts(session.accessToken));
       setCategoryForm({ code: "", name: "" });
       setMessage("Product category created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Product category could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -392,8 +416,10 @@ export default function ProductsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-price-list");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       const priceList = await ordraApi.createMasterDataPriceList(
@@ -405,7 +431,7 @@ export default function ProductsPage() {
           name: priceListForm.name.trim(),
         },
       );
-      await refreshProducts(session.accessToken);
+      await workflow.refresh(() => refreshProducts(session.accessToken));
       setPriceListForm((current) => ({
         ...current,
         code: "",
@@ -417,9 +443,12 @@ export default function ProductsPage() {
         priceListId: priceList.id,
       }));
       setMessage("Price list created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Price list could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -432,8 +461,10 @@ export default function ProductsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-price-list-item");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.createMasterDataPriceListItem(
@@ -446,16 +477,19 @@ export default function ProductsPage() {
           unitPriceMinor: Math.round(Number(priceListItemForm.unitPrice) * 100),
         },
       );
-      await refreshProducts(session.accessToken);
+      await workflow.refresh(() => refreshProducts(session.accessToken));
       setPriceListItemForm((current) => ({
         ...current,
         effectiveTo: "",
         unitPrice: "",
       }));
       setMessage("Price list item added.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Price list item could not be added."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -470,7 +504,8 @@ export default function ProductsPage() {
         <Notice message="Sign in to load products, stock availability, tax codes, and product readiness." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {workflow.notice}
 
       <section className="grid grid-cols-[minmax(320px,0.38fr)_minmax(0,0.62fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -617,7 +652,7 @@ export default function ProductsPage() {
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  formState !== "idle" ||
+                  workflow.blocked || formState !== "idle" ||
                   !productForm.sku.trim() ||
                   !productForm.name.trim() ||
                   !productForm.baseUnitId
@@ -791,7 +826,7 @@ export default function ProductsPage() {
                     {product.raw.isActive ? (
                       <button
                         className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle"}
+                        disabled={workflow.blocked || formState !== "idle"}
                         onClick={() => deactivateProduct(product.id)}
                         type="button"
                       >
@@ -867,7 +902,7 @@ export default function ProductsPage() {
                   <button
                     className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
-                      formState !== "idle" ||
+                      workflow.blocked || formState !== "idle" ||
                       !unitForm.code.trim() ||
                       !unitForm.name.trim()
                     }
@@ -901,7 +936,7 @@ export default function ProductsPage() {
                   />
                   <button
                     className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={formState !== "idle" || !categoryForm.name.trim()}
+                    disabled={workflow.blocked || formState !== "idle" || !categoryForm.name.trim()}
                     onClick={createCategory}
                     type="button"
                   >
@@ -971,7 +1006,7 @@ export default function ProductsPage() {
                 <button
                   className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={
-                    formState !== "idle" ||
+                    workflow.blocked || formState !== "idle" ||
                     !priceListForm.code.trim() ||
                     !priceListForm.name.trim()
                   }
@@ -1056,7 +1091,7 @@ export default function ProductsPage() {
                 <button
                   className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={
-                    formState !== "idle" ||
+                    workflow.blocked || formState !== "idle" ||
                     !priceListItemForm.priceListId ||
                     !priceListItemForm.productId ||
                     Number(priceListItemForm.unitPrice) < 0 ||

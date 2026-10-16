@@ -9,6 +9,7 @@ import {
   ReceiptText,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
@@ -54,6 +55,7 @@ type SavedReportForm = {
 };
 
 export default function ReportsPage() {
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<ReportsData | null>(null);
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
   const [formState, setFormState] = useState<
@@ -67,6 +69,7 @@ export default function ReportsPage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
   const [reportForm, setReportForm] = useState<SavedReportForm>({
     isShared: true,
     name: "",
@@ -148,8 +151,10 @@ export default function ReportsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(editingReportId ? "updating-report" : "saving-report");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       const body = {
@@ -168,12 +173,15 @@ export default function ReportsPage() {
       } else {
         await ordraApi.createSavedReport(session.accessToken, body);
       }
-      await refreshReports(session.accessToken);
+      await workflow.refresh(() => refreshReports(session.accessToken));
       resetReportForm();
       setMessage(editingReportId ? "Saved report updated." : "Saved report created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Saved report could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -186,19 +194,24 @@ export default function ReportsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("archiving");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.archiveSavedReport(session.accessToken, reportId);
-      await refreshReports(session.accessToken);
+      await workflow.refresh(() => refreshReports(session.accessToken));
       if (editingReportId === reportId) {
         resetReportForm();
       }
       setMessage("Saved report archived.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Saved report could not be archived."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -211,18 +224,23 @@ export default function ReportsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("requesting-snapshot");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.requestReportSnapshot(session.accessToken, reportId, {
         filters: {},
       });
-      await refreshReports(session.accessToken);
+      await workflow.refresh(() => refreshReports(session.accessToken));
       setMessage("Report snapshot queued.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Report snapshot could not be queued."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -237,7 +255,8 @@ export default function ReportsPage() {
         <Notice message="Sign in to load report summaries, ledger balances, exceptions, and workload readiness." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -396,7 +415,7 @@ export default function ReportsPage() {
             </label>
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={formState !== "idle" || !reportForm.name.trim()}
+              disabled={workflow.blocked || formState !== "idle" || !reportForm.name.trim()}
               onClick={saveReport}
               type="button"
             >
@@ -435,7 +454,7 @@ export default function ReportsPage() {
                   <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
                     <button
                       className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle"}
+                      disabled={workflow.blocked || formState !== "idle"}
                       onClick={() => editReport(report.raw)}
                       type="button"
                     >
@@ -443,7 +462,7 @@ export default function ReportsPage() {
                     </button>
                     <button
                       className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle"}
+                      disabled={workflow.blocked || formState !== "idle"}
                       onClick={() => requestSnapshot(report.id)}
                       type="button"
                     >
@@ -451,7 +470,7 @@ export default function ReportsPage() {
                     </button>
                     <button
                       className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle"}
+                      disabled={workflow.blocked || formState !== "idle"}
                       onClick={() => archiveReport(report.id)}
                       type="button"
                     >

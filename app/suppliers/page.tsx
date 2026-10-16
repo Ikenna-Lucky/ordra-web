@@ -16,6 +16,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
@@ -71,6 +72,7 @@ const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
 ];
 
 export default function SuppliersPage() {
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<SuppliersData | null>(null);
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const [formState, setFormState] = useState<
@@ -94,6 +96,7 @@ export default function SuppliersPage() {
   });
   const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>("all");
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
   const [supplierQuery, setSupplierQuery] = useState("");
 
   function applySuppliersData(loadedData: SuppliersData) {
@@ -175,6 +178,7 @@ export default function SuppliersPage() {
       taxIdentifier: supplier.taxIdentifier ?? "",
     });
     setMessage("");
+    setMessageTone("warning");
   }
 
   function cancelEditSupplier() {
@@ -201,8 +205,10 @@ export default function SuppliersPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("saving-supplier");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       const body = {
@@ -229,7 +235,7 @@ export default function SuppliersPage() {
         await ordraApi.createMasterDataSupplier(session.accessToken, body);
       }
 
-      await refreshSuppliers(session.accessToken);
+      await workflow.refresh(() => refreshSuppliers(session.accessToken));
       setEditingSupplierId(null);
       setSupplierForm((current) => ({
         ...current,
@@ -244,9 +250,12 @@ export default function SuppliersPage() {
         taxIdentifier: "",
       }));
       setMessage(editingSupplierId ? "Supplier updated." : "Supplier created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Supplier could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -259,19 +268,24 @@ export default function SuppliersPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("deactivating-supplier");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.deactivateMasterDataSupplier(session.accessToken, supplierId);
-      await refreshSuppliers(session.accessToken);
+      await workflow.refresh(() => refreshSuppliers(session.accessToken));
       if (editingSupplierId === supplierId) {
         cancelEditSupplier();
       }
       setMessage("Supplier deactivated.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Supplier could not be deactivated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -286,7 +300,8 @@ export default function SuppliersPage() {
         <Notice message="Sign in to load suppliers, payables, purchase orders, bills, and payments." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -370,7 +385,7 @@ export default function SuppliersPage() {
             ) : null}
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={formState !== "idle" || !supplierForm.name.trim()}
+              disabled={workflow.blocked || formState !== "idle" || !supplierForm.name.trim()}
               onClick={saveSupplier}
               type="button"
             >
@@ -552,7 +567,7 @@ export default function SuppliersPage() {
                     {supplier.raw.isActive ? (
                       <button
                         className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle"}
+                        disabled={workflow.blocked || formState !== "idle"}
                         onClick={() => deactivateSupplier(supplier.id)}
                         type="button"
                       >

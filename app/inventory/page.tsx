@@ -1325,7 +1325,7 @@ function MovementPanel({
       </div>
 
       {items.length > 0 ? (
-        <div className="grid gap-4">
+        <div tabIndex={0} role="region" aria-label={title} className="grid max-h-[640px] gap-4 overflow-y-auto p-1 focus-visible:outline-2">
           {items.map(
             ({
               action,
@@ -1520,7 +1520,7 @@ function buildInventoryView(
           })),
         ),
     ],
-    countItems: activeCounts.slice(0, 5).map((count) => ({
+    countItems: activeCounts.map((count) => ({
       countAction:
         count.status === "SUBMITTED"
           ? ("post" as const)
@@ -1638,7 +1638,7 @@ function buildInventoryView(
       data === null
         ? "Waiting for data"
         : `${visibleStockRows.length} of ${availability.length} balances`,
-    stockRows: visibleStockRows.slice(0, 9).map((row) => ({
+    stockRows: visibleStockRows.map((row) => ({
       available: formatQuantity(row.availableQty),
       id: row.id,
       location: `${row.warehouse.name} (${row.warehouse.code})`,
@@ -1755,13 +1755,13 @@ function buildMovements(
   transfers: InventoryTransfer[],
   counts: InventoryStockCount[],
 ) {
-  const reservationItems = reservations.slice(0, 2).map((reservation) => ({
+  const reservationItems = reservations.map((reservation) => ({
     detail: `${reservation.product.sku} at ${reservation.warehouse.code}`,
     id: `reservation-${reservation.id}`,
     meta: formatQuantity(remainingReservationQty(reservation)),
     title: `Reservation ${humanize(reservation.status)}`,
   }));
-  const transferItems = transfers.slice(0, 3).map((transfer) => ({
+  const transferItems = transfers.map((transfer) => ({
     action:
       transfer.status === "REQUESTED"
         ? ("dispatch" as const)
@@ -1774,7 +1774,7 @@ function buildMovements(
     title: `Transfer ${humanize(transfer.status)}`,
     transferId: transfer.id,
   }));
-  const countItems = counts.slice(0, 2).map((count) => ({
+  const countItems = counts.map((count) => ({
     countAction:
       count.status === "SUBMITTED"
         ? ("post" as const)
@@ -1790,7 +1790,7 @@ function buildMovements(
     title: `Count ${humanize(count.status)}`,
   }));
 
-  return [...reservationItems, ...transferItems, ...countItems].slice(0, 6);
+  return [...transferItems, ...countItems, ...reservationItems];
 }
 
 function stockState(

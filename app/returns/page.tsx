@@ -717,7 +717,7 @@ export default function ReturnsPage() {
           </div>
 
           {view.creditNoteRows.length > 0 ? (
-            <div className="grid gap-2">
+            <div tabIndex={0} role="region" aria-label="Credit notes" className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
               {view.creditNoteRows.map((note) => (
                 <div
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[620px]:grid-cols-1"
@@ -825,7 +825,7 @@ function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "")
     canManageFinance,
     canManageInventory,
     canManageSalesReturns,
-    creditNoteRows: (data?.creditNotes ?? []).slice(0, 7).map((note) => ({
+    creditNoteRows: (data?.creditNotes ?? []).map((note) => ({
       amount: formatMoney(note.grandTotalMinor, note.currencyCode),
       canPost: note.status === "DRAFT",
       id: note.id,

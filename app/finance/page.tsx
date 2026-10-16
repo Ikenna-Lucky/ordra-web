@@ -1101,7 +1101,7 @@ export default function FinancePage() {
 
           {view.queue.length > 0 ? (
             <div className="grid gap-3">
-              <div className="grid gap-2">
+              <div tabIndex={0} role="region" aria-label="Finance work queue" className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
                 {view.queue.map((item) => (
                   <div
                     className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
@@ -1414,7 +1414,7 @@ export default function FinancePage() {
           </div>
 
           {view.bankStatements.length > 0 ? (
-            <div className="grid gap-3">
+            <div tabIndex={0} role="region" aria-label="Bank statements" className="grid max-h-[640px] gap-3 overflow-y-auto p-1 focus-visible:outline-2">
               {view.bankStatements.map((statement) => (
                 <div
                   className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
@@ -1669,7 +1669,6 @@ function buildFinanceView(data: FinanceData | null) {
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
     canManageFinance,
     bankStatements: (data?.bankStatements ?? [])
-      .slice(0, 3)
       .map((statement) => ({
         bank: statement.bankAccount.bankName ?? statement.bankAccount.name,
         closing:
@@ -1694,7 +1693,6 @@ function buildFinanceView(data: FinanceData | null) {
               line.status !== "MATCHED" ||
               (line.matches ?? []).some((match) => match.status === "ACCEPTED"),
           )
-          .slice(0, 4)
           .map((line) => ({
             amount: `${formatMoney(
               line.amountMinor - line.matchedAmountMinor,
@@ -1750,7 +1748,7 @@ function buildFinanceView(data: FinanceData | null) {
     closePeriodMeta: `${openPeriods}/${data?.usage.finance.lockedAccountingPeriods ?? 0}`,
     closeReviews,
     closeSeverity,
-    ledgerRows: (data?.journals ?? []).slice(0, 6).map((journal) => ({
+    ledgerRows: (data?.journals ?? []).map((journal) => ({
       action:
         journal.status === "DRAFT"
           ? ("post" as const)
@@ -1807,7 +1805,6 @@ function buildFinanceView(data: FinanceData | null) {
     payableBuckets: agingBuckets(data?.payables, currency),
     openPeriodRows: (data?.periods ?? [])
       .filter((period) => ["OPEN", "REOPENED"].includes(period.status))
-      .slice(0, 3)
       .map((period) => ({
         id: period.id,
         name: period.name,
@@ -1877,7 +1874,7 @@ function buildFinanceView(data: FinanceData | null) {
           reference: bill.reference,
           type: "Supplier payment",
         })),
-    ].slice(0, 7),
+    ],
     receivableBuckets: agingBuckets(data?.receivables, currency),
     totalCredits: formatMoney(
       data?.trialBalance.totalCreditMinor ?? 0,
@@ -1956,7 +1953,7 @@ function ActivityPanel({
         {title}
       </h2>
       {rows.length > 0 ? (
-        <div className="grid gap-2">
+        <div tabIndex={0} role="region" aria-label={title} className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
           {rows.map((row) => (
             <div
               className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"

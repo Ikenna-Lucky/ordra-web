@@ -442,7 +442,7 @@ function buildPurchasesView(data: PurchasesData | null) {
       },
     ],
     orderMeta: data === null ? "Waiting for data" : `${orders.length} orders`,
-    orders: orders.slice(0, 6).map((order) => ({
+    orders: orders.map((order) => ({
       id: order.id,
       reference: order.reference,
       stateLabel: purchaseStateLabel(order),

@@ -1765,7 +1765,7 @@ function buildMovements(
     action:
       transfer.status === "REQUESTED"
         ? ("dispatch" as const)
-        : transfer.status === "DISPATCHED"
+        : ["DISPATCHED", "PARTIALLY_RECEIVED"].includes(transfer.status)
           ? ("receive" as const)
           : undefined,
     detail: `${transfer.sourceWarehouse.code} to ${transfer.destinationWarehouse.code}`,

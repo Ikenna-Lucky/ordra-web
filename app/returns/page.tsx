@@ -401,6 +401,11 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!data?.creditNotes.some((note) => note.id === creditNoteId && note.status === "DRAFT")) {
+      setMessage("Only draft credit notes can be posted. Refresh the return records before continuing.");
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: "Post credit note",

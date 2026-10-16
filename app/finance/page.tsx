@@ -379,6 +379,11 @@ export default function FinancePage() {
       return;
     }
 
+    if (!view.ledgerRows.some((row) => row.journalId === journalId && row.action === action)) {
+      setMessage("This journal is not eligible for that action. Refresh its status before continuing.");
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: action === "post" ? "Post journal" : "Reverse journal",
@@ -439,6 +444,11 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage("You need finance ledger permission to work this finance queue.");
+      return;
+    }
+
+    if (!view.queue.some((row) => row.id === item.id && row.action === item.action)) {
+      setMessage("This document is no longer eligible for that action. Refresh the finance queue.");
       return;
     }
 
@@ -1750,7 +1760,8 @@ function buildFinanceView(data: FinanceData | null) {
     closeSeverity,
     ledgerRows: (data?.journals ?? []).map((journal) => ({
       action:
-        journal.status === "DRAFT"
+        journal.status === "DRAFT" &&
+        ["OPEN", "REOPENED"].includes(journal.period.status)
           ? ("post" as const)
           : journal.status === "POSTED" &&
               journal.journalType === "MANUAL" &&
@@ -1812,7 +1823,7 @@ function buildFinanceView(data: FinanceData | null) {
       })),
     queue: [
       ...(data?.salesInvoices ?? [])
-        .filter((invoice) => invoice.status !== "POSTED")
+        .filter((invoice) => invoice.status === "DRAFT")
         .map((invoice) => ({
           action: "post-invoice" as const,
           actionLabel: "Post",
@@ -1845,7 +1856,7 @@ function buildFinanceView(data: FinanceData | null) {
           type: "Customer payment",
         })),
       ...(data?.bills ?? [])
-        .filter((bill) => bill.status !== "POSTED")
+        .filter((bill) => bill.status === "DRAFT")
         .map((bill) => ({
           action: "post-bill" as const,
           actionLabel: "Post",

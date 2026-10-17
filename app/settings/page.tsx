@@ -42,6 +42,7 @@ import {
   NotificationItem,
   NotificationPreference,
   PlatformSubscriptionInvoice,
+  PostingAccountReadiness,
   PurchaseOrder,
   RetentionPolicy,
   SalesInvoice,
@@ -68,6 +69,7 @@ type SettingsData = {
   health: TenantHealthSummary;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
+  postingAccountReadiness: PostingAccountReadiness[];
   currentSubscription: TenantSubscription | null;
   members: IdentityMember[];
   notifications: NotificationItem[];
@@ -2945,6 +2947,59 @@ function FinanceSetupPanel({
     <PanelShell kicker={view.financeSetupMeta} title="Finance master setup">
       <div className="grid gap-4">
         <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+            Posting account readiness
+          </h3>
+          <p className="mt-2 mb-4 text-sm leading-relaxed text-[var(--muted)]">
+            Ordra currently uses these account codes when it posts bills, invoices,
+            payments and credit notes. Set up the accounts you plan to use before
+            posting. Conditional accounts are needed only for the listed workflow.
+          </p>
+          <div className="grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
+            {view.postingAccountRows.map((account) => (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf1] p-3"
+                key={account.code}
+              >
+                <div className="min-w-0">
+                  <strong className="block text-sm">
+                    {account.code} · {account.name}
+                  </strong>
+                  <span className="block text-xs text-[var(--muted)]">
+                    {account.accountType} · {account.usedFor}
+                    {account.conditional ? " · When applicable" : ""}
+                  </span>
+                </div>
+                {account.status === "MISSING" && view.canManageMasterData ? (
+                  <button
+                    className="min-h-9 rounded-md border border-[var(--green-dark)] px-3 text-xs font-bold text-[var(--green-dark)]"
+                    disabled={formState !== "idle"}
+                    onClick={() => {
+                      setFinanceSetupForm((current) => ({
+                        ...current,
+                        accountCode: account.code,
+                        accountName: account.name,
+                        accountType: account.accountType,
+                      }));
+                      document.getElementById("chart-account-form")?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    type="button"
+                  >
+                    Set up
+                  </button>
+                ) : (
+                  <span className={`text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber)]"}`}>
+                    {account.status === "READY" ? "Ready" : humanize(account.status)}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 mb-0 text-xs text-[var(--muted)]">
+            A bank account used for payments must also have an active posting ledger linked to it.
+          </p>
+        </article>
+        <article id="chart-account-form" className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Chart account
@@ -4449,6 +4504,7 @@ function buildSettingsView(data: SettingsData | null) {
       detail: `${account.accountType} / ${account.isPosting ? "Posting" : "Header"}`,
       name: account.name,
     })),
+    postingAccountRows: data?.postingAccountReadiness ?? [],
     documentMeta: `${data?.documentTemplates.length ?? 0} templates / ${data?.documentRenders.length ?? 0} renders`,
     documentRenderRows: (data?.documentRenders ?? []).slice(0, 5).map((render) => ({
       createdAt: formatDateTime(render.createdAt),
@@ -4789,6 +4845,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     roles,
     permissions,
     chartAccounts,
+    postingAccountReadiness,
     taxCodes,
     bankAccounts,
     documentTemplates,
@@ -4815,6 +4872,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     ordraApi.accessRoles(accessToken),
     ordraApi.accessPermissions(accessToken),
     ordraApi.masterDataChartAccounts(accessToken),
+    ordraApi.postingAccountReadiness(accessToken),
     ordraApi.masterDataTaxCodes(accessToken),
     ordraApi.masterDataBankAccounts(accessToken),
     ordraApi.documentTemplates(accessToken),
@@ -4843,6 +4901,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
   return {
     bankAccounts,
     chartAccounts,
+    postingAccountReadiness,
     context,
     creditNotes,
     currentSubscription,

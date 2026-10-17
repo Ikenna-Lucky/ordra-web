@@ -474,6 +474,15 @@ export type MasterDataChartAccount = {
   } | null;
 };
 
+export type PostingAccountReadiness = {
+  code: string;
+  name: string;
+  accountType: "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
+  usedFor: string;
+  conditional: boolean;
+  status: "READY" | "MISSING" | "INACTIVE" | "NOT_POSTING" | "WRONG_TYPE";
+};
+
 export type MasterDataBankAccount = {
   id: string;
   name: string;
@@ -2570,6 +2579,8 @@ export const ordraApi = {
       accessToken,
       query,
     }),
+  postingAccountReadiness: (accessToken: string) =>
+    apiFetch<PostingAccountReadiness[]>("/finance/setup/posting-accounts", { accessToken }),
   accountingPeriods: (accessToken: string) =>
     apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),
   createAccountingPeriod: (

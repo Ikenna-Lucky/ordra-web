@@ -56,6 +56,7 @@ export default function PurchaseOrderDetailPage() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [actionState, setActionState] = useState<ActionState>("idle");
   const [message, setMessage] = useState("");
+  const [decisionNote, setDecisionNote] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({});
   const [receiptReference, setReceiptReference] = useState("");
@@ -139,7 +140,9 @@ export default function PurchaseOrderDetailPage() {
       confirmation &&
       !(await confirm({
         confirmLabel: label,
-        description: confirmation,
+        description: ["Approve", "Return", "Reject"].includes(label) && decisionNote.trim()
+          ? `${confirmation} Decision note: ${decisionNote.trim()}`
+          : confirmation,
         title: `${label} purchase order`,
         tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
       }))
@@ -153,6 +156,7 @@ export default function PurchaseOrderDetailPage() {
 
     try {
       await action(session.accessToken);
+      if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
       await workflow.refresh(() => loadOrder(true));
       setActionState("success");
       setMessage(`${label} completed.`);
@@ -190,6 +194,25 @@ export default function PurchaseOrderDetailPage() {
 
       {message ? <OperationFeedback message={message} /> : null}
       {workflow.notice}
+      {view.canApprove || view.canReturn || view.canReject ? (
+        <section aria-label="Approval decision note" className="rounded-[14px] border border-[var(--line)] bg-[#fffaf1] p-5">
+          <label className="grid gap-2 text-sm font-semibold">
+            Decision note (optional)
+            <textarea
+              value={decisionNote}
+              maxLength={500}
+              rows={3}
+              disabled={workflow.blocked || actionState === "running"}
+              onChange={(event) => setDecisionNote(event.target.value)}
+              aria-describedby="decision-note-help"
+              className="w-full rounded-md border border-[var(--line)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)] disabled:opacity-60"
+            />
+          </label>
+          <p id="decision-note-help" className="mt-2 mb-0 text-sm text-[var(--muted)]">
+            Explain your approval, rejection or requested changes. This note is saved with your decision. {decisionNote.length}/500 characters.
+          </p>
+        </section>
+      ) : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>
@@ -257,7 +280,7 @@ export default function PurchaseOrderDetailPage() {
               onClick={() =>
                 runAction("Approve", (accessToken) =>
                   ordraApi.approvePurchaseOrder(accessToken, orderId, {
-                    decisionNote: "Approved from Ordra workspace.",
+                    decisionNote: decisionNote.trim() || undefined,
                   }),
                   `Approve ${view.reference}? Warehouse receiving can follow after this.`,
                 )
@@ -273,7 +296,7 @@ export default function PurchaseOrderDetailPage() {
               onClick={() =>
                 runAction("Return", (accessToken) =>
                   ordraApi.returnPurchaseOrder(accessToken, orderId, {
-                    decisionNote: "Returned for changes from Ordra workspace.",
+                    decisionNote: decisionNote.trim() || undefined,
                   }),
                   `Return ${view.reference} for changes? The buyer will need to revise it.`,
                 )
@@ -289,7 +312,7 @@ export default function PurchaseOrderDetailPage() {
               onClick={() =>
                 runAction("Reject", (accessToken) =>
                   ordraApi.rejectPurchaseOrder(accessToken, orderId, {
-                    decisionNote: "Rejected from Ordra workspace.",
+                    decisionNote: decisionNote.trim() || undefined,
                   }),
                   `Reject ${view.reference}? This records a negative approval decision.`,
                 )

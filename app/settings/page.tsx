@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
@@ -353,7 +354,8 @@ const settingsPanels: Array<{
 ];
 
 export default function SettingsPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
   const [activePanel, setActivePanel] = useState<SettingsPanel>("workspace");
   const [data, setData] = useState<SettingsData | null>(null);
   const [loadState, setLoadState] = useState<
@@ -541,8 +543,8 @@ export default function SettingsPage() {
     return false;
   }
 
-  async function refreshSettings(accessToken: string) {
-    const settings = await loadSettings(accessToken);
+  async function refreshSettings(accessToken: string, requireBilling = false) {
+    const settings = await loadSettings(accessToken, requireBilling);
     applyLoadedSettings(settings);
     setLoadState("ready");
   }
@@ -564,6 +566,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("saving-market");
     setMessage("");
 
@@ -578,11 +581,12 @@ export default function SettingsPage() {
         taxLabel: marketForm.taxLabel.trim(),
         timezone: marketForm.timezone.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Market settings saved.");
     } catch (error) {
       setMessage(errorMessage(error, "Market settings could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -604,6 +608,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-branch");
     setMessage("");
 
@@ -612,7 +617,7 @@ export default function SettingsPage() {
         code: structureForm.branchCode.trim().toUpperCase(),
         name: structureForm.branchName.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setStructureForm((current) => ({
         ...current,
         branchCode: "",
@@ -622,6 +627,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Branch could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -648,6 +654,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("updating-branch");
     setMessage("");
 
@@ -656,12 +663,13 @@ export default function SettingsPage() {
         code: structureForm.branchCode.trim().toUpperCase(),
         name: structureForm.branchName.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
       setMessage("Branch updated.");
     } catch (error) {
       setMessage(errorMessage(error, "Branch could not be updated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -683,6 +691,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-warehouse");
     setMessage("");
 
@@ -692,7 +701,7 @@ export default function SettingsPage() {
         code: structureForm.warehouseCode.trim().toUpperCase(),
         name: structureForm.warehouseName.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setStructureForm((current) => ({
         ...current,
         warehouseCode: "",
@@ -702,6 +711,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Warehouse could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -728,6 +738,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("updating-warehouse");
     setMessage("");
 
@@ -741,12 +752,13 @@ export default function SettingsPage() {
           name: structureForm.warehouseName.trim(),
         },
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
       setMessage("Warehouse updated.");
     } catch (error) {
       setMessage(errorMessage(error, "Warehouse could not be updated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -808,6 +820,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(
       row.kind === "Branch" ? "deactivating-branch" : "deactivating-warehouse",
     );
@@ -820,12 +833,13 @@ export default function SettingsPage() {
         await ordraApi.deactivateTenantWarehouse(session.accessToken, row.id);
       }
 
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
       setMessage(`${row.kind} deactivated.`);
     } catch (error) {
       setMessage(errorMessage(error, `${row.kind} could not be deactivated.`));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -847,6 +861,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-account");
     setMessage("");
 
@@ -857,7 +872,7 @@ export default function SettingsPage() {
         isPosting: true,
         name: financeSetupForm.accountName.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setFinanceSetupForm((current) => ({
         ...current,
         accountCode: "",
@@ -867,6 +882,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Chart account could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -888,6 +904,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-tax-code");
     setMessage("");
 
@@ -901,7 +918,7 @@ export default function SettingsPage() {
         ),
         taxType: financeSetupForm.taxType,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setFinanceSetupForm((current) => ({
         ...current,
         taxCode: "",
@@ -912,6 +929,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Tax code could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -933,6 +951,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-bank-account");
     setMessage("");
 
@@ -946,7 +965,7 @@ export default function SettingsPage() {
         ledgerAccountId: financeSetupForm.bankLedgerAccountId || undefined,
         name: financeSetupForm.bankName.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setFinanceSetupForm((current) => ({
         ...current,
         bankAccountNumberMasked: "",
@@ -957,6 +976,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Bank account could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -997,6 +1017,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(
       editingTemplateId ? "updating-document-template" : "creating-document-template",
     );
@@ -1022,7 +1043,7 @@ export default function SettingsPage() {
       } else {
         await ordraApi.createDocumentTemplate(session.accessToken, body);
       }
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       resetDocumentTemplateForm();
       setMessage(
         editingTemplateId
@@ -1032,6 +1053,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Document template could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1064,12 +1086,13 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("archiving-document-template");
     setMessage("");
 
     try {
       await ordraApi.archiveDocumentTemplate(session.accessToken, templateId);
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       if (editingTemplateId === templateId) {
         resetDocumentTemplateForm();
       }
@@ -1079,6 +1102,7 @@ export default function SettingsPage() {
         errorMessage(error, "Document template could not be archived."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1100,6 +1124,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("requesting-document-render");
     setMessage("");
 
@@ -1108,12 +1133,13 @@ export default function SettingsPage() {
         entityId: documentRenderForm.entityId.trim(),
         entityType: documentRenderForm.entityType,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setDocumentRenderForm((current) => ({ ...current, entityId: "" }));
       setMessage("Document render queued.");
     } catch (error) {
       setMessage(errorMessage(error, "Document render could not be queued."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1145,6 +1171,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("requesting-tenant-export");
     setMessage("");
 
@@ -1153,12 +1180,13 @@ export default function SettingsPage() {
         includeFiles: tenantExportForm.includeFiles,
         reason: tenantExportForm.reason.trim() || undefined,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setTenantExportForm(emptyTenantExportForm);
       setMessage("Tenant export queued.");
     } catch (error) {
       setMessage(errorMessage(error, "Tenant export could not be queued."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1191,6 +1219,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-support-grant");
     setMessage("");
 
@@ -1201,7 +1230,7 @@ export default function SettingsPage() {
         supportOperatorEmail:
           supportAccessForm.supportOperatorEmail.trim() || undefined,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setSupportAccessForm(emptySupportAccessForm);
       setMessage("Support access grant created.");
     } catch (error) {
@@ -1209,6 +1238,7 @@ export default function SettingsPage() {
         errorMessage(error, "Support access grant could not be created."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1241,6 +1271,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("revoking-support-grant");
     setMessage("");
 
@@ -1248,13 +1279,14 @@ export default function SettingsPage() {
       await ordraApi.revokeSupportAccessGrant(session.accessToken, grantId, {
         reason: "Revoked from operations settings.",
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Support access grant revoked.");
     } catch (error) {
       setMessage(
         errorMessage(error, "Support access grant could not be revoked."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1286,6 +1318,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("saving-retention-policy");
     setMessage("");
 
@@ -1297,12 +1330,13 @@ export default function SettingsPage() {
         retainForDays: Number(retentionForm.retainForDays),
         subject: retentionForm.subject,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setRetentionForm((current) => ({ ...current, notes: "" }));
       setMessage("Retention policy saved.");
     } catch (error) {
       setMessage(errorMessage(error, "Retention policy could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1324,6 +1358,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("saving-notification-preference");
     setMessage("");
 
@@ -1333,13 +1368,14 @@ export default function SettingsPage() {
         inAppEnabled: notificationPreferenceForm.inAppEnabled,
         notificationType: notificationPreferenceForm.notificationType,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Notification preference saved.");
     } catch (error) {
       setMessage(
         errorMessage(error, "Notification preference could not be saved."),
       );
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1361,16 +1397,18 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("marking-notification");
     setMessage("");
 
     try {
       await ordraApi.markNotificationRead(session.accessToken, notificationId);
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Notification marked read.");
     } catch (error) {
       setMessage(errorMessage(error, "Notification could not be marked read."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1392,16 +1430,18 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("marking-notification");
     setMessage("");
 
     try {
       await ordraApi.markAllNotificationsRead(session.accessToken);
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("All notifications marked read.");
     } catch (error) {
       setMessage(errorMessage(error, "Notifications could not be marked read."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1423,6 +1463,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("requesting-email-dispatch");
     setMessage("");
 
@@ -1434,12 +1475,13 @@ export default function SettingsPage() {
         recipientEmail: emailDispatchForm.recipientEmail.trim(),
         subject: emailDispatchForm.subject.trim(),
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setEmailDispatchForm(emptyEmailDispatchForm);
       setMessage("Email dispatch queued.");
     } catch (error) {
       setMessage(errorMessage(error, "Email dispatch could not be queued."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1461,6 +1503,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-payment-link");
     setMessage("");
 
@@ -1469,11 +1512,12 @@ export default function SettingsPage() {
         session.accessToken,
         invoiceId,
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken, true));
       setMessage(`Payment link ready: ${link.authorizationUrl}`);
     } catch (error) {
       setMessage(errorMessage(error, "Payment link could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1495,6 +1539,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("verifying-payment");
     setMessage("");
 
@@ -1503,7 +1548,7 @@ export default function SettingsPage() {
         session.accessToken,
         invoiceId,
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken, true));
       setMessage(
         result.confirmed
           ? "Subscription payment confirmed."
@@ -1512,6 +1557,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Payment could not be verified."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1533,6 +1579,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("inviting-member");
     setMessage("");
 
@@ -1546,7 +1593,7 @@ export default function SettingsPage() {
           ? [inviteForm.warehouseId]
           : undefined,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setInviteForm((current) => ({
         ...emptyInviteForm,
         branchId: current.branchId,
@@ -1557,6 +1604,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Member could not be invited."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1578,6 +1626,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("assigning-role");
     setMessage("");
 
@@ -1587,11 +1636,12 @@ export default function SettingsPage() {
         roleAssignmentForm.membershipId,
         { roleId: roleAssignmentForm.roleId },
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Role assigned.");
     } catch (error) {
       setMessage(errorMessage(error, "Role could not be assigned."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1613,6 +1663,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-role");
     setMessage("");
 
@@ -1624,7 +1675,7 @@ export default function SettingsPage() {
           ? [roleForm.permissionKey]
           : undefined,
       });
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setRoleForm((current) => ({
         ...current,
         description: "",
@@ -1634,6 +1685,7 @@ export default function SettingsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Role could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1665,6 +1717,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("granting-permission");
     setMessage("");
 
@@ -1674,11 +1727,12 @@ export default function SettingsPage() {
         permissionGrantForm.roleId,
         { permissionKey: permissionGrantForm.permissionKey },
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Permission granted.");
     } catch (error) {
       setMessage(errorMessage(error, "Permission could not be granted."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1711,6 +1765,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("revoking-role-permission");
     setMessage("");
 
@@ -1720,11 +1775,12 @@ export default function SettingsPage() {
         roleId,
         permissionKey,
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Permission revoked.");
     } catch (error) {
       setMessage(errorMessage(error, "Permission could not be revoked."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1757,6 +1813,7 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("removing-member-role");
     setMessage("");
 
@@ -1766,11 +1823,12 @@ export default function SettingsPage() {
         membershipId,
         roleId,
       );
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Member role removed.");
     } catch (error) {
       setMessage(errorMessage(error, "Member role could not be removed."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1792,16 +1850,18 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("activating-member");
     setMessage("");
 
     try {
       await ordraApi.activateIdentityMember(session.accessToken, membershipId);
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Member activated.");
     } catch (error) {
       setMessage(errorMessage(error, "Member could not be activated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1834,16 +1894,18 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("disabling-member");
     setMessage("");
 
     try {
       await ordraApi.disableIdentityMember(session.accessToken, membershipId);
-      await refreshSettings(session.accessToken);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
       setMessage("Member disabled.");
     } catch (error) {
       setMessage(errorMessage(error, "Member could not be disabled."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -1851,7 +1913,7 @@ export default function SettingsPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="settings">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading workspace settings" />
       </AppShell>
     );
@@ -1859,7 +1921,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell active="settings">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Workspace settings could not be loaded from the backend." />
       ) : null}
@@ -1869,6 +1931,7 @@ export default function SettingsPage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
 
       <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 max-[860px]:grid-cols-1">
@@ -1947,7 +2010,7 @@ export default function SettingsPage() {
               action={
                 <button
                   className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={formState !== "idle" || !view.canManageTenantStructure}
+                  disabled={workflow.blocked || formState !== "idle" || !view.canManageTenantStructure}
                   onClick={saveMarketSettings}
                   type="button"
                 >
@@ -2061,7 +2124,7 @@ export default function SettingsPage() {
                   <button
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
-                      formState !== "idle" ||
+                      workflow.blocked || formState !== "idle" ||
                       !view.canManageTenantStructure ||
                       (editingStructure !== null &&
                         editingStructure.kind !== "Branch") ||
@@ -2121,7 +2184,7 @@ export default function SettingsPage() {
                   <button
                     className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
-                      formState !== "idle" ||
+                      workflow.blocked || formState !== "idle" ||
                       !view.canManageTenantStructure ||
                       (editingStructure !== null &&
                         editingStructure.kind !== "Warehouse") ||
@@ -2148,7 +2211,7 @@ export default function SettingsPage() {
                 {editingStructure ? (
                   <button
                     className="w-fit min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={formState !== "idle"}
+                    disabled={workflow.blocked || formState !== "idle"}
                     onClick={resetStructureForm}
                     type="button"
                   >
@@ -2178,7 +2241,7 @@ export default function SettingsPage() {
                           <button
                             className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
                             disabled={
-                              formState !== "idle" ||
+                              workflow.blocked || formState !== "idle" ||
                               !view.canManageTenantStructure
                             }
                             onClick={() => editStructureRow(row)}
@@ -2190,7 +2253,7 @@ export default function SettingsPage() {
                             <button
                               className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
                               disabled={
-                                formState !== "idle" ||
+                                workflow.blocked || formState !== "idle" ||
                                 !view.canManageTenantStructure
                               }
                               onClick={() => deactivateStructureRow(row)}
@@ -2216,7 +2279,7 @@ export default function SettingsPage() {
               createChartAccount={createChartAccount}
               createTaxCode={createTaxCode}
               financeSetupForm={financeSetupForm}
-              formState={formState}
+              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
               setFinanceSetupForm={setFinanceSetupForm}
               view={view}
             />
@@ -2229,7 +2292,7 @@ export default function SettingsPage() {
               documentTemplateForm={documentTemplateForm}
               editDocumentTemplate={editDocumentTemplate}
               editingTemplateId={editingTemplateId}
-              formState={formState}
+              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
               requestDocumentRender={requestDocumentRender}
               resetDocumentTemplateForm={resetDocumentTemplateForm}
               saveDocumentTemplate={saveDocumentTemplate}
@@ -2242,7 +2305,7 @@ export default function SettingsPage() {
           {activePanel === "operations" ? (
             <OperationsPanel
               createSupportAccessGrant={createSupportAccessGrant}
-              formState={formState}
+              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
               requestTenantExport={requestTenantExport}
               retentionForm={retentionForm}
               revokeSupportAccessGrant={revokeSupportAccessGrant}
@@ -2259,7 +2322,7 @@ export default function SettingsPage() {
           {activePanel === "communications" ? (
             <CommunicationsPanel
               emailDispatchForm={emailDispatchForm}
-              formState={formState}
+              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
               markAllNotificationsRead={markAllNotificationsRead}
               markNotificationRead={markNotificationRead}
               notificationPreferenceForm={notificationPreferenceForm}
@@ -2274,7 +2337,7 @@ export default function SettingsPage() {
           {activePanel === "billing" ? (
             <BillingPanel
               createPaymentLink={createPaymentLink}
-              formState={formState}
+              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
               verifyInvoicePayment={verifyInvoicePayment}
               view={view}
             />
@@ -2286,7 +2349,7 @@ export default function SettingsPage() {
               assignMemberRole={assignMemberRole}
               createRole={createRole}
               disableMember={disableMember}
-              formState={formState}
+              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
               grantRolePermission={grantRolePermission}
               inviteForm={inviteForm}
               inviteMember={inviteMember}
@@ -4716,7 +4779,7 @@ function buildSettingsView(data: SettingsData | null) {
   };
 }
 
-async function loadSettings(accessToken: string): Promise<SettingsData> {
+async function loadSettings(accessToken: string, requireBilling = false): Promise<SettingsData> {
   const [
     context,
     health,
@@ -4763,8 +4826,14 @@ async function loadSettings(accessToken: string): Promise<SettingsData> {
     ordraApi.unreadNotificationCount(accessToken),
     ordraApi.notificationPreferences(accessToken),
     ordraApi.emailDispatches(accessToken),
-    ordraApi.currentSubscription(accessToken).catch(() => null),
-    ordraApi.platformInvoices(accessToken).catch(() => []),
+    ordraApi.currentSubscription(accessToken).catch((error) => {
+      if (requireBilling) throw error;
+      return null;
+    }),
+    ordraApi.platformInvoices(accessToken).catch((error) => {
+      if (requireBilling) throw error;
+      return [];
+    }),
     ordraApi.salesCreditNotes(accessToken).catch(() => []),
     ordraApi.purchaseOrders(accessToken).catch(() => []),
     ordraApi.salesInvoices(accessToken).catch(() => []),

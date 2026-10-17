@@ -1,3 +1,5 @@
+import { withMutationRecovery } from "./mutation-recovery";
+
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api";
 
@@ -50,6 +52,8 @@ export async function apiFetch<T>(
     requestHeaders.set("Content-Type", "application/json");
   }
 
+  return withMutationRecovery(path, (init.method ?? "GET").toUpperCase(), body, accessToken, async (key) => {
+  if (key) requestHeaders.set("Idempotency-Key", key);
   const response = await fetch(url, {
     ...init,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -64,7 +68,10 @@ export async function apiFetch<T>(
       },
     }))) as ApiErrorPayload;
 
-    throw new ApiError(response.status, payload);
+    const flat = payload as unknown as { code?: string; message?: string; details?: unknown };
+    throw new ApiError(response.status, payload.error ? payload : {
+      error: { code: flat.code ?? "HTTP_ERROR", message: flat.message ?? `Request failed with status ${response.status}`, details: flat.details },
+    });
   }
 
   if (response.status === 204) {
@@ -72,6 +79,13 @@ export async function apiFetch<T>(
   }
 
   return (await response.json()) as T;
+  }).catch((error: unknown) => {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(0, { error: {
+      code: "REQUEST_UNCONFIRMED",
+      message: error instanceof Error ? error.message : "The request outcome could not be confirmed.",
+    } });
+  });
 }
 
 export function apiUrl(
@@ -868,6 +882,7 @@ export type SalesReturn = {
   creditNote?: CreditNote | null;
   lines: Array<{
     id: string;
+    sourceLineId: string;
     requestedQty: string | number;
     receivedQty: string | number;
     restockedQty: string | number;
@@ -1300,6 +1315,10 @@ export type Journal = {
   postedAt?: string | null;
   memo?: string | null;
   period: AccountingPeriod;
+  reversals?: Array<{
+    id: string;
+    reference: string;
+  }>;
   lines: Array<{
     id: string;
     accountId: string;

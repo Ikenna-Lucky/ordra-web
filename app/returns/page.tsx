@@ -12,6 +12,7 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
@@ -58,7 +59,8 @@ type CreditNoteForm = {
 };
 
 export default function ReturnsPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<ReturnsData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-credit-note"
@@ -107,8 +109,19 @@ export default function ReturnsPage() {
     }));
     setCreditNoteForm((current) => ({
       ...current,
-      invoiceId: current.invoiceId || viewData.invoiceOptions[0]?.value || "",
-      returnId: current.returnId || viewData.creditReturnOptions[0]?.value || "",
+      ...(() => {
+        const availableReturnIds = new Set(
+          viewData.creditReturnOptions.map((option) => option.value).filter(Boolean),
+        );
+        const returnId = availableReturnIds.has(current.returnId)
+          ? current.returnId
+          : (viewData.creditReturnOptions[1]?.value ?? "");
+        const invoices = eligibleInvoiceOptions(nextData, returnId);
+        const invoiceId = invoices.some((option) => option.value === current.invoiceId)
+          ? current.invoiceId
+          : (invoices[0]?.value ?? "");
+        return { invoiceId, returnId };
+      })(),
     }));
   }
 
@@ -145,7 +158,10 @@ export default function ReturnsPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildReturnsView(data), [data]);
+  const view = useMemo(
+    () => buildReturnsView(data, creditNoteForm.returnId),
+    [creditNoteForm.returnId, data],
+  );
 
   async function refreshReturns(accessToken: string) {
     const nextData = await loadReturnsData(accessToken);
@@ -173,6 +189,18 @@ export default function ReturnsPage() {
       return;
     }
 
+    const requestedQty = Number(returnForm.quantity);
+    if (
+      !Number.isFinite(requestedQty) ||
+      requestedQty <= 0 ||
+      requestedQty > selectedLine.remainingQty
+    ) {
+      setMessage(
+        `Enter a return quantity up to ${formatQty(selectedLine.remainingQty)} for this dispatch line.`,
+      );
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: "Create return",
@@ -183,6 +211,7 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-return");
     setMessage("");
 
@@ -192,13 +221,13 @@ export default function ReturnsPage() {
         lines: [
           {
             dispatchLineId: selectedLine.lineId,
-            requestedQty: Number(returnForm.quantity),
+            requestedQty,
           },
         ],
         reason: returnForm.reason.trim() || undefined,
         reference: returnForm.reference.trim().toUpperCase(),
       });
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setReturnForm((current) => ({
         ...current,
         quantity: "",
@@ -209,6 +238,7 @@ export default function ReturnsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Customer return could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -235,6 +265,20 @@ export default function ReturnsPage() {
 
     const restockQty = Number(receiveReturnForm.restockQty);
     const writeOffQty = Number(receiveReturnForm.writeOffQty || 0);
+    const receivedQty = restockQty + writeOffQty;
+
+    if (
+      !Number.isFinite(receivedQty) ||
+      restockQty < 0 ||
+      writeOffQty < 0 ||
+      receivedQty <= 0 ||
+      receivedQty > selectedLine.remainingQty
+    ) {
+      setMessage(
+        `Restock and write-off must total no more than ${formatQty(selectedLine.remainingQty)} for this return line.`,
+      );
+      return;
+    }
 
     if (
       !(await confirm({
@@ -247,6 +291,7 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("receiving-return");
     setMessage("");
 
@@ -257,7 +302,7 @@ export default function ReturnsPage() {
         {
           lines: [
             {
-              receivedQty: restockQty + writeOffQty,
+              receivedQty,
               restockQty,
               returnLineId: selectedLine.lineId,
               writeOffQty,
@@ -266,7 +311,7 @@ export default function ReturnsPage() {
           note: receiveReturnForm.note.trim() || undefined,
         },
       );
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setReceiveReturnForm((current) => ({
         ...current,
         note: "",
@@ -277,6 +322,7 @@ export default function ReturnsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Return could not be received."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -294,6 +340,14 @@ export default function ReturnsPage() {
       return;
     }
 
+    const eligibleInvoiceIds = new Set(
+      eligibleInvoiceOptions(data, creditNoteForm.returnId).map((option) => option.value),
+    );
+    if (!creditNoteForm.returnId || !eligibleInvoiceIds.has(creditNoteForm.invoiceId)) {
+      setMessage("Choose an inspected return and its linked invoice before generating credit.");
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: "Generate credit note",
@@ -304,6 +358,7 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-credit-note");
     setMessage("");
 
@@ -318,7 +373,7 @@ export default function ReturnsPage() {
           reference: creditNoteForm.reference.trim().toUpperCase(),
         },
       );
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setCreditNoteForm((current) => ({
         ...current,
         reason: "",
@@ -328,6 +383,7 @@ export default function ReturnsPage() {
     } catch (error) {
       setMessage(errorMessage(error, "Credit note could not be generated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -345,6 +401,11 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!data?.creditNotes.some((note) => note.id === creditNoteId && note.status === "DRAFT")) {
+      setMessage("Only draft credit notes can be posted. Refresh the return records before continuing.");
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: "Post credit note",
@@ -356,16 +417,18 @@ export default function ReturnsPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("posting-credit-note");
     setMessage("");
 
     try {
       await ordraApi.postCreditNote(session.accessToken, creditNoteId);
-      await refreshReturns(session.accessToken);
+      await workflow.refresh(() => refreshReturns(session.accessToken));
       setMessage("Credit note posted.");
     } catch (error) {
       setMessage(errorMessage(error, "Credit note could not be posted."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -373,7 +436,7 @@ export default function ReturnsPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="returns">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading returns control" />
       </AppShell>
     );
@@ -381,7 +444,7 @@ export default function ReturnsPage() {
 
   return (
     <AppShell active="returns">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Returns data could not be loaded from the backend." />
       ) : null}
@@ -391,6 +454,7 @@ export default function ReturnsPage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div>
@@ -489,7 +553,7 @@ export default function ReturnsPage() {
               <button
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  formState !== "idle" ||
+                  (workflow.blocked || formState !== "idle") ||
                   !view.canManageSalesReturns ||
                   !returnForm.dispatchLineKey ||
                   !returnForm.reference.trim() ||
@@ -554,7 +618,7 @@ export default function ReturnsPage() {
               <button
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  formState !== "idle" ||
+                  (workflow.blocked || formState !== "idle") ||
                   !view.canManageInventory ||
                   !receiveReturnForm.returnLineId ||
                   Number(receiveReturnForm.restockQty) +
@@ -583,12 +647,14 @@ export default function ReturnsPage() {
             <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
               <FormSelect
                 label="Return"
-                onChange={(value) =>
+                onChange={(value) => {
+                  const invoiceId = eligibleInvoiceOptions(data, value)[0]?.value ?? "";
                   setCreditNoteForm((current) => ({
                     ...current,
+                    invoiceId,
                     returnId: value,
-                  }))
-                }
+                  }));
+                }}
                 options={view.creditReturnOptions}
                 value={creditNoteForm.returnId}
               />
@@ -640,7 +706,7 @@ export default function ReturnsPage() {
             <button
               className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageFinance ||
                 !creditNoteForm.returnId ||
                 !creditNoteForm.invoiceId ||
@@ -656,7 +722,7 @@ export default function ReturnsPage() {
           </div>
 
           {view.creditNoteRows.length > 0 ? (
-            <div className="grid gap-2">
+            <div tabIndex={0} role="region" aria-label="Credit notes" className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
               {view.creditNoteRows.map((note) => (
                 <div
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[620px]:grid-cols-1"
@@ -671,7 +737,7 @@ export default function ReturnsPage() {
                     {note.canPost ? (
                       <button
                         className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle" || !view.canManageFinance}
+                        disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                         onClick={() => postCreditNote(note.id)}
                         type="button"
                       >
@@ -691,7 +757,7 @@ export default function ReturnsPage() {
   );
 }
 
-function buildReturnsView(data: ReturnsData | null) {
+function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "") {
   const permissions = data?.context.permissions ?? [];
   const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
   const canManageInventory = hasPermission(permissions, "inventory.manage");
@@ -699,16 +765,35 @@ function buildReturnsView(data: ReturnsData | null) {
     permissions,
     "sales.orders.manage",
   );
+  const requestedByDispatchLineId = new Map<string, number>();
+  for (const item of data?.returns ?? []) {
+    if (item.status === "CANCELLED") continue;
+    for (const line of item.lines) {
+      requestedByDispatchLineId.set(
+        line.sourceLineId,
+        (requestedByDispatchLineId.get(line.sourceLineId) ?? 0) + Number(line.requestedQty),
+      );
+    }
+  }
   const dispatchLineOptions = (data?.orders ?? []).flatMap((order) =>
     (order.dispatches ?? [])
       .filter((dispatch) => dispatch.status === "POSTED")
       .flatMap((dispatch) =>
-        dispatch.lines.map((line) => ({
-          dispatchId: dispatch.id,
-          label: `${dispatch.reference} - ${line.product.sku} (${formatQty(line.quantity)})`,
-          lineId: line.id,
-          value: `${dispatch.id}:${line.id}`,
-        })),
+        dispatch.lines
+          .map((line) => ({
+            dispatchId: dispatch.id,
+            line,
+            remainingQty:
+              Number(line.quantity) - (requestedByDispatchLineId.get(line.id) ?? 0),
+          }))
+          .filter((item) => item.remainingQty > 0)
+          .map(({ dispatchId, line, remainingQty }) => ({
+            dispatchId,
+            label: `${dispatch.reference} - ${line.product.sku} (${formatQty(remainingQty)} returnable)`,
+            lineId: line.id,
+            remainingQty,
+            value: `${dispatch.id}:${line.id}`,
+          })),
       ),
   );
   const dispatchLinesByKey = new Map(
@@ -720,8 +805,9 @@ function buildReturnsView(data: ReturnsData | null) {
       item.lines
         .filter((line) => Number(line.receivedQty) < Number(line.requestedQty))
         .map((line) => ({
-          label: `${item.reference} - ${line.product.sku} (${formatQty(line.requestedQty)} requested)`,
+          label: `${item.reference} - ${line.product.sku} (${formatQty(Number(line.requestedQty) - Number(line.receivedQty))} remaining)`,
           lineId: line.id,
+          remainingQty: Number(line.requestedQty) - Number(line.receivedQty),
           returnId: item.id,
           value: line.id,
         })),
@@ -732,24 +818,19 @@ function buildReturnsView(data: ReturnsData | null) {
   const creditReturnOptions = (data?.returns ?? [])
     .filter(
       (item) =>
-        ["INSPECTED", "RECEIVED"].includes(item.status) && !item.creditNote,
+        item.status === "INSPECTED" && !item.creditNote,
     )
     .map((item) => ({
       label: `${item.reference} - ${item.partner.name}`,
       value: item.id,
     }));
-  const invoiceOptions = (data?.invoices ?? [])
-    .filter((invoice) => invoice.status !== "CANCELLED")
-    .map((invoice) => ({
-      label: `${invoice.reference} - ${invoice.customer.name}`,
-      value: invoice.id,
-    }));
+  const invoiceOptions = eligibleInvoiceOptions(data, selectedCreditReturnId);
 
   return {
     canManageFinance,
     canManageInventory,
     canManageSalesReturns,
-    creditNoteRows: (data?.creditNotes ?? []).slice(0, 7).map((note) => ({
+    creditNoteRows: (data?.creditNotes ?? []).map((note) => ({
       amount: formatMoney(note.grandTotalMinor, note.currencyCode),
       canPost: note.status === "DRAFT",
       id: note.id,
@@ -802,6 +883,22 @@ function buildReturnsView(data: ReturnsData | null) {
     ],
     returnLinesById,
   };
+}
+
+function eligibleInvoiceOptions(data: ReturnsData | null, returnId: string) {
+  const selectedReturn = data?.returns.find((item) => item.id === returnId);
+  if (!selectedReturn || selectedReturn.status !== "INSPECTED") return [];
+
+  return (data?.invoices ?? [])
+    .filter(
+      (invoice) =>
+        invoice.dispatch.id === selectedReturn.sourceId &&
+        !["CANCELLED", "REVERSED"].includes(invoice.status),
+    )
+    .map((invoice) => ({
+      label: `${invoice.reference} - ${invoice.customer.name}`,
+      value: invoice.id,
+    }));
 }
 
 async function loadReturnsData(accessToken: string): Promise<ReturnsData> {

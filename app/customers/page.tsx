@@ -14,6 +14,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
@@ -67,6 +68,7 @@ const customerFilters: Array<{ label: string; value: CustomerFilter }> = [
 ];
 
 export default function CustomersPage() {
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<CustomersData | null>(null);
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [formState, setFormState] = useState<
@@ -90,6 +92,7 @@ export default function CustomersPage() {
   });
   const [customerFilter, setCustomerFilter] = useState<CustomerFilter>("all");
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
   const [customerQuery, setCustomerQuery] = useState("");
 
   function applyCustomersData(loadedData: CustomersData) {
@@ -171,6 +174,7 @@ export default function CustomersPage() {
       taxIdentifier: customer.taxIdentifier ?? "",
     });
     setMessage("");
+    setMessageTone("warning");
   }
 
   function cancelEditCustomer() {
@@ -197,8 +201,10 @@ export default function CustomersPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("saving-customer");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       const body = {
@@ -225,7 +231,7 @@ export default function CustomersPage() {
         await ordraApi.createMasterDataCustomer(session.accessToken, body);
       }
 
-      await refreshCustomers(session.accessToken);
+      await workflow.refresh(() => refreshCustomers(session.accessToken));
       setEditingCustomerId(null);
       setCustomerForm((current) => ({
         ...current,
@@ -240,9 +246,12 @@ export default function CustomersPage() {
         taxIdentifier: "",
       }));
       setMessage(editingCustomerId ? "Customer updated." : "Customer created.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Customer could not be saved."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -255,19 +264,24 @@ export default function CustomersPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("deactivating-customer");
     setMessage("");
+    setMessageTone("warning");
 
     try {
       await ordraApi.deactivateMasterDataCustomer(session.accessToken, customerId);
-      await refreshCustomers(session.accessToken);
+      await workflow.refresh(() => refreshCustomers(session.accessToken));
       if (editingCustomerId === customerId) {
         cancelEditCustomer();
       }
       setMessage("Customer deactivated.");
+      setMessageTone("success");
     } catch (error) {
+      setMessageTone("warning");
       setMessage(errorMessage(error, "Customer could not be deactivated."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -282,7 +296,8 @@ export default function CustomersPage() {
         <Notice message="Sign in to load customers, receivables, orders, invoices, and payments." />
       ) : null}
 
-      {message ? <Notice message={message} /> : null}
+      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -383,7 +398,7 @@ export default function CustomersPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" || !customerForm.name.trim()
+                workflow.blocked || formState !== "idle" || !customerForm.name.trim()
               }
               onClick={saveCustomer}
               type="button"
@@ -566,7 +581,7 @@ export default function CustomersPage() {
                     {customer.raw.isActive ? (
                       <button
                         className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={formState !== "idle"}
+                        disabled={workflow.blocked || formState !== "idle"}
                         onClick={() => deactivateCustomer(customer.id)}
                         type="button"
                       >

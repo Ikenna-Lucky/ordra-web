@@ -22,6 +22,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
@@ -47,20 +48,26 @@ type DetailData = {
 };
 
 export default function PurchaseOrderDetailPage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
   const [data, setData] = useState<DetailData | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [actionState, setActionState] = useState<ActionState>("idle");
   const [message, setMessage] = useState("");
+  const [decisionNote, setDecisionNote] = useState("");
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({});
+  const [receiptReference, setReceiptReference] = useState("");
+  const [receiptNote, setReceiptNote] = useState("");
 
-  const loadOrder = useCallback(async () => {
+  const loadOrder = useCallback(async (afterAction = false) => {
     const session = readSession();
 
     if (!session) {
       setLoadState("signed-out");
-      return;
+      return false;
     }
 
     try {
@@ -72,16 +79,49 @@ export default function PurchaseOrderDetailPage() {
       ]);
       setData({ bills, context, order, payments });
       setLoadState("ready");
+      return true;
     } catch {
-      setLoadState("error");
+      if (!afterAction) setLoadState("error");
+      return false;
     }
   }, [orderId]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadOrder);
+    void Promise.resolve().then(() => loadOrder());
   }, [loadOrder]);
 
   const view = useMemo(() => buildPurchaseOrderView(data), [data]);
+
+  async function receiveSelectedStock() {
+    if (!view.canReceive || workflow.blocked) return;
+    const lines = view.receiveLines.map((line) => ({
+      purchaseOrderLineId: line.purchaseOrderLineId,
+      receivedQty: Number(receiptQuantities[line.purchaseOrderLineId] || 0),
+    }));
+    if (!receiptReference.trim() || lines.some((line, index) =>
+      !Number.isFinite(line.receivedQty) || line.receivedQty < 0 ||
+      (line.receivedQty > 0 && line.receivedQty < 0.000001) ||
+      line.receivedQty > Math.min(999999999, view.receiveLines[index].receivedQty)
+    ) || !lines.some((line) => line.receivedQty > 0)) {
+      setMessage("Enter a receipt reference and at least one quantity within the remaining amount. Leave undelivered lines blank or zero.");
+      return;
+    }
+    const selectedLines = lines.filter((line) => line.receivedQty > 0);
+    const summary = selectedLines.map((line) => {
+      const product = data?.order.lines.find((item) => item.id === line.purchaseOrderLineId);
+      return `${product?.product.sku}: ${line.receivedQty} ${product?.unit.code}`;
+    }).join("; ");
+    await runAction("Receive", async (accessToken) => {
+      await ordraApi.receivePurchaseOrder(accessToken, orderId, {
+        reference: receiptReference.trim(),
+        note: receiptNote.trim() || undefined,
+        lines: selectedLines,
+      });
+      setReceiptOpen(false);
+      setReceiptQuantities({});
+      setReceiptNote("");
+    }, `Receive ${receiptReference.trim()} for ${view.reference}? ${summary}. Inventory will increase by these quantities.`);
+  }
 
   async function runAction(
     label: string,
@@ -100,7 +140,9 @@ export default function PurchaseOrderDetailPage() {
       confirmation &&
       !(await confirm({
         confirmLabel: label,
-        description: confirmation,
+        description: ["Approve", "Return", "Reject"].includes(label) && decisionNote.trim()
+          ? `${confirmation} Decision note: ${decisionNote.trim()}`
+          : confirmation,
         title: `${label} purchase order`,
         tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
       }))
@@ -108,12 +150,14 @@ export default function PurchaseOrderDetailPage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setActionState("running");
     setMessage("");
 
     try {
       await action(session.accessToken);
-      await loadOrder();
+      if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
+      await workflow.refresh(() => loadOrder(true));
       setActionState("success");
       setMessage(`${label} completed.`);
     } catch (error) {
@@ -123,13 +167,15 @@ export default function PurchaseOrderDetailPage() {
           ? error.message
           : `${label} could not be completed.`,
       );
+    } finally {
+      workflow.finish();
     }
   }
 
   if (loadState === "loading") {
     return (
       <AppShell active="purchases">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading purchase order" />
       </AppShell>
     );
@@ -137,7 +183,7 @@ export default function PurchaseOrderDetailPage() {
 
   return (
     <AppShell active="purchases">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="This purchase order could not be loaded from the backend." />
       ) : null}
@@ -147,6 +193,26 @@ export default function PurchaseOrderDetailPage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
+      {view.canApprove || view.canReturn || view.canReject ? (
+        <section aria-label="Approval decision note" className="rounded-[14px] border border-[var(--line)] bg-[#fffaf1] p-5">
+          <label className="grid gap-2 text-sm font-semibold">
+            Decision note (optional)
+            <textarea
+              value={decisionNote}
+              maxLength={500}
+              rows={3}
+              disabled={workflow.blocked || actionState === "running"}
+              onChange={(event) => setDecisionNote(event.target.value)}
+              aria-describedby="decision-note-help"
+              className="w-full rounded-md border border-[var(--line)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)] disabled:opacity-60"
+            />
+          </label>
+          <p id="decision-note-help" className="mt-2 mb-0 text-sm text-[var(--muted)]">
+            Explain your approval, rejection or requested changes. This note is saved with your decision. {decisionNote.length}/500 characters.
+          </p>
+        </section>
+      ) : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>
@@ -182,7 +248,7 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
           {view.canSubmit ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={ArrowRight}
               label="Submit"
               onClick={() =>
@@ -194,7 +260,7 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
           {view.canCancel ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={Ban}
               label="Cancel"
               tone="warning"
@@ -208,13 +274,13 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
           {view.canApprove ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={ShieldCheck}
               label="Approve"
               onClick={() =>
                 runAction("Approve", (accessToken) =>
                   ordraApi.approvePurchaseOrder(accessToken, orderId, {
-                    decisionNote: "Approved from Ordra workspace.",
+                    decisionNote: decisionNote.trim() || undefined,
                   }),
                   `Approve ${view.reference}? Warehouse receiving can follow after this.`,
                 )
@@ -223,14 +289,14 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
           {view.canReturn ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={RotateCcw}
               label="Return"
               tone="secondary"
               onClick={() =>
                 runAction("Return", (accessToken) =>
                   ordraApi.returnPurchaseOrder(accessToken, orderId, {
-                    decisionNote: "Returned for changes from Ordra workspace.",
+                    decisionNote: decisionNote.trim() || undefined,
                   }),
                   `Return ${view.reference} for changes? The buyer will need to revise it.`,
                 )
@@ -239,14 +305,14 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
           {view.canReject ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={Ban}
               label="Reject"
               tone="warning"
               onClick={() =>
                 runAction("Reject", (accessToken) =>
                   ordraApi.rejectPurchaseOrder(accessToken, orderId, {
-                    decisionNote: "Rejected from Ordra workspace.",
+                    decisionNote: decisionNote.trim() || undefined,
                   }),
                   `Reject ${view.reference}? This records a negative approval decision.`,
                 )
@@ -255,24 +321,18 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
           {view.canReceive ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={Truck}
               label="Receive"
-              onClick={() =>
-                runAction("Receive", (accessToken) =>
-                  ordraApi.receivePurchaseOrder(accessToken, orderId, {
-                    lines: view.receiveLines,
-                    note: "Received from Ordra workspace.",
-                    reference: suggestedReceiptReference(view.reference),
-                  }),
-                  `Receive stock for ${view.reference}? Inventory balances will be increased.`,
-                )
-              }
+              onClick={() => {
+                if (!receiptOpen) setReceiptReference(suggestedReceiptReference(view.reference));
+                setReceiptOpen(true);
+              }}
             />
           ) : null}
           {view.canGenerateBill ? (
             <ActionButton
-              disabled={actionState === "running"}
+              disabled={workflow.blocked || actionState === "running"}
               icon={ReceiptText}
               label="Generate bill"
               onClick={() =>
@@ -291,6 +351,34 @@ export default function PurchaseOrderDetailPage() {
           ) : null}
         </div>
       </section>
+
+      {receiptOpen && view.canReceive ? (
+        <section aria-label="Receive purchase order" className="rounded-[14px] border border-[var(--line)] bg-[#fffaf1] p-6">
+          <h2 className="text-xl font-bold">Receive delivered stock</h2>
+          <p>Enter the quantities delivered. Leave undelivered lines blank or zero.</p>
+          <form onSubmit={(event) => { event.preventDefault(); void receiveSelectedStock(); }}>
+            <fieldset disabled={workflow.blocked || actionState === "running"} className="grid gap-4 disabled:opacity-60">
+              <label className="grid gap-2">Receipt reference
+                <input required maxLength={80} value={receiptReference} onChange={(event) => setReceiptReference(event.target.value)} className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3" />
+              </label>
+              {view.receiveLines.map((line) => {
+                const product = data?.order.lines.find((item) => item.id === line.purchaseOrderLineId);
+                return <label key={line.purchaseOrderLineId} className="grid gap-2">
+                  <span>{product?.product.sku} — {product?.product.name} · {formatQuantity(line.receivedQty)} {product?.unit.code} remaining</span>
+                  <input aria-label={`Receive quantity for ${product?.product.sku}`} type="number" min="0" max={Math.min(999999999, line.receivedQty)} step="0.000001" value={receiptQuantities[line.purchaseOrderLineId] ?? ""} onChange={(event) => setReceiptQuantities((current) => ({ ...current, [line.purchaseOrderLineId]: event.target.value }))} className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3" />
+                </label>;
+              })}
+              <label className="grid gap-2">Receipt note (optional)
+                <textarea maxLength={500} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} className="rounded-md border border-[var(--line)] bg-white p-3" />
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <button type="submit" className="min-h-11 rounded-md bg-[var(--green-dark)] px-4 py-2 font-bold text-white">Review receipt</button>
+                <button type="button" onClick={() => setReceiptOpen(false)} className="min-h-11 rounded-md border border-[var(--line)] px-4 py-2 font-bold">Close</button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+      ) : null}
 
       <section className="grid grid-cols-4 gap-4 max-[1180px]:grid-cols-2 max-[680px]:grid-cols-1">
         {view.metrics.map(({ label, tone, value }) => (

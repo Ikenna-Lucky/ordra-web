@@ -18,6 +18,7 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   AccountingPeriod,
@@ -112,7 +113,8 @@ type PaymentForm = {
 type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
 
 export default function FinancePage() {
-  const { confirm, ConfirmationDialog } = useConfirmationDialog();
+  const { confirm, confirmationDialog } = useConfirmationDialog();
+  const workflow = useWorkflowRefresh();
   const [data, setData] = useState<FinanceData | null>(null);
   const [formState, setFormState] = useState<
     | "creating-journal"
@@ -247,6 +249,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-period");
     setMessage("");
 
@@ -256,12 +259,13 @@ export default function FinancePage() {
         periodEnd: periodForm.periodEnd,
         periodStart: periodForm.periodStart,
       });
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setPeriodForm({ name: "", periodEnd: "", periodStart: "" });
       setMessage("Accounting period opened.");
     } catch (error) {
       setMessage(errorMessage(error, "Accounting period could not be opened."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -290,16 +294,18 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("locking-period");
     setMessage("");
 
     try {
       await ordraApi.lockAccountingPeriod(session.accessToken, periodId);
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage("Accounting period locked.");
     } catch (error) {
       setMessage(errorMessage(error, "Accounting period could not be locked."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -317,6 +323,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("creating-journal");
     setMessage("");
 
@@ -340,7 +347,7 @@ export default function FinancePage() {
         memo: journalForm.memo.trim() || undefined,
         reference: journalForm.reference.trim().toUpperCase(),
       });
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setJournalForm((current) => ({
         ...current,
         amount: "",
@@ -351,6 +358,7 @@ export default function FinancePage() {
     } catch (error) {
       setMessage(errorMessage(error, "Manual journal could not be created."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -371,6 +379,11 @@ export default function FinancePage() {
       return;
     }
 
+    if (!view.ledgerRows.some((row) => row.journalId === journalId && row.action === action)) {
+      setMessage("This journal is not eligible for that action. Refresh its status before continuing.");
+      return;
+    }
+
     if (
       !(await confirm({
         confirmLabel: action === "post" ? "Post journal" : "Reverse journal",
@@ -384,6 +397,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState(action === "post" ? "posting-journal" : "reversing-journal");
     setMessage("");
 
@@ -397,11 +411,12 @@ export default function FinancePage() {
           reversalDate: new Date().toISOString().slice(0, 10),
         });
       }
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage(action === "post" ? "Journal posted." : "Journal reversed.");
     } catch (error) {
       setMessage(errorMessage(error, "Journal action could not be completed."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -432,6 +447,11 @@ export default function FinancePage() {
       return;
     }
 
+    if (!view.queue.some((row) => row.id === item.id && row.action === item.action)) {
+      setMessage("This document is no longer eligible for that action. Refresh the finance queue.");
+      return;
+    }
+
     if (
       item.action === "record-customer-payment" ||
       item.action === "record-supplier-payment"
@@ -450,6 +470,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("posting-document");
     setMessage("");
 
@@ -462,11 +483,12 @@ export default function FinancePage() {
         await ordraApi.postSupplierBill(session.accessToken, item.id);
       }
 
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage(`${item.actionLabel} completed.`);
     } catch (error) {
       setMessage(errorMessage(error, `${item.actionLabel} could not be completed.`));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -511,6 +533,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("recording-payment");
     setMessage("");
 
@@ -540,7 +563,7 @@ export default function FinancePage() {
         );
       }
 
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setSelectedPaymentItem(null);
       setPaymentForm({
         amount: "",
@@ -554,6 +577,7 @@ export default function FinancePage() {
     } catch (error) {
       setMessage(errorMessage(error, "Payment could not be recorded."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -571,6 +595,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("importing-bank-statement");
     setMessage("");
 
@@ -594,7 +619,7 @@ export default function FinancePage() {
         periodStart: bankStatementForm.periodStart,
         reference: bankStatementForm.reference.trim().toUpperCase(),
       });
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setSuggestions(null);
       setSuggestionLineKey("");
       setBankStatementForm((current) => ({
@@ -608,6 +633,7 @@ export default function FinancePage() {
     } catch (error) {
       setMessage(errorMessage(error, "Bank statement could not be imported."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -670,6 +696,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("matching-bank-line");
     setMessage("");
 
@@ -680,13 +707,14 @@ export default function FinancePage() {
         matchedEntityType: suggestion.matchedEntityType,
         note: "Accepted from finance reconciliation suggestions.",
       });
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setSuggestions(null);
       setSuggestionLineKey("");
       setMessage("Bank statement line matched.");
     } catch (error) {
       setMessage(errorMessage(error, "Bank statement line could not be matched."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -719,6 +747,7 @@ export default function FinancePage() {
       return;
     }
 
+    if (!workflow.begin()) return;
     setFormState("reversing-bank-match");
     setMessage("");
 
@@ -730,11 +759,12 @@ export default function FinancePage() {
         matchId,
         { reason: "Reversed from finance reconciliation desk." },
       );
-      await refreshFinance(session.accessToken);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage("Bank reconciliation match reversed.");
     } catch (error) {
       setMessage(errorMessage(error, "Bank match could not be reversed."));
     } finally {
+      workflow.finish();
       setFormState("idle");
     }
   }
@@ -742,7 +772,7 @@ export default function FinancePage() {
   if (loadState === "loading") {
     return (
       <AppShell active="finance">
-        <ConfirmationDialog />
+        {confirmationDialog}
         <WorkspaceLoadingState label="Loading finance close desk" />
       </AppShell>
     );
@@ -750,7 +780,7 @@ export default function FinancePage() {
 
   return (
     <AppShell active="finance">
-      <ConfirmationDialog />
+      {confirmationDialog}
       {loadState === "error" ? (
         <Notice message="Finance data could not be loaded from the backend." />
       ) : null}
@@ -760,6 +790,7 @@ export default function FinancePage() {
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
+      {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
@@ -831,7 +862,7 @@ export default function FinancePage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageFinance ||
                 !periodForm.name.trim() ||
                 !periodForm.periodStart ||
@@ -884,7 +915,7 @@ export default function FinancePage() {
                   </div>
                   <button
                     className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                    disabled={formState !== "idle" || !view.canManageFinance}
+                    disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                     onClick={() => lockPeriod(period.id)}
                     type="button"
                   >
@@ -911,7 +942,7 @@ export default function FinancePage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageFinance ||
                 !journalForm.reference.trim() ||
                 !journalForm.journalDate ||
@@ -1080,7 +1111,7 @@ export default function FinancePage() {
 
           {view.queue.length > 0 ? (
             <div className="grid gap-3">
-              <div className="grid gap-2">
+              <div tabIndex={0} role="region" aria-label="Finance work queue" className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
                 {view.queue.map((item) => (
                   <div
                     className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
@@ -1106,7 +1137,7 @@ export default function FinancePage() {
                     <strong>{item.amount}</strong>
                     <button
                       className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle" || !view.canManageFinance}
+                      disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                       onClick={() => runFinanceQueueAction(item)}
                       type="button"
                     >
@@ -1201,7 +1232,7 @@ export default function FinancePage() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle" || !view.canManageFinance}
+                      disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                       onClick={recordSelectedPayment}
                       type="button"
                     >
@@ -1211,7 +1242,7 @@ export default function FinancePage() {
                     </button>
                     <button
                       className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={formState !== "idle"}
+                      disabled={(workflow.blocked || formState !== "idle")}
                       onClick={() => setSelectedPaymentItem(null)}
                       type="button"
                     >
@@ -1374,7 +1405,7 @@ export default function FinancePage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                formState !== "idle" ||
+                (workflow.blocked || formState !== "idle") ||
                 !view.canManageFinance ||
                 !bankStatementForm.reference.trim() ||
                 !bankStatementForm.bankAccountId ||
@@ -1393,7 +1424,7 @@ export default function FinancePage() {
           </div>
 
           {view.bankStatements.length > 0 ? (
-            <div className="grid gap-3">
+            <div tabIndex={0} role="region" aria-label="Bank statements" className="grid max-h-[640px] gap-3 overflow-y-auto p-1 focus-visible:outline-2">
               {view.bankStatements.map((statement) => (
                 <div
                   className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
@@ -1440,7 +1471,7 @@ export default function FinancePage() {
                               {line.canSuggest ? (
                                 <button
                                   className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                                  disabled={formState !== "idle" || !view.canManageFinance}
+                                  disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                                   onClick={() =>
                                     loadBankSuggestions(statement.id, line.id)
                                   }
@@ -1464,7 +1495,7 @@ export default function FinancePage() {
                                     </span>
                                     <button
                                       className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                                      disabled={formState !== "idle" || !view.canManageFinance}
+                                      disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                                       onClick={() =>
                                         reverseBankMatch(
                                           statement.id,
@@ -1488,7 +1519,7 @@ export default function FinancePage() {
                                     (suggestion) => (
                                       <button
                                         className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] border border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_5%)] px-3 py-2 text-left text-sm text-[var(--ink)] transition hover:border-[rgb(0_123_95_/_40%)] disabled:cursor-not-allowed disabled:opacity-55"
-                                        disabled={formState !== "idle" || !view.canManageFinance}
+                                        disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
                                         key={suggestion.matchedEntityId}
                                         onClick={() =>
                                           acceptBankSuggestion(
@@ -1542,7 +1573,7 @@ export default function FinancePage() {
         <ActivityPanel
           onJournalAction={runJournalAction}
           rows={view.ledgerRows}
-          running={formState !== "idle" || !view.canManageFinance}
+          running={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
           title="Recent ledger activity"
         />
         <ActivityPanel title="Recent cash movement" rows={view.cashRows} />
@@ -1648,7 +1679,6 @@ function buildFinanceView(data: FinanceData | null) {
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
     canManageFinance,
     bankStatements: (data?.bankStatements ?? [])
-      .slice(0, 3)
       .map((statement) => ({
         bank: statement.bankAccount.bankName ?? statement.bankAccount.name,
         closing:
@@ -1673,13 +1703,14 @@ function buildFinanceView(data: FinanceData | null) {
               line.status !== "MATCHED" ||
               (line.matches ?? []).some((match) => match.status === "ACCEPTED"),
           )
-          .slice(0, 4)
           .map((line) => ({
             amount: `${formatMoney(
               line.amountMinor - line.matchedAmountMinor,
               statement.currencyCode,
             )}`,
-            canSuggest: line.amountMinor > line.matchedAmountMinor,
+            canSuggest:
+              statement.status !== "CANCELLED" &&
+              line.amountMinor > line.matchedAmountMinor,
             description:
               line.description ??
               line.externalReference ??
@@ -1688,7 +1719,11 @@ function buildFinanceView(data: FinanceData | null) {
               line.direction === "INFLOW" ? "Money in" : "Money out",
             id: line.id,
             matches: (line.matches ?? [])
-              .filter((match) => match.status === "ACCEPTED")
+              .filter(
+                (match) =>
+                  statement.status !== "CANCELLED" &&
+                  match.status === "ACCEPTED",
+              )
               .map((match) => ({
                 amount: formatMoney(match.amountMinor, statement.currencyCode),
                 id: match.id,
@@ -1723,11 +1758,14 @@ function buildFinanceView(data: FinanceData | null) {
     closePeriodMeta: `${openPeriods}/${data?.usage.finance.lockedAccountingPeriods ?? 0}`,
     closeReviews,
     closeSeverity,
-    ledgerRows: (data?.journals ?? []).slice(0, 6).map((journal) => ({
+    ledgerRows: (data?.journals ?? []).map((journal) => ({
       action:
-        journal.status === "DRAFT"
+        journal.status === "DRAFT" &&
+        ["OPEN", "REOPENED"].includes(journal.period.status)
           ? ("post" as const)
-          : journal.status === "POSTED" && journal.journalType === "MANUAL"
+          : journal.status === "POSTED" &&
+              journal.journalType === "MANUAL" &&
+              (journal.reversals?.length ?? 0) === 0
             ? ("reverse" as const)
             : undefined,
       amount: formatMoney(
@@ -1778,7 +1816,6 @@ function buildFinanceView(data: FinanceData | null) {
     payableBuckets: agingBuckets(data?.payables, currency),
     openPeriodRows: (data?.periods ?? [])
       .filter((period) => ["OPEN", "REOPENED"].includes(period.status))
-      .slice(0, 3)
       .map((period) => ({
         id: period.id,
         name: period.name,
@@ -1786,7 +1823,7 @@ function buildFinanceView(data: FinanceData | null) {
       })),
     queue: [
       ...(data?.salesInvoices ?? [])
-        .filter((invoice) => invoice.status !== "POSTED")
+        .filter((invoice) => invoice.status === "DRAFT")
         .map((invoice) => ({
           action: "post-invoice" as const,
           actionLabel: "Post",
@@ -1819,7 +1856,7 @@ function buildFinanceView(data: FinanceData | null) {
           type: "Customer payment",
         })),
       ...(data?.bills ?? [])
-        .filter((bill) => bill.status !== "POSTED")
+        .filter((bill) => bill.status === "DRAFT")
         .map((bill) => ({
           action: "post-bill" as const,
           actionLabel: "Post",
@@ -1848,7 +1885,7 @@ function buildFinanceView(data: FinanceData | null) {
           reference: bill.reference,
           type: "Supplier payment",
         })),
-    ].slice(0, 7),
+    ],
     receivableBuckets: agingBuckets(data?.receivables, currency),
     totalCredits: formatMoney(
       data?.trialBalance.totalCreditMinor ?? 0,
@@ -1927,7 +1964,7 @@ function ActivityPanel({
         {title}
       </h2>
       {rows.length > 0 ? (
-        <div className="grid gap-2">
+        <div tabIndex={0} role="region" aria-label={title} className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
           {rows.map((row) => (
             <div
               className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"

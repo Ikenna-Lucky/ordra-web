@@ -579,7 +579,7 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
         : filter === "all"
           ? `${orders.length} orders`
           : `${filteredOrders.length} ${filterLabel(filter).toLowerCase()} orders`,
-    orders: filteredOrders.slice(0, 8).map((order) => ({
+    orders: filteredOrders.map((order) => ({
       customer: order.customer.name,
       id: order.id,
       reference: order.reference,

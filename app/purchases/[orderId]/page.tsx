@@ -699,7 +699,7 @@ function buildPurchaseOrderView(data: DetailData | null) {
     receiptMeta: receipts.length > 0 ? `${receipts.length} posted` : "None",
     receiptToBillId: receiptToBill?.id ?? "",
     receipts: receipts.map((receipt) => ({
-      detail: `${receipt.warehouse.name} - ${receipt.lines?.length ?? 0} lines`,
+      detail: `${receipt.warehouse?.name ?? "Warehouse details unavailable"} - ${receipt.lines?.length ?? 0} lines`,
       id: receipt.id,
       meta: humanize(receipt.status),
       title: receipt.reference,

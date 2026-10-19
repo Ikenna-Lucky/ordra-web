@@ -17,6 +17,12 @@ The app expects the backend API at:
 NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api
 ```
 
+Set `SITE_URL` to the public HTTPS origin for the production deployment (for
+example, `https://your-domain.example`). This gives canonical links and social
+preview images the correct absolute URL. Local development uses
+`http://localhost:3000`; Vercel preview deployments use `VERCEL_URL` when
+`SITE_URL` is not set.
+
 ## shadcn/ui
 
 This project is already prepared for shadcn/ui with `components.json`, Tailwind CSS, and the `@/lib/utils` helper.

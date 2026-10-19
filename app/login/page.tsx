@@ -11,12 +11,18 @@ import { LoginForm } from "./login-form";
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
+export const metadata = {
+  title: "Sign in",
+  description: "Sign in to your Ordra workspace.",
+  robots: { index: false, follow: false },
+};
+
 export default function LoginPage() {
   return (
     <main className="grid min-h-screen bg-[var(--deep)] text-[var(--ivory)] lg:grid-cols-[minmax(0,0.78fr)_minmax(440px,0.56fr)]">
       <section className="relative isolate flex min-h-[52vh] flex-col justify-between overflow-hidden px-[clamp(1.5rem,5vw,6rem)] py-8 max-lg:min-h-0 max-[560px]:py-6 lg:min-h-screen">
         <Image
-          src="/landing/ordra-first-day-workspace.png"
+          src="/landing/ordra-first-day-workspace.webp"
           alt="Ordra workspace screen with setup checklist and operating activity"
           fill
           priority

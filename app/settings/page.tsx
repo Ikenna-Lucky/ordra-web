@@ -61,6 +61,7 @@ const displayFont =
 
 type SettingsData = {
   context: CurrentUserContext;
+  sectionErrors: Partial<Record<SettingsPanel, string>>;
   creditNotes: CreditNote[];
   documentRenders: DocumentRender[];
   documentTemplates: DocumentTemplate[];
@@ -430,6 +431,7 @@ export default function SettingsPage() {
     timezone: "",
   });
   const [message, setMessage] = useState("");
+  const [retryingSection, setRetryingSection] = useState(false);
   const [editingStructure, setEditingStructure] =
     useState<EditingStructure>(null);
   const [structureForm, setStructureForm] =
@@ -452,6 +454,11 @@ export default function SettingsPage() {
 
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
+    setActivePanel((current) =>
+      isSettingsPanelAvailable(settings.context.permissions, current)
+        ? current
+        : "workspace",
+    );
     setPostingSelections(Object.fromEntries(
       settings.postingAccountReadiness.map((entry) => [entry.role, entry.accountId ?? ""]),
     ));
@@ -519,7 +526,7 @@ export default function SettingsPage() {
       return;
     }
 
-    loadSettings(session.accessToken)
+    loadSettings(session.accessToken, false, true)
       .then((settings) => {
         if (!isMounted) {
           return;
@@ -528,9 +535,9 @@ export default function SettingsPage() {
         applyLoadedSettings(settings);
         setLoadState("ready");
       })
-      .catch(() => {
+      .catch((error) => {
         if (isMounted) {
-          setLoadState("error");
+          setLoadState(error instanceof ApiError && error.status === 401 ? "signed-out" : "error");
         }
       });
 
@@ -551,9 +558,36 @@ export default function SettingsPage() {
   }
 
   async function refreshSettings(accessToken: string, requireBilling = false) {
-    const settings = await loadSettings(accessToken, requireBilling);
+    const settings = await loadSettings(accessToken, requireBilling, true);
+    if (settings.sectionErrors[activePanel]) {
+      throw new Error("The changed settings could not be refreshed.");
+    }
     applyLoadedSettings(settings);
     setLoadState("ready");
+  }
+
+  async function retrySectionLoad() {
+    const session = readSession();
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setRetryingSection(true);
+    try {
+      const settings = await loadSettings(session.accessToken, false, true);
+      applyLoadedSettings(settings);
+      setMessage("");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setLoadState("signed-out");
+        setData(null);
+      } else {
+        setMessage(errorMessage(error, "Settings could not be refreshed."));
+      }
+    } finally {
+      setRetryingSection(false);
+    }
   }
 
   async function saveMarketSettings() {
@@ -1961,17 +1995,20 @@ export default function SettingsPage() {
     );
   }
 
+  if (loadState === "signed-out" || loadState === "error" || !data) {
+    return (
+      <AppShell active="settings">
+        {confirmationDialog}
+        <Notice message={loadState === "signed-out"
+          ? "Sign in to load workspace settings."
+          : "Workspace identity could not be loaded from the backend."} />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell active="settings">
       {confirmationDialog}
-      {loadState === "error" ? (
-        <Notice message="Workspace settings could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load workspace identity, market settings, structure, and health." />
-      ) : null}
-
       {message ? <OperationFeedback message={message} /> : null}
       {workflow.notice}
 
@@ -2004,7 +2041,7 @@ export default function SettingsPage() {
             </p>
           </div>
           <nav className="grid gap-1" aria-label="Settings sections">
-            {settingsPanels.filter(({ key }) => isSettingsPanelAvailable(data!.context.permissions, key)).map(({ detail, Icon, key, label }) => {
+            {settingsPanels.filter(({ key }) => isSettingsPanelAvailable(data.context.permissions, key)).map(({ detail, Icon, key, label }) => {
               const active = activePanel === key;
 
               return (
@@ -2035,7 +2072,7 @@ export default function SettingsPage() {
                           : "text-[var(--muted)]"
                       }`}
                     >
-                      {detail}
+                      {data.sectionErrors[key] ? "Load failed — retry inside" : detail}
                     </span>
                   </span>
                 </button>
@@ -2045,6 +2082,23 @@ export default function SettingsPage() {
         </aside>
 
         <div className="min-w-0">
+          {data.sectionErrors[activePanel] ? (
+            <AppEmptyState
+              title="Settings section unavailable"
+              message={data.sectionErrors[activePanel]}
+              action={
+                <button
+                  className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+                  disabled={retryingSection || workflow.blocked}
+                  onClick={() => void retrySectionLoad()}
+                  type="button"
+                >
+                  {retryingSection ? "Reloading…" : "Retry loading"}
+                </button>
+              }
+            />
+          ) : (
+          <>
           {activePanel === "workspace" ? <WorkspacePanel view={view} /> : null}
 
           {activePanel === "market" ? (
@@ -2417,6 +2471,8 @@ export default function SettingsPage() {
               <HealthPanel title="Queued work" rows={view.queueRows} />
             </div>
           ) : null}
+          </>
+          )}
         </div>
       </section>
     </AppShell>
@@ -4950,9 +5006,30 @@ function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
   }
 }
 
-async function loadSettings(accessToken: string, requireBilling = false): Promise<SettingsData> {
+async function loadSettings(accessToken: string, requireBilling = false, allowPartial = false): Promise<SettingsData> {
   const context = await ordraApi.me(accessToken);
   const allowed = (permission: string) => hasPermission(context.permissions, permission);
+  const sectionErrors: SettingsData["sectionErrors"] = {};
+  function loadSection<T>(
+    panel: SettingsPanel,
+    permission: string,
+    read: () => Promise<T>,
+    fallback: T,
+  ): Promise<T> {
+    if (!allowed(permission)) return Promise.resolve(fallback);
+
+    return read().catch((error) => {
+      if (error instanceof ApiError && error.status === 401) throw error;
+      if (requireBilling && panel === "billing") throw error;
+      if (!allowPartial) {
+        if (panel === "billing") return fallback;
+        throw error;
+      }
+
+      sectionErrors[panel] = "Current data for this section could not be loaded. Retry to check the latest settings.";
+      return fallback;
+    });
+  }
   const [
     health,
     market,
@@ -4969,7 +5046,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     exportJobs,
     supportAccessGrants,
     retentionPolicies,
-    notifications,
+    notificationItems,
     notificationCount,
     notificationPreferences,
     emailDispatches,
@@ -4980,33 +5057,27 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     salesInvoices,
     salesOrders,
   ] = await Promise.all([
-    allowed("tenant.structure.manage") ? ordraApi.tenantHealth(accessToken) : null,
-    allowed("tenant.structure.manage") ? ordraApi.tenantMarketSettings(accessToken) : null,
-    allowed("tenant.structure.manage") ? ordraApi.tenantStructure(accessToken) : null,
-    allowed("identity.members.manage") ? ordraApi.identityMembers(accessToken) : [],
-    allowed("access.roles.read") ? ordraApi.accessRoles(accessToken) : [],
-    allowed("access.roles.read") ? ordraApi.accessPermissions(accessToken) : [],
-    allowed("master_data.read") ? ordraApi.masterDataChartAccounts(accessToken) : [],
-    allowed("master_data.read") ? ordraApi.postingAccountReadiness(accessToken) : [],
-    allowed("master_data.read") ? ordraApi.masterDataTaxCodes(accessToken) : [],
-    allowed("master_data.read") ? ordraApi.masterDataBankAccounts(accessToken) : [],
-    allowed("documents.manage") ? ordraApi.documentTemplates(accessToken) : [],
-    allowed("documents.manage") ? ordraApi.documentRenders(accessToken) : [],
-    allowed("exports.manage") ? ordraApi.exportJobs(accessToken) : [],
-    allowed("operations.support_access.manage") ? ordraApi.supportAccessGrants(accessToken) : [],
-    allowed("operations.retention.manage") ? ordraApi.retentionPolicies(accessToken) : [],
-    allowed("notifications.read") ? ordraApi.notifications(accessToken, { take: 25 }) : { items: [] },
-    allowed("notifications.read") ? ordraApi.unreadNotificationCount(accessToken) : { unreadCount: 0 },
-    allowed("notifications.read") ? ordraApi.notificationPreferences(accessToken) : [],
-    allowed("email.dispatch.manage") ? ordraApi.emailDispatches(accessToken) : [],
-    allowed("operations.billing.read") ? ordraApi.currentSubscription(accessToken).catch((error) => {
-      if (requireBilling) throw error;
-      return null;
-    }) : null,
-    allowed("operations.billing.read") ? ordraApi.platformInvoices(accessToken).catch((error) => {
-      if (requireBilling) throw error;
-      return [];
-    }) : [],
+    loadSection("health", "tenant.structure.manage", () => ordraApi.tenantHealth(accessToken), null),
+    loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketSettings(accessToken), null),
+    loadSection("structure", "tenant.structure.manage", () => ordraApi.tenantStructure(accessToken), null),
+    loadSection("access", "identity.members.manage", () => ordraApi.identityMembers(accessToken), [] as IdentityMember[]),
+    loadSection("access", "access.roles.read", () => ordraApi.accessRoles(accessToken), [] as AccessRole[]),
+    loadSection("access", "access.roles.read", () => ordraApi.accessPermissions(accessToken), [] as AccessPermission[]),
+    loadSection("finance", "master_data.read", () => ordraApi.masterDataChartAccounts(accessToken), [] as MasterDataChartAccount[]),
+    loadSection("finance", "master_data.read", () => ordraApi.postingAccountReadiness(accessToken), [] as PostingAccountReadiness[]),
+    loadSection("finance", "master_data.read", () => ordraApi.masterDataTaxCodes(accessToken), [] as MasterDataTaxCode[]),
+    loadSection("finance", "master_data.read", () => ordraApi.masterDataBankAccounts(accessToken), [] as MasterDataBankAccount[]),
+    loadSection("documents", "documents.manage", () => ordraApi.documentTemplates(accessToken), [] as DocumentTemplate[]),
+    loadSection("documents", "documents.manage", () => ordraApi.documentRenders(accessToken), [] as DocumentRender[]),
+    loadSection("operations", "exports.manage", () => ordraApi.exportJobs(accessToken), [] as ExportJob[]),
+    loadSection("operations", "operations.support_access.manage", () => ordraApi.supportAccessGrants(accessToken), [] as SupportAccessGrant[]),
+    loadSection("operations", "operations.retention.manage", () => ordraApi.retentionPolicies(accessToken), [] as RetentionPolicy[]),
+    loadSection("communications", "notifications.read", () => ordraApi.notifications(accessToken, { take: 25 }).then((result) => result.items), [] as NotificationItem[]),
+    loadSection("communications", "notifications.read", () => ordraApi.unreadNotificationCount(accessToken).then((result) => result.unreadCount), 0),
+    loadSection("communications", "notifications.read", () => ordraApi.notificationPreferences(accessToken), [] as NotificationPreference[]),
+    loadSection("communications", "email.dispatch.manage", () => ordraApi.emailDispatches(accessToken), [] as EmailDispatch[]),
+    loadSection("billing", "operations.billing.read", () => ordraApi.currentSubscription(accessToken), null),
+    loadSection("billing", "operations.billing.read", () => ordraApi.platformInvoices(accessToken), [] as PlatformSubscriptionInvoice[]),
     allowed("sales.orders.read") ? ordraApi.salesCreditNotes(accessToken).catch(() => []) : [],
     allowed("purchasing.orders.read") ? ordraApi.purchaseOrders(accessToken).catch(() => []) : [],
     allowed("sales.orders.read") ? ordraApi.salesInvoices(accessToken).catch(() => []) : [],
@@ -5018,6 +5089,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     chartAccounts,
     postingAccountReadiness,
     context,
+    sectionErrors,
     creditNotes,
     currentSubscription,
     documentRenders,
@@ -5026,7 +5098,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     health,
     market,
     members,
-    notifications: notifications.items,
+    notifications: notificationItems,
     notificationPreferences,
     permissions,
     retentionPolicies,
@@ -5039,7 +5111,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     purchaseOrders,
     salesInvoices,
     salesOrders,
-    unreadNotificationCount: notificationCount.unreadCount,
+    unreadNotificationCount: notificationCount,
   };
 }
 

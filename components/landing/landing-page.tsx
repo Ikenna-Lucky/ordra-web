@@ -79,6 +79,14 @@ const proof: Array<[string, string, LucideIcon]> = [
   ],
 ];
 
+const handoffSteps = [
+  ["01", "Sales order", "Customer request recorded"],
+  ["02", "Stock check", "Available quantity confirmed"],
+  ["03", "Approval", "A responsible person decides"],
+  ["04", "Cash impact", "Payment and invoice status visible"],
+  ["05", "Dispatch", "Release and delivery recorded"],
+] as const;
+
 function reveal(index = 0, reduced: boolean) {
   if (reduced) {
     return { initial: false, animate: { opacity: 1, y: 0 } };
@@ -97,7 +105,7 @@ export function LandingPage() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--foreground)]">
       <header
-        className={`${pageShell} fixed inset-x-0 top-4 z-[100] grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:left-[clamp(1.5rem,5vw,6.5rem)] max-[560px]:right-auto max-[560px]:w-auto max-[560px]:min-h-[58px] max-[560px]:grid-cols-[auto] max-[560px]:px-4`}
+        className={`${pageShell} fixed inset-x-0 top-4 z-[100] grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-full border border-[rgb(255_246_223_/_44%)] bg-[rgb(255_250_240_/_86%)] py-0.5 pr-2 pl-6 text-[var(--ink)] shadow-[0_18px_60px_rgb(5_12_9_/_18%)] backdrop-blur-[22px] max-[860px]:grid-cols-[1fr_auto] max-[560px]:min-h-[58px] max-[560px]:gap-1 max-[560px]:px-2`}
         aria-label="Site header"
       >
         <a
@@ -108,7 +116,7 @@ export function LandingPage() {
           <OrdraLogo
             tone="primary"
             priority
-            className="h-[68px] w-auto max-[860px]:h-[54px] max-[560px]:h-[46px]"
+            className="h-[68px] w-auto max-[860px]:h-[54px] max-[560px]:h-[42px]"
           />
         </a>
         <nav
@@ -130,25 +138,25 @@ export function LandingPage() {
             </a>
           ))}
         </nav>
-        <div className="inline-flex items-center justify-end gap-2 max-[560px]:hidden">
+        <div className="inline-flex items-center justify-end gap-2 max-[560px]:gap-0">
           <a
-            className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)]`}
+            className={`${displayFont} inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-4 text-[0.92rem] font-[850] text-[#4c554a] no-underline transition duration-200 hover:text-[var(--ink)] max-[560px]:px-2 max-[560px]:text-[0.78rem]`}
             href="/login"
           >
             Login
-            <ExternalLink size={15} aria-hidden="true" />
+            <ExternalLink className="max-[560px]:hidden" size={15} aria-hidden="true" />
           </a>
           <a
-            className={`${actionBase} bg-[rgb(255_250_240_/_58%)]`}
+            className={`${actionBase} bg-[rgb(255_250_240_/_58%)] max-[560px]:min-h-[40px] max-[560px]:gap-1 max-[560px]:px-3 max-[560px]:text-[0.78rem]`}
             href="/request-access"
           >
             Request access
-            <ArrowRight size={16} aria-hidden="true" />
+            <ArrowRight className="max-[560px]:hidden" size={16} aria-hidden="true" />
           </a>
         </div>
       </header>
       <section
-        className="relative isolate min-h-screen overflow-hidden bg-[var(--deep)] text-[var(--ivory)]"
+        className="relative isolate overflow-hidden bg-[var(--deep)] text-[var(--ivory)]"
         id="top"
       >
         <video
@@ -168,7 +176,7 @@ export function LandingPage() {
         <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_84%)_0%,rgb(5_12_9_/_62%)_46%,rgb(5_12_9_/_28%)_100%),linear-gradient(0deg,rgb(5_12_9_/_82%)_0%,transparent_42%,rgb(5_12_9_/_42%)_100%)]" />
 
         <div
-          className={`${pageShell} grid min-h-screen grid-cols-[minmax(0,0.68fr)_minmax(260px,0.32fr)] items-end gap-8 pt-40 pb-35 max-[1180px]:min-h-0 max-[1180px]:grid-cols-1 max-[860px]:gap-6 max-[860px]:pt-8 max-[860px]:pb-12`}
+          className={`${pageShell} grid min-h-screen grid-cols-[minmax(0,0.68fr)_minmax(260px,0.32fr)] items-end gap-8 pt-40 pb-35 max-[1180px]:min-h-0 max-[1180px]:grid-cols-1 max-[860px]:gap-6 max-[860px]:pt-36 max-[860px]:pb-16 max-[560px]:pt-28 max-[560px]:pb-12`}
         >
           <motion.div
             className="min-w-0 max-w-[940px]"
@@ -191,7 +199,7 @@ export function LandingPage() {
               Confirm inventory, approve purchasing, release orders, send
               invoices, collect payments, and know who owns the next move.
             </p>
-            <div className="mt-10 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:max-w-[330px]">
+            <div className="mt-10 inline-flex flex-wrap items-center gap-3 max-[860px]:w-full max-[560px]:mt-7">
               <a
                 className={`${actionBase} bg-[var(--green)] text-white max-[860px]:w-full`}
                 href="/request-access"
@@ -223,7 +231,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className={`${pageShell} py-24 max-[860px]:py-16`} id="rail">
+      <section className={`${pageShell} scroll-mt-24 py-24 max-[860px]:py-16`} id="rail">
         <motion.div
           className="grid grid-cols-[minmax(0,0.68fr)_minmax(0,1fr)] items-start gap-12 max-[1180px]:grid-cols-1"
           {...reveal(0, reduceMotion)}
@@ -239,7 +247,7 @@ export function LandingPage() {
           </h2>
         </motion.div>
         <motion.div
-          className="mt-10 flex justify-center"
+          className="mt-10 flex justify-center max-[860px]:hidden"
           {...reveal(1, reduceMotion)}
         >
           <Image
@@ -251,10 +259,24 @@ export function LandingPage() {
             sizes="(max-width: 980px) 100vw, 92vw"
           />
         </motion.div>
+        <div className="mt-8 hidden gap-0 border-t border-[var(--line)] max-[860px]:grid">
+          {handoffSteps.map(([number, title, detail]) => (
+            <div
+              className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 border-b border-[var(--line)] py-4"
+              key={number}
+            >
+              <span className="text-sm font-bold text-[var(--green)]">{number}</span>
+              <div className="min-w-0">
+                <strong className="block text-base text-[var(--ink)]">{title}</strong>
+                <span className="text-sm text-[var(--muted)]">{detail}</span>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section
-        className={`${pageShell} grid grid-cols-[minmax(0,0.68fr)_minmax(0,1fr)] items-end gap-12 border-t border-[var(--line)] py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
+        className={`${pageShell} scroll-mt-24 grid grid-cols-[minmax(0,0.68fr)_minmax(0,1fr)] items-end gap-12 border-t border-[var(--line)] py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
         id="modules"
       >
         <div className="self-start">
@@ -268,43 +290,45 @@ export function LandingPage() {
             The ERP work buyers expect, arranged around daily decisions.
           </h2>
         </div>
-        <div className="grid grid-cols-2 gap-3 max-[860px]:grid-cols-1">
+        <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
           {modules.map((module, index) => (
             <motion.article
-              className="group grid min-h-[360px] content-between overflow-hidden rounded-[26px] border border-[var(--line)] bg-[var(--paper)] p-4 transition duration-200 hover:-translate-y-1.5 hover:border-[rgb(0_123_95_/_58%)] hover:bg-[#fffdf6] hover:shadow-[0_28px_80px_rgb(45_35_18_/_13%)] max-[860px]:min-h-[300px]"
+              className="group grid min-h-[360px] content-between overflow-hidden rounded-[26px] border border-[var(--line)] bg-[var(--paper)] p-4 transition duration-200 hover:-translate-y-1.5 hover:border-[rgb(0_123_95_/_58%)] hover:bg-[#fffdf6] hover:shadow-[0_28px_80px_rgb(45_35_18_/_13%)] max-[860px]:min-h-[300px] max-[560px]:min-h-0 max-[560px]:grid-cols-[96px_minmax(0,1fr)] max-[560px]:items-center max-[560px]:gap-4 max-[560px]:rounded-[18px] max-[560px]:p-3"
               key={module.title}
               {...reveal(index, reduceMotion)}
             >
-              <div className="grid min-h-[250px] place-items-center overflow-hidden rounded-[24px] border border-[rgb(0_123_95_/_10%)] bg-[#fff8e8] shadow-[inset_0_1px_0_rgb(255_255_255_/_80%)] transition duration-200 group-hover:scale-[1.015] max-[860px]:min-h-[220px]">
+              <div className="grid min-h-[250px] place-items-center overflow-hidden rounded-[24px] border border-[rgb(0_123_95_/_10%)] bg-[#fff8e8] shadow-[inset_0_1px_0_rgb(255_255_255_/_80%)] transition duration-200 group-hover:scale-[1.015] max-[860px]:min-h-[200px] max-[560px]:h-[110px] max-[560px]:min-h-0 max-[560px]:rounded-[12px]">
                 <Image
-                  className="h-auto w-[82%] max-w-[320px]"
+                  className="h-auto w-[82%] max-w-[320px] max-[560px]:w-[96%]"
                   src={module.iconSrc}
                   alt={`${module.title} module illustrated icon`}
                   width={420}
                   height={360}
                 />
               </div>
-              <h3
-                className={`${displayFont} m-0 pt-5 text-[1.9rem] leading-none text-[var(--foreground)]`}
-              >
-                {module.title}
-              </h3>
-              <p className="m-0 leading-[1.55] text-[var(--muted)]">
-                {module.detail}
-              </p>
+              <div className="min-w-0">
+                <h3
+                  className={`${displayFont} m-0 pt-5 text-[1.9rem] leading-none text-[var(--foreground)] max-[560px]:pt-0 max-[560px]:text-[1.3rem]`}
+                >
+                  {module.title}
+                </h3>
+                <p className="mt-3 mb-0 leading-[1.55] text-[var(--muted)] max-[560px]:mt-2 max-[560px]:text-sm max-[560px]:leading-[1.35]">
+                  {module.detail}
+                </p>
+              </div>
             </motion.article>
           ))}
         </div>
       </section>
 
       <section
-        className="w-full bg-[var(--deep)] py-24 text-[var(--ivory)] max-[860px]:py-16"
+        className="w-full scroll-mt-24 bg-[var(--deep)] py-24 text-[var(--ivory)] max-[860px]:py-16"
         id="proof"
       >
         <div
           className={`${pageShell} grid grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] items-center gap-16 max-[1180px]:grid-cols-1 max-[1180px]:gap-8`}
         >
-          <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px]">
+          <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px] max-[560px]:min-h-[340px]">
             <Image
               src="/landing/ordra-operations-hero.png"
               alt="Operations manager checking ERP information in a multi-branch workspace"
@@ -313,20 +337,20 @@ export function LandingPage() {
               className="object-cover opacity-70 saturate-[0.72] contrast-[0.88]"
             />
             <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(16_21_15_/_58%),rgb(16_21_15_/_18%)_48%,rgb(216_255_82_/_8%)),linear-gradient(0deg,rgb(16_21_15_/_76%),transparent_54%)]" />
-            <div className="absolute right-5 bottom-5 left-5 grid grid-cols-3 gap-3 max-[720px]:grid-cols-1">
+            <div className="absolute right-5 bottom-5 left-5 grid grid-cols-3 gap-3 max-[560px]:right-3 max-[560px]:bottom-3 max-[560px]:left-3 max-[560px]:gap-1.5">
               {[
                 ["Stock", "82% reserved"],
                 ["Cash", "USD trail"],
                 ["Owner", "Ada next"],
               ].map(([label, value]) => (
                 <div
-                  className="rounded-2xl border border-[rgb(255_246_223_/_16%)] bg-[rgb(16_21_15_/_72%)] p-3 backdrop-blur-md"
+                  className="rounded-2xl border border-[rgb(255_246_223_/_16%)] bg-[rgb(16_21_15_/_72%)] p-3 backdrop-blur-md max-[560px]:rounded-lg max-[560px]:p-2"
                   key={label}
                 >
                   <span className="text-[0.68rem] font-black uppercase tracking-[0.1em] text-[var(--acid)]">
                     {label}
                   </span>
-                  <strong className="mt-1 block text-sm font-semibold text-[var(--ivory)]">
+                  <strong className="mt-1 block text-sm font-semibold text-[var(--ivory)] max-[560px]:text-[0.7rem] max-[560px]:leading-tight">
                     {value}
                   </strong>
                 </div>
@@ -373,7 +397,7 @@ export function LandingPage() {
       </section>
 
       <section
-        className={`${pageShell} grid grid-cols-[minmax(0,0.58fr)_minmax(0,1.08fr)] items-center gap-12 py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
+        className={`${pageShell} scroll-mt-24 grid grid-cols-[minmax(0,0.58fr)_minmax(0,1.08fr)] items-center gap-12 py-24 max-[1180px]:grid-cols-1 max-[860px]:py-16`}
         id="pilot"
       >
         <motion.div {...reveal(0, reduceMotion)}>
@@ -439,7 +463,7 @@ export function LandingPage() {
           </div>
         </motion.div>
         <motion.div
-          className="overflow-hidden rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_52%)] p-3 shadow-[0_30px_100px_rgb(45_35_18_/_14%)] backdrop-blur-xl"
+          className="overflow-hidden rounded-[30px] border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_52%)] p-3 shadow-[0_30px_100px_rgb(45_35_18_/_14%)] backdrop-blur-xl max-[560px]:hidden"
           {...reveal(1, reduceMotion)}
         >
           <Image

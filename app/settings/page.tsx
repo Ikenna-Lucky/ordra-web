@@ -1628,7 +1628,9 @@ export default function SettingsPage() {
         branchIds: inviteForm.branchId ? [inviteForm.branchId] : undefined,
         displayName: inviteForm.displayName.trim(),
         email: inviteForm.email.trim().toLowerCase(),
-        roleIds: inviteForm.roleId ? [inviteForm.roleId] : undefined,
+        roleIds: hasPermission(data?.context.permissions ?? [], "access.roles.read") && inviteForm.roleId
+          ? [inviteForm.roleId]
+          : undefined,
         warehouseIds: inviteForm.warehouseId
           ? [inviteForm.warehouseId]
           : undefined,
@@ -1711,7 +1713,7 @@ export default function SettingsPage() {
       await ordraApi.createAccessRole(session.accessToken, {
         description: roleForm.description.trim() || undefined,
         name: roleForm.name.trim(),
-        permissionKeys: roleForm.permissionKey
+        permissionKeys: hasPermission(data?.context.permissions ?? [], "access.roles.read") && roleForm.permissionKey
           ? [roleForm.permissionKey]
           : undefined,
       });
@@ -2569,7 +2571,7 @@ function AccessPanel({
       title="Members, roles, and permission coverage"
     >
       <div className="grid gap-4">
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageMembers ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Invite member
@@ -2604,14 +2606,14 @@ function AccessPanel({
               }
               value={inviteForm.email}
             />
-            <FormSelect
+            {view.canReadRoles ? <FormSelect
               label="Role"
               onChange={(value) =>
                 setInviteForm((current) => ({ ...current, roleId: value }))
               }
               options={view.roleOptions}
               value={inviteForm.roleId}
-            />
+            /> : null}
             <FormSelect
               label="Branch"
               onChange={(value) =>
@@ -2629,9 +2631,9 @@ function AccessPanel({
               value={inviteForm.warehouseId}
             />
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageMembers && view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Assign role
@@ -2675,9 +2677,9 @@ function AccessPanel({
               value={roleAssignmentForm.roleId}
             />
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Create role
@@ -2714,7 +2716,7 @@ function AccessPanel({
               }
               value={roleForm.description}
             />
-            <FormSelect
+            {view.canReadRoles ? <FormSelect
               label="First permission"
               onChange={(value) =>
                 setRoleForm((current) => ({
@@ -2724,11 +2726,11 @@ function AccessPanel({
               }
               options={view.permissionOptionsWithBlank}
               value={roleForm.permissionKey}
-            />
+            /> : null}
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageRoles && view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Grant permission
@@ -2774,9 +2776,9 @@ function AccessPanel({
               value={permissionGrantForm.permissionKey}
             />
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageMembers ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
             Members
           </h3>
@@ -2858,10 +2860,10 @@ function AccessPanel({
               <EmptyState message="Members will appear here when the backend returns identity records." />
             )}
           </div>
-        </article>
+        </article> : null}
 
         <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
-          <SettingGroup title="Roles">
+          {view.canReadRoles ? <SettingGroup title="Roles">
             {view.roleRows.length > 0 ? (
               view.roleRows.map((role) => (
                 <div
@@ -2885,7 +2887,7 @@ function AccessPanel({
                           key={`${role.id}-${permission}`}
                         >
                           {permission}
-                          <button
+                          {view.canManageRoles ? <button
                             className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
                             disabled={formState !== "idle" || !view.canManageRoles}
                             onClick={() =>
@@ -2895,7 +2897,7 @@ function AccessPanel({
                             type="button"
                           >
                             Revoke
-                          </button>
+                          </button> : null}
                         </span>
                       ))
                     ) : (
@@ -2909,7 +2911,7 @@ function AccessPanel({
             ) : (
               <EmptyState message="Roles will appear after access setup." />
             )}
-          </SettingGroup>
+          </SettingGroup> : null}
 
           <SettingGroup title="Access summary">
             {view.accessSummaryRows.map((row) => (
@@ -2923,7 +2925,7 @@ function AccessPanel({
           </SettingGroup>
         </div>
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Permission map
@@ -2961,7 +2963,7 @@ function AccessPanel({
               <EmptyState message="Permissions returned by the backend will be grouped here." />
             )}
           </div>
-        </article>
+        </article> : null}
       </div>
     </PanelShell>
   );
@@ -4384,6 +4386,7 @@ function SettingRow({
 
 function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
+  const canReadRoles = hasPermission(userPermissions, "access.roles.read");
   const canReadExports = hasPermission(userPermissions, "exports.manage");
   const canManageDataExport = hasPermission(
     userPermissions,
@@ -4439,14 +4442,13 @@ function buildSettingsView(data: SettingsData | null) {
       .length ?? 0;
   const assignedRoles = data?.context.membership.roles ?? [];
   const roles = data?.roles ?? [];
-  const permissions =
-    data?.permissions.map((permission) => permission.key) ??
-    data?.context.permissions ??
-    [];
+  const permissions = canReadRoles
+    ? (data?.permissions.map((permission) => permission.key) ?? [])
+    : userPermissions;
   const permissionGroups = groupPermissions(permissions);
   const marketSummary = `${data?.market?.countryCode ?? data?.context.tenant.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? data?.context.tenant.baseCurrency ?? "-"}`;
   const structureMeta = data?.structure ? `${activeBranches} branches / ${activeWarehouses} warehouses` : "Not available";
-  const accessSummary = hasPermission(userPermissions, "access.roles.read") ? `${roles.length} roles / ${permissions.length} permissions` : `${assignedRoles.length} assigned roles`;
+  const accessSummary = canReadRoles ? `${roles.length} roles / ${permissions.length} permissions` : `${assignedRoles.length} assigned roles`;
 
   return {
     accessRows: [
@@ -4491,10 +4493,10 @@ function buildSettingsView(data: SettingsData | null) {
       {
         detail: "Roles configured for this workspace",
         label: "Workspace roles",
-        value: String(roles.length),
+        value: canReadRoles ? String(roles.length) : "Not available",
       },
       {
-        detail: "Permission keys returned by /auth/me",
+        detail: canReadRoles ? "Permission keys available to this workspace" : "Your permission keys returned by /auth/me",
         label: "Permission keys",
         value: String(permissions.length),
       },
@@ -4545,6 +4547,7 @@ function buildSettingsView(data: SettingsData | null) {
     canManageMasterData,
     canManageFinancePosting,
     canManageMembers,
+    canReadRoles,
     canManageNotifications,
     canManageRetention,
     canManageRoles,
@@ -4943,7 +4946,7 @@ function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
     case "operations": return ["operations.data_export.manage", "exports.manage", "operations.support_access.manage", "operations.retention.manage"].some(allowed);
     case "communications": return allowed("notifications.read") || allowed("email.dispatch.manage");
     case "billing": return allowed("operations.billing.read");
-    case "access": return allowed("identity.members.manage") || allowed("access.roles.read");
+    case "access": return allowed("identity.members.manage") || allowed("access.roles.read") || allowed("access.roles.manage");
   }
 }
 

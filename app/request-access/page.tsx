@@ -21,6 +21,27 @@ const displayFont =
 const fieldClass =
   "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_92%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
 
+export const metadata: import("next").Metadata = {
+  title: "Request access",
+  description:
+    "Tell us about your team and the first workflow you want to run in Ordra.",
+  alternates: { canonical: "/request-access" },
+  openGraph: {
+    type: "website",
+    siteName: "Ordra",
+    url: "/request-access",
+    title: "Request access | Ordra",
+    description:
+      "Tell us about your team and the first workflow you want to run in Ordra.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Request access | Ordra",
+    description:
+      "Tell us about your team and the first workflow you want to run in Ordra.",
+  },
+};
+
 export default function RequestAccessPage() {
   return (
     <main className="relative isolate min-h-screen bg-[var(--deep)] text-[var(--ivory)]">

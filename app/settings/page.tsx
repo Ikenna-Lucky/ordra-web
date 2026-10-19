@@ -3651,8 +3651,8 @@ function OperationsPanel({
   return (
     <PanelShell kicker={view.operationsMeta} title="Operational controls">
       <div className="grid gap-4">
-        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageDataExport || view.canManageSupportAccess ? <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          {view.canManageDataExport ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Tenant export</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -3695,9 +3695,9 @@ function OperationsPanel({
                   : "Queue tenant export"}
               </button>
             </div>
-          </div>
+          </div> : null}
 
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageSupportAccess ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Support access</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -3757,11 +3757,11 @@ function OperationsPanel({
                   : "Grant access"}
               </button>
             </div>
-          </div>
-        </div>
+          </div> : null}
+        </div> : null}
 
-        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canReadExports || view.canManageSupportAccess || view.canManageRetention ? <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          {view.canManageRetention ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Retention policy</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -3843,27 +3843,27 @@ function OperationsPanel({
                   : "Save policy"}
               </button>
             </div>
-          </div>
+          </div> : null}
 
           <div className="grid gap-4">
-            <OperationList
+            {view.canReadExports ? <OperationList
               empty="Exports will appear after a tenant export is queued."
               rows={view.exportRows}
               title="Recent exports"
-            />
-            <SupportGrantList
+            /> : null}
+            {view.canManageSupportAccess ? <SupportGrantList
               canManageSupportAccess={view.canManageSupportAccess}
               formState={formState}
               revokeSupportAccessGrant={revokeSupportAccessGrant}
               rows={view.supportGrantRows}
-            />
-            <OperationList
+            /> : null}
+            {view.canManageRetention ? <OperationList
               empty="Retention policies will appear after one is saved."
               rows={view.retentionRows}
               title="Retention policies"
-            />
+            /> : null}
           </div>
-        </div>
+        </div> : null}
       </div>
     </PanelShell>
   );
@@ -3986,7 +3986,7 @@ function CommunicationsPanel({
     <PanelShell kicker={view.communicationMeta} title="Communication controls">
       <div className="grid gap-4">
         <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageNotifications ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h3 className="m-0 text-base font-semibold">Notifications</h3>
@@ -4045,9 +4045,9 @@ function CommunicationsPanel({
             ) : (
               <EmptyState message="Notifications will appear here when workflows need attention." />
             )}
-          </div>
+          </div> : null}
 
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageEmailDispatch ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Email dispatch</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -4124,11 +4124,11 @@ function CommunicationsPanel({
                   : "Queue email"}
               </button>
             </div>
-          </div>
+          </div> : null}
         </div>
 
         <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageNotifications ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Preference</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -4190,13 +4190,13 @@ function CommunicationsPanel({
                   : "Save preference"}
               </button>
             </div>
-          </div>
+          </div> : null}
 
-          <OperationList
+          {view.canManageEmailDispatch ? <OperationList
             empty="Email dispatch jobs will appear after emails are queued."
             rows={view.emailDispatchRows}
             title="Recent email dispatches"
-          />
+          /> : null}
         </div>
       </div>
     </PanelShell>
@@ -4384,6 +4384,7 @@ function SettingRow({
 
 function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
+  const canReadExports = hasPermission(userPermissions, "exports.manage");
   const canManageDataExport = hasPermission(
     userPermissions,
     "operations.data_export.manage",
@@ -4538,6 +4539,7 @@ function buildSettingsView(data: SettingsData | null) {
       status: humanize(invoice.status),
     })),
     canManageDataExport,
+    canReadExports,
     canManageDocuments,
     canManageEmailDispatch,
     canManageMasterData,
@@ -4664,7 +4666,10 @@ function buildSettingsView(data: SettingsData | null) {
         ),
       ),
     } as Record<string, Array<{ label: string; value: string }>>,
-    communicationMeta: `${data?.unreadNotificationCount ?? 0} unread / ${data?.emailDispatches.length ?? 0} email jobs`,
+    communicationMeta: [
+      canManageNotifications ? `${data?.unreadNotificationCount ?? 0} unread` : null,
+      canManageEmailDispatch ? `${data?.emailDispatches.length ?? 0} email jobs` : null,
+    ].filter(Boolean).join(" / "),
     emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
       detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
       id: email.id,
@@ -4688,7 +4693,12 @@ function buildSettingsView(data: SettingsData | null) {
         })),
     ],
     marketSummary,
-    operationsMeta: `${data?.exportJobs.length ?? 0} exports / ${data?.supportAccessGrants.length ?? 0} support grants / ${data?.retentionPolicies.length ?? 0} policies`,
+    operationsMeta: [
+      canManageDataExport && !canReadExports ? "Tenant export" : null,
+      canReadExports ? `${data?.exportJobs.length ?? 0} exports` : null,
+      canManageSupportAccess ? `${data?.supportAccessGrants.length ?? 0} support grants` : null,
+      canManageRetention ? `${data?.retentionPolicies.length ?? 0} policies` : null,
+    ].filter(Boolean).join(" / "),
     notificationRows: (data?.notifications ?? []).slice(0, 5).map((item) => ({
       body: item.body,
       createdAt: formatDateTime(item.createdAt),
@@ -4930,7 +4940,7 @@ function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
     case "health": return allowed("tenant.structure.manage");
     case "finance": return allowed("master_data.read");
     case "documents": return allowed("documents.manage");
-    case "operations": return ["exports.manage", "operations.support_access.manage", "operations.retention.manage"].some(allowed);
+    case "operations": return ["operations.data_export.manage", "exports.manage", "operations.support_access.manage", "operations.retention.manage"].some(allowed);
     case "communications": return allowed("notifications.read") || allowed("email.dispatch.manage");
     case "billing": return allowed("operations.billing.read");
     case "access": return allowed("identity.members.manage") || allowed("access.roles.read");

@@ -66,7 +66,7 @@ type SettingsData = {
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
   exportJobs: ExportJob[];
-  health: TenantHealthSummary;
+  health: TenantHealthSummary | null;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
   postingAccountReadiness: PostingAccountReadiness[];
@@ -75,10 +75,10 @@ type SettingsData = {
   notifications: NotificationItem[];
   notificationPreferences: NotificationPreference[];
   unreadNotificationCount: number;
-  market: TenantMarketSettings;
+  market: TenantMarketSettings | null;
   permissions: AccessPermission[];
   roles: AccessRole[];
-  structure: TenantStructure;
+  structure: TenantStructure | null;
   supportAccessGrants: SupportAccessGrant[];
   retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
@@ -459,14 +459,14 @@ export default function SettingsPage() {
     setStructureForm((current) => ({
       ...current,
       warehouseBranchId:
-        current.warehouseBranchId || settings.structure.branches[0]?.id || "",
+        current.warehouseBranchId || settings.structure?.branches[0]?.id || "",
     }));
     setInviteForm((current) => ({
       ...current,
-      branchId: current.branchId || settings.structure.branches[0]?.id || "",
+      branchId: current.branchId || settings.structure?.branches[0]?.id || "",
       roleId: current.roleId || settings.roles[0]?.id || "",
       warehouseId:
-        current.warehouseId || settings.structure.warehouses[0]?.id || "",
+        current.warehouseId || settings.structure?.warehouses[0]?.id || "",
     }));
     setRoleAssignmentForm((current) => ({
       membershipId: current.membershipId || settings.members[0]?.id || "",
@@ -485,7 +485,7 @@ export default function SettingsPage() {
     setFinanceSetupForm((current) => ({
       ...current,
       bankCurrencyCode:
-        current.bankCurrencyCode || settings.market.baseCurrency || "",
+        current.bankCurrencyCode || settings.market?.baseCurrency || settings.context.tenant.baseCurrency || "",
       bankLedgerAccountId:
         current.bankLedgerAccountId ||
         settings.chartAccounts.find((account) => account.isPosting)?.id ||
@@ -792,7 +792,7 @@ export default function SettingsPage() {
     setStructureForm((current) => ({
       ...emptyStructureForm,
       warehouseBranchId:
-        data?.structure.branches.find((branch) => branch.isActive)?.id ??
+        data?.structure?.branches.find((branch) => branch.isActive)?.id ??
         current.warehouseBranchId,
     }));
   }
@@ -2002,7 +2002,7 @@ export default function SettingsPage() {
             </p>
           </div>
           <nav className="grid gap-1" aria-label="Settings sections">
-            {settingsPanels.map(({ detail, Icon, key, label }) => {
+            {settingsPanels.filter(({ key }) => isSettingsPanelAvailable(data!.context.permissions, key)).map(({ detail, Icon, key, label }) => {
               const active = activePanel === key;
 
               return (
@@ -2440,7 +2440,7 @@ function WorkspacePanel({
           ))}
         </SettingGroup>
 
-        <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.setupRows.length > 0 ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
             Setup posture
           </h3>
@@ -2469,7 +2469,7 @@ function WorkspacePanel({
               </div>
             ))}
           </div>
-        </div>
+        </div> : null}
       </div>
 
       <div className="mt-4 grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[980px]:grid-cols-1">
@@ -2511,12 +2511,12 @@ function WorkspacePanel({
             label="Access model"
             value={view.accessSummary}
           />
-          <SettingRow
+          {view.healthAvailable ? <SettingRow
             detail="Background jobs, exports, document renders, report snapshots"
             label="System work"
             tone={view.failedWork > 0 ? "warn" : "calm"}
             value={view.failedWork > 0 ? "Review" : "Clear"}
-          />
+          /> : null}
         </SettingGroup>
       </div>
     </PanelShell>
@@ -4424,17 +4424,17 @@ function buildSettingsView(data: SettingsData | null) {
     "operations.billing.pay",
   );
   const failedWork =
-    (data?.health.jobs.failedJobCount ?? 0) +
-    (data?.health.communication.failedEmailDispatchCount ?? 0);
+    (data?.health?.jobs.failedJobCount ?? 0) +
+    (data?.health?.communication.failedEmailDispatchCount ?? 0);
   const queuedWork =
-    (data?.health.jobs.queuedJobCount ?? 0) +
-    (data?.health.queuedWork.queuedExportCount ?? 0) +
-    (data?.health.queuedWork.queuedDocumentRenderCount ?? 0) +
-    (data?.health.queuedWork.queuedReportSnapshotCount ?? 0);
+    (data?.health?.jobs.queuedJobCount ?? 0) +
+    (data?.health?.queuedWork.queuedExportCount ?? 0) +
+    (data?.health?.queuedWork.queuedDocumentRenderCount ?? 0) +
+    (data?.health?.queuedWork.queuedReportSnapshotCount ?? 0);
   const activeBranches =
-    data?.structure.branches.filter((branch) => branch.isActive).length ?? 0;
+    data?.structure?.branches.filter((branch) => branch.isActive).length ?? 0;
   const activeWarehouses =
-    data?.structure.warehouses.filter((warehouse) => warehouse.isActive)
+    data?.structure?.warehouses.filter((warehouse) => warehouse.isActive)
       .length ?? 0;
   const assignedRoles = data?.context.membership.roles ?? [];
   const roles = data?.roles ?? [];
@@ -4443,9 +4443,9 @@ function buildSettingsView(data: SettingsData | null) {
     data?.context.permissions ??
     [];
   const permissionGroups = groupPermissions(permissions);
-  const marketSummary = `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`;
-  const structureMeta = `${activeBranches} branches / ${activeWarehouses} warehouses`;
-  const accessSummary = `${roles.length} roles / ${permissions.length} permissions`;
+  const marketSummary = `${data?.market?.countryCode ?? data?.context.tenant.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? data?.context.tenant.baseCurrency ?? "-"}`;
+  const structureMeta = data?.structure ? `${activeBranches} branches / ${activeWarehouses} warehouses` : "Not available";
+  const accessSummary = hasPermission(userPermissions, "access.roles.read") ? `${roles.length} roles / ${permissions.length} permissions` : `${assignedRoles.length} assigned roles`;
 
   return {
     accessRows: [
@@ -4480,12 +4480,12 @@ function buildSettingsView(data: SettingsData | null) {
       {
         detail: "Users currently enabled in this workspace",
         label: "Active members",
-        value: String(data?.health.users.activeMembershipCount ?? 0),
+        value: data?.health ? String(data.health.users.activeMembershipCount) : "Not available",
       },
       {
         detail: "Memberships retained but unable to operate",
         label: "Disabled members",
-        value: String(data?.health.users.disabledMembershipCount ?? 0),
+        value: data?.health ? String(data.health.users.disabledMembershipCount) : "Not available",
       },
       {
         detail: "Roles configured for this workspace",
@@ -4514,13 +4514,13 @@ function buildSettingsView(data: SettingsData | null) {
       ].join(" / "),
       name: account.name,
     })),
-    branchOptions: (data?.structure.branches ?? []).map((branch) => ({
+    branchOptions: (data?.structure?.branches ?? []).map((branch) => ({
       label: `${branch.code} - ${branch.name}`,
       value: branch.id,
     })),
     branchOptionsWithAny: [
       { label: "All branches", value: "" },
-      ...(data?.structure.branches ?? []).map((branch) => ({
+      ...(data?.structure?.branches ?? []).map((branch) => ({
         label: `${branch.code} - ${branch.name}`,
         value: branch.id,
       })),
@@ -4554,28 +4554,29 @@ function buildSettingsView(data: SettingsData | null) {
         danger: failedWork > 0,
         detail: "Background jobs that did not complete",
         label: "Failed jobs",
-        value: String(data?.health.jobs.failedJobCount ?? 0),
+        value: String(data?.health?.jobs.failedJobCount ?? 0),
       },
       {
-        danger: (data?.health.communication.failedEmailDispatchCount ?? 0) > 0,
+        danger: (data?.health?.communication.failedEmailDispatchCount ?? 0) > 0,
         detail: "Email dispatches that need attention",
         label: "Failed email",
-        value: String(data?.health.communication.failedEmailDispatchCount ?? 0),
+        value: String(data?.health?.communication.failedEmailDispatchCount ?? 0),
       },
       {
         danger: false,
         detail: "Active users in this tenant",
         label: "Active members",
-        value: String(data?.health.users.activeMembershipCount ?? 0),
+        value: String(data?.health?.users.activeMembershipCount ?? 0),
       },
       {
-        danger: (data?.health.users.disabledMembershipCount ?? 0) > 0,
+        danger: (data?.health?.users.disabledMembershipCount ?? 0) > 0,
         detail: "Disabled memberships kept for audit history",
         label: "Disabled members",
-        value: String(data?.health.users.disabledMembershipCount ?? 0),
+        value: String(data?.health?.users.disabledMembershipCount ?? 0),
       },
     ],
     failedWork,
+    healthAvailable: Boolean(data?.health),
     chartAccountRows: (data?.chartAccounts ?? []).map((account) => ({
       code: account.code,
       detail: `${account.accountType} / ${account.isPosting ? "Posting" : "Header"}`,
@@ -4726,28 +4727,28 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     queueRows: [
       {
-        danger: (data?.health.jobs.queuedJobCount ?? 0) > 0,
+        danger: (data?.health?.jobs.queuedJobCount ?? 0) > 0,
         detail: "Background jobs waiting to run",
         label: "Queued jobs",
-        value: String(data?.health.jobs.queuedJobCount ?? 0),
+        value: String(data?.health?.jobs.queuedJobCount ?? 0),
       },
       {
-        danger: (data?.health.queuedWork.queuedExportCount ?? 0) > 0,
+        danger: (data?.health?.queuedWork.queuedExportCount ?? 0) > 0,
         detail: "Tenant export jobs waiting",
         label: "Queued exports",
-        value: String(data?.health.queuedWork.queuedExportCount ?? 0),
+        value: String(data?.health?.queuedWork.queuedExportCount ?? 0),
       },
       {
-        danger: (data?.health.queuedWork.queuedDocumentRenderCount ?? 0) > 0,
+        danger: (data?.health?.queuedWork.queuedDocumentRenderCount ?? 0) > 0,
         detail: "Document renders waiting",
         label: "Queued documents",
-        value: String(data?.health.queuedWork.queuedDocumentRenderCount ?? 0),
+        value: String(data?.health?.queuedWork.queuedDocumentRenderCount ?? 0),
       },
       {
-        danger: (data?.health.queuedWork.queuedReportSnapshotCount ?? 0) > 0,
+        danger: (data?.health?.queuedWork.queuedReportSnapshotCount ?? 0) > 0,
         detail: "Report snapshots waiting",
         label: "Queued reports",
-        value: String(data?.health.queuedWork.queuedReportSnapshotCount ?? 0),
+        value: String(data?.health?.queuedWork.queuedReportSnapshotCount ?? 0),
       },
     ],
     memberOptions: (data?.members ?? []).map((member) => ({
@@ -4809,10 +4810,10 @@ function buildSettingsView(data: SettingsData | null) {
         state: warehouse.isActive ? "Active" : "Inactive",
       })),
     ],
-    setupRows: [
+    setupRows: data?.health && data.market && data.structure ? [
       {
-        detail: `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`,
-        done: Boolean(data?.market.countryCode && data?.market.baseCurrency),
+        detail: `${data?.market?.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? "-"}`,
+        done: Boolean(data?.market?.countryCode && data?.market?.baseCurrency),
         label: "Market settings",
       },
       {
@@ -4830,7 +4831,7 @@ function buildSettingsView(data: SettingsData | null) {
         done: failedWork === 0,
         label: "System health",
       },
-    ],
+    ].filter((row) => row.label !== "Access controls" || hasPermission(userPermissions, "access.roles.read")) : [],
     structureMeta,
     supportGrantRows: (data?.supportAccessGrants ?? []).slice(0, 5).map((grant) => ({
       detail: `${grant.reason} - expires ${formatDateTime(grant.expiresAt)}`,
@@ -4853,7 +4854,7 @@ function buildSettingsView(data: SettingsData | null) {
         }
       : null,
     structureRows: [
-      ...(data?.structure.branches ?? []).map((branch) => ({
+      ...(data?.structure?.branches ?? []).map((branch) => ({
         branchId: null,
         code: branch.code,
         detail: "Operating branch",
@@ -4862,11 +4863,11 @@ function buildSettingsView(data: SettingsData | null) {
         name: branch.name,
         state: branch.isActive ? "Active" : "Inactive",
       })),
-      ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+      ...(data?.structure?.warehouses ?? []).map((warehouse) => ({
         branchId: warehouse.branchId,
         code: warehouse.code,
         detail:
-          data?.structure.branches.find((branch) => branch.id === warehouse.branchId)
+          data?.structure?.branches.find((branch) => branch.id === warehouse.branchId)
             ?.name ?? "No branch assigned",
         id: warehouse.id,
         kind: "Warehouse",
@@ -4887,7 +4888,7 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     warehouseOptionsWithAny: [
       { label: "All warehouses", value: "" },
-      ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+      ...(data?.structure?.warehouses ?? []).map((warehouse) => ({
         label: `${warehouse.code} - ${warehouse.name}`,
         value: warehouse.id,
       })),
@@ -4896,32 +4897,50 @@ function buildSettingsView(data: SettingsData | null) {
       {
         detail: "Tenant name loaded from the current authenticated context",
         label: "Workspace name",
-        value: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+        value: data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
       },
       {
         detail: "URL-friendly tenant identifier used by login and routing",
         label: "Workspace slug",
-        value: data?.health.tenant.slug ?? data?.context.tenant.slug ?? "-",
+        value: data?.health?.tenant.slug ?? data?.context.tenant.slug ?? "-",
       },
       {
         detail: "Current tenant membership and operating state",
         label: "Tenant status",
-        value: data?.health.tenant.status ?? "-",
+        value: data?.context.tenant.status ?? "-",
       },
       {
         detail: "Queued background jobs and async work waiting to run",
         label: "Queued work",
-        value: String(queuedWork),
+        value: data?.health ? String(queuedWork) : "Not available",
       },
     ],
-    workspaceName: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+    workspaceName: data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
     unreadNotificationCount: data?.unreadNotificationCount ?? 0,
   };
 }
 
+function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
+  const allowed = (permission: string) => hasPermission(permissions, permission);
+
+  switch (panel) {
+    case "workspace": return true;
+    case "market":
+    case "structure":
+    case "health": return allowed("tenant.structure.manage");
+    case "finance": return allowed("master_data.read");
+    case "documents": return allowed("documents.manage");
+    case "operations": return ["exports.manage", "operations.support_access.manage", "operations.retention.manage"].some(allowed);
+    case "communications": return allowed("notifications.read") || allowed("email.dispatch.manage");
+    case "billing": return allowed("operations.billing.read");
+    case "access": return allowed("identity.members.manage") || allowed("access.roles.read");
+  }
+}
+
 async function loadSettings(accessToken: string, requireBilling = false): Promise<SettingsData> {
+  const context = await ordraApi.me(accessToken);
+  const allowed = (permission: string) => hasPermission(context.permissions, permission);
   const [
-    context,
     health,
     market,
     structure,
@@ -4948,38 +4967,37 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     salesInvoices,
     salesOrders,
   ] = await Promise.all([
-    ordraApi.me(accessToken),
-    ordraApi.tenantHealth(accessToken),
-    ordraApi.tenantMarketSettings(accessToken),
-    ordraApi.tenantStructure(accessToken),
-    ordraApi.identityMembers(accessToken),
-    ordraApi.accessRoles(accessToken),
-    ordraApi.accessPermissions(accessToken),
-    ordraApi.masterDataChartAccounts(accessToken),
-    ordraApi.postingAccountReadiness(accessToken),
-    ordraApi.masterDataTaxCodes(accessToken),
-    ordraApi.masterDataBankAccounts(accessToken),
-    ordraApi.documentTemplates(accessToken),
-    ordraApi.documentRenders(accessToken),
-    ordraApi.exportJobs(accessToken),
-    ordraApi.supportAccessGrants(accessToken),
-    ordraApi.retentionPolicies(accessToken),
-    ordraApi.notifications(accessToken, { take: 25 }),
-    ordraApi.unreadNotificationCount(accessToken),
-    ordraApi.notificationPreferences(accessToken),
-    ordraApi.emailDispatches(accessToken),
-    ordraApi.currentSubscription(accessToken).catch((error) => {
+    allowed("tenant.structure.manage") ? ordraApi.tenantHealth(accessToken) : null,
+    allowed("tenant.structure.manage") ? ordraApi.tenantMarketSettings(accessToken) : null,
+    allowed("tenant.structure.manage") ? ordraApi.tenantStructure(accessToken) : null,
+    allowed("identity.members.manage") ? ordraApi.identityMembers(accessToken) : [],
+    allowed("access.roles.read") ? ordraApi.accessRoles(accessToken) : [],
+    allowed("access.roles.read") ? ordraApi.accessPermissions(accessToken) : [],
+    allowed("master_data.read") ? ordraApi.masterDataChartAccounts(accessToken) : [],
+    allowed("master_data.read") ? ordraApi.postingAccountReadiness(accessToken) : [],
+    allowed("master_data.read") ? ordraApi.masterDataTaxCodes(accessToken) : [],
+    allowed("master_data.read") ? ordraApi.masterDataBankAccounts(accessToken) : [],
+    allowed("documents.manage") ? ordraApi.documentTemplates(accessToken) : [],
+    allowed("documents.manage") ? ordraApi.documentRenders(accessToken) : [],
+    allowed("exports.manage") ? ordraApi.exportJobs(accessToken) : [],
+    allowed("operations.support_access.manage") ? ordraApi.supportAccessGrants(accessToken) : [],
+    allowed("operations.retention.manage") ? ordraApi.retentionPolicies(accessToken) : [],
+    allowed("notifications.read") ? ordraApi.notifications(accessToken, { take: 25 }) : { items: [] },
+    allowed("notifications.read") ? ordraApi.unreadNotificationCount(accessToken) : { unreadCount: 0 },
+    allowed("notifications.read") ? ordraApi.notificationPreferences(accessToken) : [],
+    allowed("email.dispatch.manage") ? ordraApi.emailDispatches(accessToken) : [],
+    allowed("operations.billing.read") ? ordraApi.currentSubscription(accessToken).catch((error) => {
       if (requireBilling) throw error;
       return null;
-    }),
-    ordraApi.platformInvoices(accessToken).catch((error) => {
+    }) : null,
+    allowed("operations.billing.read") ? ordraApi.platformInvoices(accessToken).catch((error) => {
       if (requireBilling) throw error;
       return [];
-    }),
-    ordraApi.salesCreditNotes(accessToken).catch(() => []),
-    ordraApi.purchaseOrders(accessToken).catch(() => []),
-    ordraApi.salesInvoices(accessToken).catch(() => []),
-    ordraApi.salesOrders(accessToken).catch(() => []),
+    }) : [],
+    allowed("sales.orders.read") ? ordraApi.salesCreditNotes(accessToken).catch(() => []) : [],
+    allowed("purchasing.orders.read") ? ordraApi.purchaseOrders(accessToken).catch(() => []) : [],
+    allowed("sales.orders.read") ? ordraApi.salesInvoices(accessToken).catch(() => []) : [],
+    allowed("sales.orders.read") ? ordraApi.salesOrders(accessToken).catch(() => []) : [],
   ]);
 
   return {
@@ -5038,15 +5056,15 @@ function sourceOptions(
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {
   return {
-    baseCurrency: settings.market.baseCurrency ?? "",
-    countryCode: settings.market.countryCode ?? "",
+    baseCurrency: settings.market?.baseCurrency ?? "",
+    countryCode: settings.market?.countryCode ?? "",
     enabledPaymentProviders:
-      settings.market.enabledPaymentProviders?.join(", ") ?? "",
-    locale: settings.market.locale ?? "",
+      settings.market?.enabledPaymentProviders?.join(", ") ?? "",
+    locale: settings.market?.locale ?? "",
     marketCode:
-      settings.market.market?.code ?? settings.market.marketProfile?.code ?? "",
-    taxLabel: settings.market.taxLabel ?? "",
-    timezone: settings.market.timezone ?? "",
+      settings.market?.market?.code ?? settings.market?.marketProfile?.code ?? "",
+    taxLabel: settings.market?.taxLabel ?? "",
+    timezone: settings.market?.timezone ?? "",
   };
 }
 

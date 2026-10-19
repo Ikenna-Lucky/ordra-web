@@ -386,6 +386,7 @@ export default function SettingsPage() {
     | "revoking-support-grant"
     | "saving-retention-policy"
     | "marking-notification"
+    | "mapping-posting-account"
     | "removing-member-role"
     | "revoking-role-permission"
     | "saving-notification-preference"
@@ -418,6 +419,7 @@ export default function SettingsPage() {
   const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
     emptyFinanceSetupForm,
   );
+  const [postingSelections, setPostingSelections] = useState<Record<string, string>>({});
   const [marketForm, setMarketForm] = useState<MarketForm>({
     baseCurrency: "",
     countryCode: "",
@@ -450,6 +452,9 @@ export default function SettingsPage() {
 
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
+    setPostingSelections(Object.fromEntries(
+      settings.postingAccountReadiness.map((entry) => [entry.role, entry.accountId ?? ""]),
+    ));
     setMarketForm(marketFormFromSettings(settings));
     setStructureForm((current) => ({
       ...current,
@@ -883,6 +888,39 @@ export default function SettingsPage() {
       setMessage("Chart account created.");
     } catch (error) {
       setMessage(errorMessage(error, "Chart account could not be created."));
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function savePostingAccount(role: string) {
+    const session = readSession();
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+    if (!requirePermission("finance.ledger.manage", "You need finance permission to change posting accounts.")) return;
+
+    const accountId = postingSelections[role];
+    const account = data?.chartAccounts.find((item) => item.id === accountId);
+    const requirement = data?.postingAccountReadiness.find((item) => item.role === role);
+    if (!account || !requirement) return;
+    if (!(await confirm({
+      confirmLabel: "Save mapping",
+      description: `Future ${requirement.name.toLowerCase()} postings will use ${account.code} — ${account.name}. Existing journals will not change.`,
+      title: "Change posting account",
+    }))) return;
+
+    if (!workflow.begin()) return;
+    setFormState("mapping-posting-account");
+    setMessage("");
+    try {
+      await ordraApi.setPostingAccount(session.accessToken, role, account.id);
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setMessage(`${requirement.name} posting account saved.`);
+    } catch (error) {
+      setMessage(errorMessage(error, "Posting account could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2282,7 +2320,10 @@ export default function SettingsPage() {
               createTaxCode={createTaxCode}
               financeSetupForm={financeSetupForm}
               formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
+              postingSelections={postingSelections}
+              savePostingAccount={savePostingAccount}
               setFinanceSetupForm={setFinanceSetupForm}
+              setPostingSelections={setPostingSelections}
               view={view}
             />
           ) : null}
@@ -2932,7 +2973,10 @@ function FinanceSetupPanel({
   createTaxCode,
   financeSetupForm,
   formState,
+  postingSelections,
+  savePostingAccount,
   setFinanceSetupForm,
+  setPostingSelections,
   view,
 }: {
   createBankAccount: () => void;
@@ -2940,7 +2984,10 @@ function FinanceSetupPanel({
   createTaxCode: () => void;
   financeSetupForm: FinanceSetupForm;
   formState: string;
+  postingSelections: Record<string, string>;
+  savePostingAccount: (role: string) => void;
   setFinanceSetupForm: Dispatch<SetStateAction<FinanceSetupForm>>;
+  setPostingSelections: Dispatch<SetStateAction<Record<string, string>>>;
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
@@ -2951,33 +2998,65 @@ function FinanceSetupPanel({
             Posting account readiness
           </h3>
           <p className="mt-2 mb-4 text-sm leading-relaxed text-[var(--muted)]">
-            Ordra currently uses these account codes when it posts bills, invoices,
-            payments and credit notes. Set up the accounts you plan to use before
-            posting. Conditional accounts are needed only for the listed workflow.
+            Choose an active posting account for each ledger role before using that workflow.
+            Suggested codes are optional; postings use the account you save here.
           </p>
           <div className="grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
             {view.postingAccountRows.map((account) => (
               <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf1] p-3"
-                key={account.code}
+                className="grid gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf1] p-3"
+                key={account.role}
               >
-                <div className="min-w-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
                   <strong className="block text-sm">
-                    {account.code} · {account.name}
+                    {account.name}
                   </strong>
                   <span className="block text-xs text-[var(--muted)]">
                     {account.accountType} · {account.usedFor}
                     {account.conditional ? " · When applicable" : ""}
                   </span>
+                  </div>
+                  <span className={`shrink-0 text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber)]"}`}>
+                    {account.status === "READY" ? "Ready" : humanize(account.status)}
+                  </span>
                 </div>
-                {account.status === "MISSING" && view.canManageMasterData ? (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="grid min-w-[180px] flex-1 gap-1 text-xs font-semibold text-[var(--muted)]">
+                    Posting account
+                    <select
+                      className="min-h-10 w-full rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]"
+                      disabled={!view.canManageFinancePosting || formState !== "idle"}
+                      onChange={(event) => setPostingSelections((current) => ({ ...current, [account.role]: event.target.value }))}
+                      value={postingSelections[account.role] ?? ""}
+                    >
+                      <option value="">Choose {account.accountType.toLowerCase()} account</option>
+                      {view.postingAccountOptions
+                        .filter((option) => option.accountType === account.accountType)
+                        .map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
                   <button
-                    className="min-h-9 rounded-md border border-[var(--green-dark)] px-3 text-xs font-bold text-[var(--green-dark)]"
+                    className="min-h-10 rounded-md border border-[var(--green-dark)] px-3 text-xs font-bold text-[var(--green-dark)] disabled:opacity-50"
+                    disabled={!view.canManageFinancePosting || formState !== "idle" || !postingSelections[account.role] || postingSelections[account.role] === account.accountId}
+                    onClick={() => savePostingAccount(account.role)}
+                    type="button"
+                  >
+                    Save mapping
+                  </button>
+                </div>
+                {account.status === "UNMAPPED" && view.canManageMasterData ? (
+                  <button
+                    className="min-h-9 justify-self-start rounded-md px-2 text-xs font-bold text-[var(--green-dark)] underline underline-offset-2"
                     disabled={formState !== "idle"}
                     onClick={() => {
                       setFinanceSetupForm((current) => ({
                         ...current,
-                        accountCode: account.code,
+                        accountCode: account.suggestedCode,
                         accountName: account.name,
                         accountType: account.accountType,
                       }));
@@ -2985,13 +3064,9 @@ function FinanceSetupPanel({
                     }}
                     type="button"
                   >
-                    Set up
+                    Create an account (suggested code {account.suggestedCode})
                   </button>
-                ) : (
-                  <span className={`text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber)]"}`}>
-                    {account.status === "READY" ? "Ready" : humanize(account.status)}
-                  </span>
-                )}
+                ) : null}
               </div>
             ))}
           </div>
@@ -4322,6 +4397,7 @@ function buildSettingsView(data: SettingsData | null) {
     userPermissions,
     "master_data.manage",
   );
+  const canManageFinancePosting = hasPermission(userPermissions, "finance.ledger.manage");
   const canManageMembers = hasPermission(
     userPermissions,
     "identity.members.manage",
@@ -4465,6 +4541,7 @@ function buildSettingsView(data: SettingsData | null) {
     canManageDocuments,
     canManageEmailDispatch,
     canManageMasterData,
+    canManageFinancePosting,
     canManageMembers,
     canManageNotifications,
     canManageRetention,
@@ -4505,6 +4582,13 @@ function buildSettingsView(data: SettingsData | null) {
       name: account.name,
     })),
     postingAccountRows: data?.postingAccountReadiness ?? [],
+    postingAccountOptions: (data?.chartAccounts ?? [])
+      .filter((account) => account.isActive && account.isPosting)
+      .map((account) => ({
+        accountType: account.accountType,
+        id: account.id,
+        label: `${account.code} — ${account.name}`,
+      })),
     documentMeta: `${data?.documentTemplates.length ?? 0} templates / ${data?.documentRenders.length ?? 0} renders`,
     documentRenderRows: (data?.documentRenders ?? []).slice(0, 5).map((render) => ({
       createdAt: formatDateTime(render.createdAt),

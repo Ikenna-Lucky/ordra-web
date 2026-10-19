@@ -25,7 +25,7 @@ export default function RequestAccessPage() {
   return (
     <main className="relative isolate min-h-screen bg-[var(--deep)] text-[var(--ivory)]">
       <Image
-        src="/landing/ordra-first-day-workspace.png"
+        src="/landing/ordra-first-day-workspace.webp"
         alt="Ordra workspace setup preview with market profile, workflow checklist, and recent activity"
         fill
         priority

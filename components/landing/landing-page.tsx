@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
 import {
   ArrowRight,
   Building2,
@@ -9,11 +10,13 @@ import {
   ExternalLink,
   Globe2,
   PackageCheck,
+  Play,
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 type ModuleKind = "inventory" | "sales" | "purchasing" | "finance";
 
@@ -31,28 +34,28 @@ const modules = [
     detail:
       "Promise, reserve, count, transfer, quarantine, and release stock with a movement trail.",
     kind: "inventory",
-    iconSrc: "/landing/module-inventory.png",
+    iconSrc: "/landing/module-inventory.webp",
   },
   {
     title: "Sales",
     detail:
       "Move customer orders through approval, dispatch, invoice, payment, and returns.",
     kind: "sales",
-    iconSrc: "/landing/module-sales.png",
+    iconSrc: "/landing/module-sales.webp",
   },
   {
     title: "Purchasing",
     detail:
       "Track purchase orders, receipts, supplier bills, and payment pressure in one lane.",
     kind: "purchasing",
-    iconSrc: "/landing/module-purchasing.png",
+    iconSrc: "/landing/module-purchasing.webp",
   },
   {
     title: "Finance",
     detail:
       "Keep journals, bank matches, reports, and cash exceptions close to the work.",
     kind: "finance",
-    iconSrc: "/landing/module-finance.png",
+    iconSrc: "/landing/module-finance.webp",
   },
 ] satisfies Array<{
   title: string;
@@ -101,6 +104,7 @@ function reveal(index = 0, reduced: boolean) {
 
 export function LandingPage() {
   const reduceMotion = useReducedMotion() ?? false;
+  const [videoOpen, setVideoOpen] = useState(false);
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--foreground)]">
@@ -159,20 +163,14 @@ export function LandingPage() {
         className="relative isolate overflow-hidden bg-[var(--deep)] text-[var(--ivory)]"
         id="top"
       >
-        <video
-          className="absolute inset-0 -z-30 h-full w-full object-cover"
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster="/landing/ordra-operations-hero.png"
-          aria-hidden="true"
-        >
-          <source
-            src="/landing/warehouse-operations-hero.mp4"
-            type="video/mp4"
-          />
-        </video>
+        <Image
+          className="-z-30 object-cover"
+          src="/landing/warehouse-video-still.webp"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+        />
         <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_84%)_0%,rgb(5_12_9_/_62%)_46%,rgb(5_12_9_/_28%)_100%),linear-gradient(0deg,rgb(5_12_9_/_82%)_0%,transparent_42%,rgb(5_12_9_/_42%)_100%)]" />
 
         <div
@@ -214,6 +212,33 @@ export function LandingPage() {
                 See the operating flow
               </a>
             </div>
+            <div className="mt-5">
+              <Dialog open={videoOpen} onOpenChange={setVideoOpen}>
+                <DialogTrigger asChild>
+                  <button
+                    className="inline-flex min-h-11 items-center gap-2 border-0 bg-transparent p-0 text-sm font-semibold text-[var(--ivory)] underline decoration-[rgb(255_246_223_/_55%)] underline-offset-4 hover:text-[var(--acid)]"
+                    type="button"
+                  >
+                    <Play size={16} aria-hidden="true" />
+                    Watch operations video
+                  </button>
+                </DialogTrigger>
+                <DialogContent className="w-[min(960px,calc(100vw_-_2rem))] max-w-none border-[rgb(255_246_223_/_20%)] bg-[var(--deep)] p-4 text-[var(--ivory)] sm:max-w-none">
+                  <DialogTitle className="pr-10 text-lg">Ordra operations video</DialogTitle>
+                  {videoOpen ? (
+                    <video
+                      className="aspect-video w-full rounded-lg bg-black object-contain"
+                      controls
+                      playsInline
+                      poster="/landing/warehouse-video-still.webp"
+                      preload="none"
+                    >
+                      <source src="/landing/warehouse-operations-hero.mp4" type="video/mp4" />
+                    </video>
+                  ) : null}
+                </DialogContent>
+              </Dialog>
+            </div>
           </motion.div>
           <motion.div
             className="mb-1 w-[min(34vw,430px)] min-w-[280px] justify-self-end self-end opacity-95 max-[860px]:w-[min(72vw,360px)] max-[860px]:min-w-0 max-[860px]:justify-self-start max-[560px]:hidden"
@@ -221,11 +246,11 @@ export function LandingPage() {
           >
             <Image
               className="block h-auto w-full rounded-[28px] border border-[rgb(255_246_223_/_24%)] shadow-[0_32px_90px_rgb(0_0_0_/_34%)]"
-              src="/landing/ordra-dashboard-glimpse.png"
+              src="/landing/ordra-dashboard-glimpse.webp"
               alt="Generated preview of compact Ordra ERP dashboard panels"
               width={720}
               height={405}
-              priority
+              loading="lazy"
             />
           </motion.div>
         </div>
@@ -252,7 +277,7 @@ export function LandingPage() {
         >
           <Image
             className="block h-auto w-[min(100%,1340px)]"
-            src="/landing/handoff-rail-centered.png"
+            src="/landing/handoff-rail-centered.webp"
             alt="Floating order handoff rail showing sales order, stock check, purchase approval, cash impact, and dispatch release"
             width={1427}
             height={793}
@@ -330,7 +355,7 @@ export function LandingPage() {
         >
           <div className="relative min-h-[620px] overflow-hidden rounded-[28px] border border-[rgb(255_246_223_/_18%)] bg-[var(--deep)] shadow-[0_34px_100px_rgb(0_0_0_/_28%)] max-[860px]:min-h-[420px] max-[560px]:min-h-[340px]">
             <Image
-              src="/landing/ordra-operations-hero.png"
+              src="/landing/warehouse-video-still.webp"
               alt="Operations manager checking ERP information in a multi-branch workspace"
               fill
               sizes="(max-width: 980px) 100vw, 46vw"
@@ -468,7 +493,7 @@ export function LandingPage() {
         >
           <Image
             className="block h-auto w-full rounded-[22px]"
-            src="/landing/ordra-first-day-workspace.png"
+            src="/landing/ordra-first-day-workspace.webp"
             alt="Generated product screen showing Ordra workspace setup checklist, market profile, first workflow, and recent activity"
             width={1536}
             height={864}

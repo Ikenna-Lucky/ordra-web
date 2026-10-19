@@ -34,33 +34,34 @@ export default function RequestAccessPage() {
       />
       <div className="fixed inset-0 -z-20 bg-[linear-gradient(90deg,rgb(5_12_9_/_96%)_0%,rgb(5_12_9_/_84%)_44%,rgb(5_12_9_/_52%)_100%),linear-gradient(0deg,rgb(5_12_9)_0%,transparent_56%,rgb(5_12_9_/_58%)_100%)]" />
 
-      <section className="mx-auto flex min-h-screen w-[min(1480px,calc(100%_-_var(--page-gutter)_-_var(--page-gutter)))] flex-col py-8">
+      <section className="mx-auto flex min-h-screen w-[min(1480px,calc(100%_-_var(--page-gutter)_-_var(--page-gutter)))] flex-col py-8 max-[560px]:py-6">
         <header className="flex items-center justify-between gap-4">
           <Link href="/" aria-label="Back to Ordra home">
             <OrdraLogo
               tone="ivory"
               priority
-              className="h-20 w-auto max-[560px]:h-16"
+              className="h-20 w-auto max-[560px]:h-12"
             />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-[560px]:gap-1">
             <Link
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgb(255_246_223_/_22%)] px-4 text-sm font-black text-[rgb(255_246_223_/_78%)] no-underline transition hover:border-[var(--acid)] hover:text-[var(--acid)]"
+              className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[rgb(255_246_223_/_22%)] px-4 text-sm font-black text-[rgb(255_246_223_/_78%)] no-underline transition hover:border-[var(--acid)] hover:text-[var(--acid)] max-[560px]:px-3 max-[560px]:text-xs"
               href="/login"
             >
               Sign in
             </Link>
             <Link
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgb(255_246_223_/_22%)] px-4 text-sm font-black text-[rgb(255_246_223_/_78%)] no-underline transition hover:border-[var(--acid)] hover:text-[var(--acid)]"
+              aria-label="Home"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgb(255_246_223_/_22%)] px-4 text-sm font-black text-[rgb(255_246_223_/_78%)] no-underline transition hover:border-[var(--acid)] hover:text-[var(--acid)] max-[560px]:px-3"
               href="/"
             >
               <ArrowLeft size={16} aria-hidden="true" />
-              Home
+              <span className="max-[560px]:hidden">Home</span>
             </Link>
           </div>
         </header>
 
-        <div className="grid flex-1 grid-cols-[minmax(0,0.78fr)_minmax(430px,0.52fr)] items-center gap-14 py-12 max-[1100px]:grid-cols-1">
+        <div className="grid flex-1 grid-cols-[minmax(0,0.78fr)_minmax(430px,0.52fr)] items-center gap-14 py-12 max-[1100px]:grid-cols-1 max-[1100px]:gap-8 max-[560px]:gap-6 max-[560px]:py-8">
           <div className="max-w-[820px]">
             <p
               className={`${displayFont} m-0 inline-flex items-center gap-2 text-[0.74rem] font-[850] uppercase tracking-[0.08em] text-[var(--acid)]`}
@@ -69,17 +70,17 @@ export default function RequestAccessPage() {
               Controlled workspace setup
             </p>
             <h1
-              className={`${displayFont} mt-4 max-w-[19ch] text-[4.45rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[3.75rem] max-[720px]:text-[2.8rem]`}
+              className={`${displayFont} mt-4 max-w-[19ch] text-[4.45rem] font-[390] leading-[1.02] tracking-0 max-[1180px]:text-[3.75rem] max-[720px]:text-[2.8rem] max-[560px]:mt-3 max-[560px]:text-[2.2rem]`}
             >
               Start with a workspace already shaped around your work.
             </h1>
-            <p className="mt-6 max-w-[600px] text-[1.08rem] leading-[1.72] text-[rgb(255_246_223_/_72%)]">
+            <p className="mt-6 max-w-[600px] text-[1.08rem] leading-[1.72] text-[rgb(255_246_223_/_72%)] max-[560px]:mt-4 max-[560px]:text-[0.95rem] max-[560px]:leading-[1.55]">
               Ordra is invite-first. We prepare the tenant, market, access
               model, and first operating workflow before your owner receives the
               first invite.
             </p>
 
-            <div className="mt-9 flex max-w-[640px] flex-wrap gap-3">
+            <div className="mt-9 flex max-w-[640px] flex-wrap gap-3 max-[560px]:hidden">
               {[
                 ["Market-aware billing", Globe2],
                 ["Role-scoped access", UsersRound],
@@ -96,7 +97,7 @@ export default function RequestAccessPage() {
             </div>
           </div>
 
-          <aside className="rounded-[34px] border border-[rgb(255_246_223_/_28%)] bg-[rgb(255_250_240_/_92%)] p-5 text-[var(--ink)] shadow-[0_34px_120px_rgb(0_0_0_/_36%)] backdrop-blur-2xl">
+          <aside className="min-w-0 rounded-[34px] border border-[rgb(255_246_223_/_28%)] bg-[rgb(255_250_240_/_92%)] p-5 text-[var(--ink)] shadow-[0_34px_120px_rgb(0_0_0_/_36%)] backdrop-blur-2xl max-[560px]:rounded-[22px] max-[560px]:p-4">
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <p
@@ -108,12 +109,12 @@ export default function RequestAccessPage() {
                   Enough context to prepare the first invite properly.
                 </p>
               </div>
-              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_9%)] text-[var(--green)]">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_9%)] text-[var(--green)] max-[560px]:hidden">
                 <CheckCircle2 size={21} aria-hidden="true" />
               </span>
             </div>
 
-            <form className="grid gap-4">
+            <form className="grid gap-4 max-[560px]:gap-3">
               <label className="grid gap-2">
                 <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
                   Company

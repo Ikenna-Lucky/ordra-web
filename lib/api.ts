@@ -467,11 +467,25 @@ export type MasterDataChartAccount = {
   accountType: string;
   parentId?: string | null;
   isPosting: boolean;
+  isActive: boolean;
   parent?: {
     id: string;
     code: string;
     name: string;
   } | null;
+};
+
+export type PostingAccountReadiness = {
+  role: string;
+  suggestedCode: string;
+  name: string;
+  accountType: "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
+  usedFor: string;
+  conditional: boolean;
+  accountId: string | null;
+  accountCode: string | null;
+  accountName: string | null;
+  status: "READY" | "UNMAPPED" | "INACTIVE" | "NOT_POSTING" | "WRONG_TYPE";
 };
 
 export type MasterDataBankAccount = {
@@ -2569,6 +2583,14 @@ export const ordraApi = {
     apiFetch<PayablesAging>("/purchasing/reports/payables-aging", {
       accessToken,
       query,
+    }),
+  postingAccountReadiness: (accessToken: string) =>
+    apiFetch<PostingAccountReadiness[]>("/finance/setup/posting-accounts", { accessToken }),
+  setPostingAccount: (accessToken: string, role: string, accountId: string) =>
+    apiFetch<unknown>(`/finance/setup/posting-accounts/${encodeURIComponent(role)}`, {
+      accessToken,
+      body: { accountId },
+      method: "PUT",
     }),
   accountingPeriods: (accessToken: string) =>
     apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),

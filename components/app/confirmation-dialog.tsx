@@ -9,6 +9,7 @@ type ConfirmationOptions = {
   description: string;
   title: string;
   tone?: "default" | "danger";
+  decisionNote?: { initialValue: string; onChange: (value: string) => void };
 };
 
 type PendingConfirmation = ConfirmationOptions & {
@@ -75,6 +76,7 @@ function ConfirmationDialog({
   onClose: (confirmed: boolean) => void;
 }) {
   const isDanger = pending.tone === "danger";
+  const [note, setNote] = useState(pending.decisionNote?.initialValue ?? "");
   const Icon = isDanger ? AlertTriangle : CheckCircle2;
 
   return (
@@ -108,6 +110,22 @@ function ConfirmationDialog({
               </AlertDialog.Description>
             </div>
           </div>
+          {pending.decisionNote ? (
+            <label className="mt-4 grid gap-2 text-sm font-semibold text-[var(--ink)]">
+              Decision note (optional)
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={note}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                  pending.decisionNote?.onChange(event.target.value);
+                }}
+                className="w-full rounded-md border border-[var(--line)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)]"
+              />
+              <span className="font-normal text-[var(--muted)]">Saved with your decision. {note.length}/500 characters.</span>
+            </label>
+          ) : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <button

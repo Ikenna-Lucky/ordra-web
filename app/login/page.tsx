@@ -14,7 +14,7 @@ const displayFont =
 export default function LoginPage() {
   return (
     <main className="grid min-h-screen bg-[var(--deep)] text-[var(--ivory)] lg:grid-cols-[minmax(0,0.78fr)_minmax(440px,0.56fr)]">
-      <section className="relative isolate flex min-h-[52vh] flex-col justify-between overflow-hidden px-[clamp(1.5rem,5vw,6rem)] py-8 lg:min-h-screen">
+      <section className="relative isolate flex min-h-[52vh] flex-col justify-between overflow-hidden px-[clamp(1.5rem,5vw,6rem)] py-8 max-lg:min-h-0 max-[560px]:py-6 lg:min-h-screen">
         <Image
           src="/landing/ordra-first-day-workspace.png"
           alt="Ordra workspace screen with setup checklist and operating activity"
@@ -42,7 +42,7 @@ export default function LoginPage() {
           </Link>
         </div>
 
-        <div className="max-w-[760px] py-16 lg:pb-24">
+        <div className="max-w-[760px] py-16 max-lg:pt-10 max-lg:pb-8 max-[560px]:pt-8 max-[560px]:pb-4 lg:pb-24">
           <p
             className={`${displayFont} m-0 inline-flex items-center gap-2 text-[0.74rem] font-[850] uppercase tracking-[0.08em] text-[var(--acid)]`}
           >
@@ -50,18 +50,18 @@ export default function LoginPage() {
             Invite-only workspace access
           </p>
           <h1
-            className={`${displayFont} mt-4 max-w-[12ch] text-[4.7rem] font-[430] leading-[1.02] tracking-0 max-[860px]:text-[3rem]`}
+            className={`${displayFont} mt-4 max-w-[12ch] text-[4.7rem] font-[430] leading-[1.02] tracking-0 max-lg:max-w-[18ch] max-[860px]:text-[3rem] max-[560px]:text-[2.45rem]`}
           >
             Continue where your team left off.
           </h1>
-          <p className="mt-6 max-w-[620px] text-[1.08rem] leading-[1.7] text-[rgb(255_246_223_/_72%)]">
+          <p className="mt-6 max-w-[620px] text-[1.08rem] leading-[1.7] text-[rgb(255_246_223_/_72%)] max-[560px]:mt-4 max-[560px]:text-[0.95rem] max-[560px]:leading-[1.55]">
             Sign in with the workspace slug from your invite. Ordra loads the
             tenant, market, role, branch, warehouse, and subscription context
             attached to your account.
           </p>
         </div>
 
-        <div className="grid max-w-[760px] grid-cols-3 gap-3 pb-2 max-[720px]:grid-cols-1">
+        <div className="grid max-w-[760px] grid-cols-3 gap-3 pb-2 max-lg:hidden">
           {[
             ["Market", "Currency and payment route ready"],
             ["Access", "Role and branch scope enforced"],
@@ -82,20 +82,18 @@ export default function LoginPage() {
         </div>
       </section>
 
-      <section className="flex items-center bg-[var(--ivory)] px-[clamp(1.5rem,5vw,5rem)] py-12 text-[var(--ink)]">
+      <section className="flex items-center bg-[var(--ivory)] px-[clamp(1.5rem,5vw,5rem)] py-12 text-[var(--ink)] max-[560px]:py-8">
         <div className="w-full max-w-[520px]">
-          <div className="mb-8 inline-flex size-13 items-center justify-center rounded-3xl border border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+          <div className="mb-8 inline-flex size-13 items-center justify-center rounded-3xl border border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)] max-[560px]:hidden">
             <LockKeyhole size={25} aria-hidden="true" />
           </div>
           <h2
-            className={`${displayFont} m-0 text-[2.2rem] font-[430] leading-tight text-[var(--ink)]`}
+            className={`${displayFont} m-0 text-[2.2rem] font-[430] leading-tight text-[var(--ink)] max-[560px]:text-[1.9rem]`}
           >
             Sign in
           </h2>
           <p className="mt-3 mb-7 max-w-[30rem] leading-[1.65] text-[var(--muted)]">
-            For teams that already have an Ordra workspace. New companies should
-            request access first so setup starts with the right market and
-            operating scope.
+            Enter your workspace slug, work email, and password.
           </p>
 
           <LoginForm />

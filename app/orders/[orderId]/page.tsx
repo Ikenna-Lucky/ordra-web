@@ -91,7 +91,7 @@ export default function OrderDetailPage() {
 
   async function runAction(
     label: string,
-    action: (accessToken: string) => Promise<unknown>,
+    action: (accessToken: string, note?: string) => Promise<unknown>,
     confirmation?: string,
   ) {
     const session = readSession();
@@ -102,13 +102,16 @@ export default function OrderDetailPage() {
       return;
     }
 
+    let submittedNote = decisionNote;
     if (
       confirmation &&
       !(await confirm({
         confirmLabel: label,
-        description: ["Approve", "Return", "Reject"].includes(label) && decisionNote.trim()
-          ? `${confirmation} Decision note: ${decisionNote.trim()}`
-          : confirmation,
+        description: confirmation,
+        decisionNote: ["Approve", "Return", "Reject"].includes(label) ? {
+          initialValue: decisionNote,
+          onChange: (value) => { submittedNote = value; setDecisionNote(value); },
+        } : undefined,
         title: `${label} order`,
         tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
       }))
@@ -121,7 +124,7 @@ export default function OrderDetailPage() {
     setMessage("");
 
     try {
-      await action(session.accessToken);
+      await action(session.accessToken, submittedNote.trim() || undefined);
       if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
       await workflow.refresh(() => loadOrder(true));
       setActionState("success");
@@ -160,25 +163,6 @@ export default function OrderDetailPage() {
 
       {message ? <OperationFeedback message={message} /> : null}
       {workflow.notice}
-      {view.canApprove || view.canReturn || view.canReject ? (
-        <section aria-label="Approval decision note" className="rounded-[14px] border border-[var(--line)] bg-[#fffaf1] p-5">
-          <label className="grid gap-2 text-sm font-semibold">
-            Decision note (optional)
-            <textarea
-              value={decisionNote}
-              maxLength={500}
-              rows={3}
-              disabled={workflow.blocked || actionState === "running"}
-              onChange={(event) => setDecisionNote(event.target.value)}
-              aria-describedby="decision-note-help"
-              className="w-full rounded-md border border-[var(--line)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)] disabled:opacity-60"
-            />
-          </label>
-          <p id="decision-note-help" className="mt-2 mb-0 text-sm text-[var(--muted)]">
-            Explain your approval, rejection or requested changes. This note is saved with your decision. {decisionNote.length}/500 characters.
-          </p>
-        </section>
-      ) : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
         <div>
@@ -244,9 +228,9 @@ export default function OrderDetailPage() {
               icon={ShieldCheck}
               label="Approve"
               onClick={() =>
-                runAction("Approve", (accessToken) =>
+                runAction("Approve", (accessToken, note) =>
                   ordraApi.approveSalesOrder(accessToken, orderId, {
-                    decisionNote: decisionNote.trim() || undefined,
+                    decisionNote: note,
                   }),
                   `Approve ${view.reference}? Stock reservation and dispatch can follow after this.`,
                 )
@@ -260,9 +244,9 @@ export default function OrderDetailPage() {
               label="Return"
               tone="secondary"
               onClick={() =>
-                runAction("Return", (accessToken) =>
+                runAction("Return", (accessToken, note) =>
                   ordraApi.returnSalesOrder(accessToken, orderId, {
-                    decisionNote: decisionNote.trim() || undefined,
+                    decisionNote: note,
                   }),
                   `Return ${view.reference} for changes? The draft owner will need to revise it.`,
                 )
@@ -276,9 +260,9 @@ export default function OrderDetailPage() {
               label="Reject"
               tone="warning"
               onClick={() =>
-                runAction("Reject", (accessToken) =>
+                runAction("Reject", (accessToken, note) =>
                   ordraApi.rejectSalesOrder(accessToken, orderId, {
-                    decisionNote: decisionNote.trim() || undefined,
+                    decisionNote: note,
                   }),
                   `Reject ${view.reference}? This records a negative approval decision.`,
                 )

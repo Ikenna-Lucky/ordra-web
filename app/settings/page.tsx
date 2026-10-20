@@ -1321,9 +1321,9 @@ export default function SettingsPage() {
 
     if (
       !(await confirm({
-        confirmLabel: "Queue manifest",
-        description: "This currently produces job metadata only. It is not a tenant-data backup.",
-        title: "Queue export manifest",
+        confirmLabel: "Queue export",
+        description: "This produces tenant business records as JSON. Stored file contents and restore instructions are not included.",
+        title: "Export business records",
       }))
     ) {
       return;
@@ -1340,7 +1340,7 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setTenantExportForm(emptyTenantExportForm);
-      setMessage("Export manifest job queued. It does not contain tenant records or file contents.");
+      setMessage("Business-record export queued. Stored file contents and restore instructions are not included.");
     } catch (error) {
       setMessage(errorMessage(error, "Tenant export could not be queued."));
     } finally {
@@ -1395,21 +1395,18 @@ export default function SettingsPage() {
     if (!requirePermission("operations.data_export.manage", "You need data export permission to request another export.")) return;
     if (job.exportType !== "TENANT_EXPORT") return;
     if (!(await confirm({
-      title: "Request another export manifest?",
-      description: "This queues a new job with the same scope. The failed or expired job stays in the history. It does not export tenant records.",
-      confirmLabel: "Queue new manifest",
+      title: "Request another business-record export?",
+      description: "This queues a new export of all tenant business records. The failed or expired job stays in the history.",
+      confirmLabel: "Queue new export",
     }))) return;
     if (!workflow.begin()) return;
     setExportActionId(job.id);
     try {
-      const filters = job.filtersJson;
       await ordraApi.requestTenantExport(session.accessToken, {
         includeFiles: false,
-        scope: filters?.scope && typeof filters.scope === "object" && !Array.isArray(filters.scope)
-          ? filters.scope as Record<string, unknown> : undefined,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("A new export manifest job was queued.");
+      setMessage("A new business-record export was queued.");
     } catch (error) {
       setMessage(errorMessage(error, "Another tenant export could not be queued."));
     } finally {
@@ -4092,9 +4089,9 @@ function OperationsPanel({
         {view.canManageDataExport || view.canManageSupportAccess ? <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
           {view.canManageDataExport ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Export job manifest</h3>
+              <h3 className="m-0 text-base font-semibold">Export business records</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                The current backend produces a job manifest, not tenant records or a usable backup. Do not rely on it for data portability yet.
+                Download tenant business records as JSON. Stored file contents, user access settings and a restore process are excluded; this is not a database backup.
               </p>
             </div>
             <div className="grid gap-3">
@@ -4116,7 +4113,7 @@ function OperationsPanel({
               >
                 {formState === "requesting-tenant-export"
                   ? "Queueing"
-                  : "Queue manifest"}
+                  : "Queue export"}
               </button>
             </div>
           </div> : null}
@@ -4341,6 +4338,7 @@ function ExportJobList({
             const expired = Boolean(currentTime !== null && job.expiresAt && new Date(job.expiresAt).getTime() <= currentTime);
             const status = expired ? "EXPIRED" : job.status;
             const persisted = job.job?.resultJson?.persisted === true;
+            const businessRecords = job.job?.resultJson?.artifactKind === "TENANT_BUSINESS_RECORDS";
             const downloadable = status === "COMPLETED" && persisted && Boolean(job.fileId);
             const link = exportLinks[job.id];
             const linkValid = Boolean(currentTime !== null && link && new Date(link.expiresAt).getTime() > currentTime);
@@ -4361,11 +4359,11 @@ function ExportJobList({
               ) : null}
               {status === "EXPIRED" ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">The download window has ended. Request a new export if the information is still needed.</p> : null}
               {status === "COMPLETED" && !downloadable ? <p className="mt-3 mb-0 text-sm text-[#9a5900]">This job has no persisted file available for download. A completed status alone does not mean tenant data was exported.</p> : null}
-              {downloadable ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{job.file?.fileName || "Export manifest"} · Available until {job.expiresAt ? formatDateTime(job.expiresAt) : "the file expires"}. Current exports contain a job manifest, not the tenant records or file contents.</p> : null}
+              {downloadable ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{job.file?.fileName || "Export JSON"} · Available until {job.expiresAt ? formatDateTime(job.expiresAt) : "the file expires"}. {businessRecords ? "Contains tenant business records; stored file contents and restore instructions are excluded." : "Legacy export contains a job manifest only, not tenant records."}</p> : null}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {downloadable && canReadFiles ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => prepareExportDownload(job)} type="button">{exportActionId === job.id ? "Preparing…" : "Get download link"}</button> : null}
                 {downloadable && !canReadFiles ? <span className="text-xs text-[var(--muted)]">File read permission is required to download.</span> : null}
-                {downloadable && linkValid ? <a className="inline-flex min-h-10 items-center rounded-md bg-[var(--green-dark)] px-3 text-sm font-semibold text-white" href={link.downloadUrl} rel="noopener noreferrer" target="_blank">Download manifest</a> : null}
+                {downloadable && linkValid ? <a className="inline-flex min-h-10 items-center rounded-md bg-[var(--green-dark)] px-3 text-sm font-semibold text-white" href={link.downloadUrl} rel="noopener noreferrer" target="_blank">Download {businessRecords ? "records" : "manifest"}</a> : null}
                 {(status === "FAILED" || status === "EXPIRED") && job.exportType === "TENANT_EXPORT" && canRequestTenantExport && !storageUnavailable ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => requestExportAgain(job)} type="button">Request again</button> : null}
                 {storageUnavailable ? <span className="text-xs text-[var(--muted)]">An administrator must configure persistent file storage before another request.</span> : null}
               </div>

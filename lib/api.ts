@@ -1560,7 +1560,7 @@ export type ExportJob = {
     jobType: string;
     progressPercent?: number | null;
     errorMessage?: string | null;
-    resultJson?: { persisted?: boolean; storageProvider?: string } | null;
+    resultJson?: { persisted?: boolean; storageProvider?: string; artifactKind?: string; counts?: Record<string, number> } | null;
   } | null;
 };
 

@@ -37,6 +37,7 @@ import {
   DocumentTemplate,
   EmailDispatch,
   ExportJob,
+  FileDownloadUrl,
   MasterDataBankAccount,
   MasterDataChartAccount,
   MasterDataTaxCode,
@@ -44,6 +45,7 @@ import {
   NotificationItem,
   NotificationPreference,
   PaginatedAuditEvents,
+  PaginatedResponse,
   PlatformSubscriptionInvoice,
   PostingAccountReadiness,
   PurchaseOrder,
@@ -72,6 +74,7 @@ type SettingsData = {
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
   exportJobs: ExportJob[];
+  exportJobsPage: Pick<PaginatedResponse<ExportJob>, "page" | "pageSize" | "total" | "totalPages">;
   health: TenantHealthSummary | null;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
@@ -174,7 +177,6 @@ type DocumentRenderForm = {
 };
 
 type TenantExportForm = {
-  includeFiles: boolean;
   reason: string;
 };
 
@@ -266,7 +268,6 @@ const emptyDocumentRenderForm: DocumentRenderForm = {
 };
 
 const emptyTenantExportForm: TenantExportForm = {
-  includeFiles: true,
   reason: "",
 };
 
@@ -431,6 +432,8 @@ export default function SettingsPage() {
   );
   const [tenantExportForm, setTenantExportForm] =
     useState<TenantExportForm>(emptyTenantExportForm);
+  const [exportLinks, setExportLinks] = useState<Record<string, FileDownloadUrl>>({});
+  const [exportActionId, setExportActionId] = useState<string | null>(null);
   const [supportAccessForm, setSupportAccessForm] =
     useState<SupportAccessForm>(emptySupportAccessForm);
   const [retentionForm, setRetentionForm] =
@@ -1318,9 +1321,9 @@ export default function SettingsPage() {
 
     if (
       !(await confirm({
-        confirmLabel: "Queue export",
-        description: "This export can include sensitive workspace data.",
-        title: "Queue tenant export",
+        confirmLabel: "Queue manifest",
+        description: "This currently produces job metadata only. It is not a tenant-data backup.",
+        title: "Queue export manifest",
       }))
     ) {
       return;
@@ -1332,17 +1335,83 @@ export default function SettingsPage() {
 
     try {
       await ordraApi.requestTenantExport(session.accessToken, {
-        includeFiles: tenantExportForm.includeFiles,
+        includeFiles: false,
         reason: tenantExportForm.reason.trim() || undefined,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setTenantExportForm(emptyTenantExportForm);
-      setMessage("Tenant export queued.");
+      setMessage("Export manifest job queued. It does not contain tenant records or file contents.");
     } catch (error) {
       setMessage(errorMessage(error, "Tenant export could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
+    }
+  }
+
+  async function refreshExportJobs(page = data?.exportJobsPage.page ?? 1) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("exports.manage", "You need export permission to refresh jobs.")) return;
+    setExportActionId("refresh");
+    try {
+      const jobs = await ordraApi.exportJobsPage(session.accessToken, page);
+      setData((current) => current ? { ...current, exportJobs: jobs.items, exportJobsPage: jobs } : current);
+      setMessage("Export statuses refreshed.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Export statuses could not be refreshed."));
+    } finally {
+      setExportActionId(null);
+    }
+  }
+
+  async function prepareExportDownload(job: ExportJob) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("files.read", "You need file read permission to retrieve exports.")) return;
+    if (!job.fileId) { setMessage("This export has no file to retrieve."); return; }
+    setExportActionId(job.id);
+    try {
+      const link = await ordraApi.fileDownloadUrl(session.accessToken, job.fileId);
+      if (link.provider !== "s3_compatible" || !/^https:\/\//i.test(link.downloadUrl)) {
+        setMessage("This export has no usable download link. File storage must be configured.");
+        return;
+      }
+      setExportLinks((current) => ({ ...current, [job.id]: link }));
+      setMessage("A short-lived download link is ready.");
+    } catch (error) {
+      setMessage(errorMessage(error, "The export file could not be retrieved."));
+    } finally {
+      setExportActionId(null);
+    }
+  }
+
+  async function requestExportAgain(job: ExportJob) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("operations.data_export.manage", "You need data export permission to request another export.")) return;
+    if (job.exportType !== "TENANT_EXPORT") return;
+    if (!(await confirm({
+      title: "Request another export manifest?",
+      description: "This queues a new job with the same scope. The failed or expired job stays in the history. It does not export tenant records.",
+      confirmLabel: "Queue new manifest",
+    }))) return;
+    if (!workflow.begin()) return;
+    setExportActionId(job.id);
+    try {
+      const filters = job.filtersJson;
+      await ordraApi.requestTenantExport(session.accessToken, {
+        includeFiles: false,
+        scope: filters?.scope && typeof filters.scope === "object" && !Array.isArray(filters.scope)
+          ? filters.scope as Record<string, unknown> : undefined,
+      });
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setMessage("A new export manifest job was queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Another tenant export could not be queued."));
+    } finally {
+      workflow.finish();
+      setExportActionId(null);
     }
   }
 
@@ -2558,8 +2627,15 @@ export default function SettingsPage() {
           {activePanel === "operations" ? (
             <OperationsPanel
               createSupportAccessGrant={createSupportAccessGrant}
+              exportActionId={exportActionId}
+              exportJobs={data.exportJobs}
+              exportJobsPage={data.exportJobsPage}
+              exportLinks={exportLinks}
               formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
+              prepareExportDownload={prepareExportDownload}
+              refreshExportJobs={refreshExportJobs}
               requestTenantExport={requestTenantExport}
+              requestExportAgain={requestExportAgain}
               retentionForm={retentionForm}
               revokeSupportAccessGrant={revokeSupportAccessGrant}
               saveRetentionPolicy={saveRetentionPolicy}
@@ -3968,8 +4044,15 @@ function RenderList({
 
 function OperationsPanel({
   createSupportAccessGrant,
+  exportActionId,
+  exportJobs,
+  exportJobsPage,
+  exportLinks,
   formState,
+  prepareExportDownload,
+  refreshExportJobs,
   requestTenantExport,
+  requestExportAgain,
   retentionForm,
   revokeSupportAccessGrant,
   saveRetentionPolicy,
@@ -3981,8 +4064,15 @@ function OperationsPanel({
   view,
 }: {
   createSupportAccessGrant: () => void;
+  exportActionId: string | null;
+  exportJobs: ExportJob[];
+  exportJobsPage: SettingsData["exportJobsPage"];
+  exportLinks: Record<string, FileDownloadUrl>;
   formState: string;
+  prepareExportDownload: (job: ExportJob) => void;
+  refreshExportJobs: (page?: number) => void;
   requestTenantExport: () => void;
+  requestExportAgain: (job: ExportJob) => void;
   retentionForm: RetentionForm;
   revokeSupportAccessGrant: (grantId: string) => void;
   saveRetentionPolicy: () => void;
@@ -3999,9 +4089,9 @@ function OperationsPanel({
         {view.canManageDataExport || view.canManageSupportAccess ? <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
           {view.canManageDataExport ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Tenant export</h3>
+              <h3 className="m-0 text-base font-semibold">Export job manifest</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Queue a portability export for compliance, backup, or migration.
+                The current backend produces a job manifest, not tenant records or a usable backup. Do not rely on it for data portability yet.
               </p>
             </div>
             <div className="grid gap-3">
@@ -4015,20 +4105,6 @@ function OperationsPanel({
                 }
                 value={tenantExportForm.reason}
               />
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={tenantExportForm.includeFiles}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setTenantExportForm((current) => ({
-                      ...current,
-                      includeFiles: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Include stored files
-              </label>
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={formState !== "idle" || !view.canManageDataExport}
@@ -4037,7 +4113,7 @@ function OperationsPanel({
               >
                 {formState === "requesting-tenant-export"
                   ? "Queueing"
-                  : "Queue tenant export"}
+                  : "Queue manifest"}
               </button>
             </div>
           </div> : null}
@@ -4191,10 +4267,16 @@ function OperationsPanel({
           </div> : null}
 
           <div className="grid gap-4">
-            {view.canReadExports ? <OperationList
-              empty="Exports will appear after a tenant export is queued."
-              rows={view.exportRows}
-              title="Recent exports"
+            {view.canReadExports ? <ExportJobList
+              canReadFiles={view.canReadFiles}
+              canRequestTenantExport={view.canManageDataExport}
+              exportActionId={exportActionId}
+              exportJobs={exportJobs}
+              exportJobsPage={exportJobsPage}
+              exportLinks={exportLinks}
+              prepareExportDownload={prepareExportDownload}
+              refreshExportJobs={refreshExportJobs}
+              requestExportAgain={requestExportAgain}
             /> : null}
             {view.canManageSupportAccess ? <SupportGrantList
               canManageSupportAccess={view.canManageSupportAccess}
@@ -4211,6 +4293,91 @@ function OperationsPanel({
         </div> : null}
       </div>
     </PanelShell>
+  );
+}
+
+function ExportJobList({
+  canReadFiles,
+  canRequestTenantExport,
+  exportActionId,
+  exportJobs,
+  exportJobsPage,
+  exportLinks,
+  prepareExportDownload,
+  refreshExportJobs,
+  requestExportAgain,
+}: {
+  canReadFiles: boolean;
+  canRequestTenantExport: boolean;
+  exportActionId: string | null;
+  exportJobs: ExportJob[];
+  exportJobsPage: SettingsData["exportJobsPage"];
+  exportLinks: Record<string, FileDownloadUrl>;
+  prepareExportDownload: (job: ExportJob) => void;
+  refreshExportJobs: (page?: number) => void;
+  requestExportAgain: (job: ExportJob) => void;
+}) {
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setCurrentTime(Date.now());
+    const start = setTimeout(tick, 0);
+    const interval = setInterval(tick, 60_000);
+    return () => { clearTimeout(start); clearInterval(interval); };
+  }, []);
+  return (
+    <section aria-label="Export jobs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="m-0 text-base font-semibold">Export jobs</h3>
+        <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => refreshExportJobs()} type="button">
+          {exportActionId === "refresh" ? "Refreshing…" : "Refresh status"}
+        </button>
+      </div>
+      {exportJobs.length === 0 ? <EmptyState message="No export jobs have been requested." /> : (
+        <div className="grid gap-3">
+          {exportJobs.map((job) => {
+            const expired = Boolean(currentTime !== null && job.expiresAt && new Date(job.expiresAt).getTime() <= currentTime);
+            const status = expired ? "EXPIRED" : job.status;
+            const persisted = job.job?.resultJson?.persisted === true;
+            const downloadable = status === "COMPLETED" && persisted && Boolean(job.fileId);
+            const link = exportLinks[job.id];
+            const linkValid = Boolean(currentTime !== null && link && new Date(link.expiresAt).getTime() > currentTime);
+            const storageUnavailable = job.job?.errorMessage?.toLowerCase().includes("not configured");
+            return <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4" key={job.id}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <strong className="block break-words">{job.subject}</strong>
+                  <p className="mt-1 mb-0 text-xs text-[var(--muted)]">{humanize(job.exportType)} · Requested {formatDateTime(job.createdAt)}</p>
+                </div>
+                <StatusPill state={humanize(status)} />
+              </div>
+              {status === "QUEUED" || status === "RUNNING" ? (
+                <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{status === "QUEUED" ? "Waiting for a worker to start." : `Processing${typeof job.job?.progressPercent === "number" ? ` · ${job.job.progressPercent}%` : ""}.`} Use Refresh status to check again.</p>
+              ) : null}
+              {status === "FAILED" ? (
+                <p className="mt-3 mb-0 text-sm text-[#9a5900]">{job.job?.errorMessage || "The export could not be completed. An administrator may request a new job after the cause is resolved."}</p>
+              ) : null}
+              {status === "EXPIRED" ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">The download window has ended. Request a new export if the information is still needed.</p> : null}
+              {status === "COMPLETED" && !downloadable ? <p className="mt-3 mb-0 text-sm text-[#9a5900]">This job has no persisted file available for download. A completed status alone does not mean tenant data was exported.</p> : null}
+              {downloadable ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{job.file?.fileName || "Export manifest"} · Available until {job.expiresAt ? formatDateTime(job.expiresAt) : "the file expires"}. Current exports contain a job manifest, not the tenant records or file contents.</p> : null}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {downloadable && canReadFiles ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => prepareExportDownload(job)} type="button">{exportActionId === job.id ? "Preparing…" : "Get download link"}</button> : null}
+                {downloadable && !canReadFiles ? <span className="text-xs text-[var(--muted)]">File read permission is required to download.</span> : null}
+                {downloadable && linkValid ? <a className="inline-flex min-h-10 items-center rounded-md bg-[var(--green-dark)] px-3 text-sm font-semibold text-white" href={link.downloadUrl} rel="noopener noreferrer" target="_blank">Download manifest</a> : null}
+                {(status === "FAILED" || status === "EXPIRED") && job.exportType === "TENANT_EXPORT" && canRequestTenantExport && !storageUnavailable ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => requestExportAgain(job)} type="button">Request again</button> : null}
+                {storageUnavailable ? <span className="text-xs text-[var(--muted)]">An administrator must configure persistent file storage before another request.</span> : null}
+              </div>
+            </article>;
+          })}
+        </div>
+      )}
+      {exportJobsPage.totalPages > 1 ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-[var(--muted)]">Page {exportJobsPage.page} of {exportJobsPage.totalPages} · {exportJobsPage.total} jobs</span>
+        <div className="flex gap-2">
+          <button className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50" disabled={exportActionId !== null || exportJobsPage.page <= 1} onClick={() => refreshExportJobs(exportJobsPage.page - 1)} type="button">Previous</button>
+          <button className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50" disabled={exportActionId !== null || exportJobsPage.page >= exportJobsPage.totalPages} onClick={() => refreshExportJobs(exportJobsPage.page + 1)} type="button">Next</button>
+        </div>
+      </div> : null}
+    </section>
   );
 }
 
@@ -4731,6 +4898,7 @@ function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
   const canReadRoles = hasPermission(userPermissions, "access.roles.read");
   const canReadExports = hasPermission(userPermissions, "exports.manage");
+  const canReadFiles = hasPermission(userPermissions, "files.read");
   const canManageDataExport = hasPermission(
     userPermissions,
     "operations.data_export.manage",
@@ -4885,6 +5053,7 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     canManageDataExport,
     canReadExports,
+    canReadFiles,
     canManageDocuments,
     canManageEmailDispatch,
     canManageMasterData,
@@ -5022,12 +5191,6 @@ function buildSettingsView(data: SettingsData | null) {
       meta: humanize(email.status),
       title: email.subject,
     })),
-    exportRows: (data?.exportJobs ?? []).slice(0, 4).map((job) => ({
-      detail: `${humanize(job.exportType)} - ${formatDateTime(job.createdAt)}`,
-      id: job.id,
-      meta: humanize(job.status),
-      title: job.subject,
-    })),
     financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
     ledgerAccountOptionsWithBlank: [
       { label: "No ledger account", value: "" },
@@ -5041,7 +5204,7 @@ function buildSettingsView(data: SettingsData | null) {
     marketSummary,
     operationsMeta: [
       canManageDataExport && !canReadExports ? "Tenant export" : null,
-      canReadExports ? `${data?.exportJobs.length ?? 0} exports` : null,
+      canReadExports ? `${data?.exportJobsPage.total ?? 0} exports` : null,
       canManageSupportAccess ? `${data?.supportAccessGrants.length ?? 0} support grants` : null,
       canManageRetention ? `${data?.retentionPolicies.length ?? 0} policies` : null,
     ].filter(Boolean).join(" / "),
@@ -5334,7 +5497,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     bankAccounts,
     documentTemplates,
     documentRenders,
-    exportJobs,
+    exportJobsPage,
     supportAccessGrants,
     retentionPolicies,
     notificationItems,
@@ -5362,7 +5525,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     loadSection("finance", "master_data.read", () => ordraApi.masterDataBankAccounts(accessToken), [] as MasterDataBankAccount[]),
     loadSection("documents", "documents.manage", () => ordraApi.documentTemplates(accessToken), [] as DocumentTemplate[]),
     loadSection("documents", "documents.manage", () => ordraApi.documentRenders(accessToken), [] as DocumentRender[]),
-    loadSection("operations", "exports.manage", () => ordraApi.exportJobs(accessToken), [] as ExportJob[]),
+    loadSection("operations", "exports.manage", () => ordraApi.exportJobs(accessToken), { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } as PaginatedResponse<ExportJob>),
     loadSection("operations", "operations.support_access.manage", () => ordraApi.supportAccessGrants(accessToken), [] as SupportAccessGrant[]),
     loadSection("operations", "operations.retention.manage", () => ordraApi.retentionPolicies(accessToken), [] as RetentionPolicy[]),
     loadSection("communications", "notifications.read", () => ordraApi.notifications(accessToken, { take: 25 }).then((result) => result.items), [] as NotificationItem[]),
@@ -5388,7 +5551,8 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     documentRenders,
     documentSequences,
     documentTemplates,
-    exportJobs,
+    exportJobs: exportJobsPage.items,
+    exportJobsPage,
     health,
     market,
     marketProfiles,

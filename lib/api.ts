@@ -1551,14 +1551,25 @@ export type ExportJob = {
   updatedAt: string;
   file?: {
     id: string;
-    filename: string;
+    fileName: string;
     mimeType: string;
   } | null;
   job?: {
     id: string;
     status: string;
     jobType: string;
+    progressPercent?: number | null;
+    errorMessage?: string | null;
+    resultJson?: { persisted?: boolean; storageProvider?: string } | null;
   } | null;
+};
+
+export type FileDownloadUrl = {
+  fileId: string;
+  fileName: string;
+  downloadUrl: string;
+  expiresAt: string;
+  provider: string;
 };
 
 export type RequestTenantExportRequest = {
@@ -2769,7 +2780,11 @@ export const ordraApi = {
       method: "POST",
     }),
   exportJobs: (accessToken: string) =>
-    apiFetch<ExportJob[]>("/exports", { accessToken }),
+    apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page: 1, pageSize: 20 } }),
+  exportJobsPage: (accessToken: string, page: number) =>
+    apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page, pageSize: 20 } }),
+  fileDownloadUrl: (accessToken: string, fileId: string) =>
+    apiFetch<FileDownloadUrl>(`/files/${encodeURIComponent(fileId)}/download-url`, { accessToken }),
   auditEvents: (
     accessToken: string,
     query: { page?: number; pageSize?: number; action?: string; entityType?: string; entityId?: string },

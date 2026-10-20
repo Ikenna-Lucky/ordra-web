@@ -14,11 +14,12 @@ import {
   Plus,
   ReceiptText,
   Save,
+  ScrollText,
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
@@ -41,6 +42,7 @@ import {
   IdentityMember,
   NotificationItem,
   NotificationPreference,
+  PaginatedAuditEvents,
   PlatformSubscriptionInvoice,
   PostingAccountReadiness,
   PurchaseOrder,
@@ -208,6 +210,7 @@ type SettingsPanel =
   | "communications"
   | "billing"
   | "access"
+  | "audit"
   | "health";
 
 const emptyStructureForm: StructureForm = {
@@ -347,6 +350,12 @@ const settingsPanels: Array<{
     Icon: UsersRound,
     key: "access",
     label: "Roles & access",
+  },
+  {
+    detail: "Who changed what, and when",
+    Icon: ScrollText,
+    key: "audit",
+    label: "Audit history",
   },
   {
     detail: "Jobs, queues, users, background work",
@@ -2465,6 +2474,8 @@ export default function SettingsPage() {
             />
           ) : null}
 
+          {activePanel === "audit" ? <AuditPanel /> : null}
+
           {activePanel === "health" ? (
             <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
               <HealthPanel title="System health" rows={view.healthRows} />
@@ -2477,6 +2488,137 @@ export default function SettingsPage() {
       </section>
     </AppShell>
   );
+}
+
+type AuditFilters = { action: string; entityType: string; entityId: string };
+
+const emptyAuditFilters: AuditFilters = { action: "", entityType: "", entityId: "" };
+
+function AuditPanel() {
+  const [draft, setDraft] = useState<AuditFilters>(emptyAuditFilters);
+  const [filters, setFilters] = useState<AuditFilters>(emptyAuditFilters);
+  const [page, setPage] = useState(1);
+  const [reload, setReload] = useState(0);
+  const [result, setResult] = useState<PaginatedAuditEvents | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const session = readSession();
+
+    if (!session) {
+      Promise.resolve().then(() => {
+        if (!controller.signal.aborted) {
+          setError("Sign in to view audit history.");
+          setLoading(false);
+        }
+      });
+      return () => controller.abort();
+    }
+
+    ordraApi.auditEvents(session.accessToken, { page, pageSize: 25, ...filters }, controller.signal)
+      .then((events) => {
+        if (controller.signal.aborted) return;
+        setResult(events);
+        setError("");
+        setLoading(false);
+      })
+      .catch((cause) => {
+        if (controller.signal.aborted) return;
+        setResult(null);
+        setError(errorMessage(cause, "Audit history could not be loaded."));
+        setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [filters, page, reload]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setResult(null);
+    setPage(1);
+    setFilters({
+      action: draft.action.trim(),
+      entityType: draft.entityType.trim(),
+      entityId: draft.entityId.trim(),
+    });
+  }
+
+  function clearFilters() {
+    setDraft(emptyAuditFilters);
+    setLoading(true);
+    setResult(null);
+    setPage(1);
+    setFilters({ ...emptyAuditFilters });
+  }
+
+  function movePage(nextPage: number) {
+    setLoading(true);
+    setResult(null);
+    setPage(nextPage);
+  }
+
+  return (
+    <PanelShell kicker="Tenant audit trail" title="Audit history">
+      <div className="grid gap-4">
+        <p className="m-0 text-sm leading-[1.5] text-[var(--muted)]">
+          Review recorded actions by actor, record, and time. Filters match exact action and record keys.
+        </p>
+        <form className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto_auto] items-end gap-3 max-[1100px]:grid-cols-2 max-[640px]:grid-cols-1" onSubmit={applyFilters}>
+          <FormField label="Action key" value={draft.action} onChange={(value) => setDraft((current) => ({ ...current, action: value }))} />
+          <FormField label="Record type" value={draft.entityType} onChange={(value) => setDraft((current) => ({ ...current, entityType: value }))} />
+          <FormField label="Record ID" value={draft.entityId} onChange={(value) => setDraft((current) => ({ ...current, entityId: value }))} />
+          <button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white" type="submit">Filter</button>
+          <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--green-dark)]" onClick={clearFilters} type="button">Clear</button>
+        </form>
+
+        {loading ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-8 text-center text-sm text-[var(--muted)]" role="status">Loading audit history…</div> : null}
+        {!loading && error ? (
+          <AppEmptyState
+            title="Audit history unavailable"
+            message={error}
+            action={<button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white" onClick={() => { setLoading(true); setReload((current) => current + 1); }} type="button">Retry loading</button>}
+          />
+        ) : null}
+        {!loading && !error && result ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--muted)]">
+              <span>{result.total} recorded {result.total === 1 ? "event" : "events"}</span>
+              <button className="min-h-9 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-3 font-semibold text-[var(--green-dark)]" onClick={() => { setLoading(true); setReload((current) => current + 1); }} type="button">Refresh</button>
+            </div>
+            {result.items.length === 0 ? <EmptyState message="No audit events match these filters." /> : (
+              <ol className="m-0 grid list-none gap-2 p-0">
+                {result.items.map((event) => (
+                  <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1" key={event.id}>
+                    <div className="min-w-0">
+                      <strong className="block break-words text-sm text-[var(--ink)]">{event.action}</strong>
+                      <span className="mt-1 block break-all text-sm text-[var(--muted)]">{event.entityType}{event.entityId ? ` / ${event.entityId}` : ""}</span>
+                      <span className="mt-2 block break-words text-xs text-[var(--muted)]">By {event.actor?.displayName ?? "System or unavailable actor"}{event.actor?.email ? ` (${event.actor.email})` : ""}{event.userId ? ` · ID ${event.userId}` : ""}</span>
+                    </div>
+                    <time className="text-xs font-semibold text-[var(--muted)]" dateTime={event.createdAt}>{formatAuditTimestamp(event.createdAt)}</time>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+              <span className="text-[var(--muted)]">Page {result.page} of {Math.max(1, result.totalPages)}</span>
+              <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50" disabled={result.page <= 1} onClick={() => movePage(result.page - 1)} type="button">Previous</button>
+              <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50" disabled={result.page >= result.totalPages} onClick={() => movePage(result.page + 1)} type="button">Next</button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </PanelShell>
+  );
+}
+
+function formatAuditTimestamp(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZone: "UTC", timeZoneName: "short",
+  }).format(new Date(value));
 }
 
 function WorkspacePanel({
@@ -5003,6 +5145,7 @@ function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
     case "communications": return allowed("notifications.read") || allowed("email.dispatch.manage");
     case "billing": return allowed("operations.billing.read");
     case "access": return allowed("identity.members.manage") || allowed("access.roles.read") || allowed("access.roles.manage");
+    case "audit": return allowed("audit.events.read");
   }
 }
 

@@ -14,6 +14,24 @@ export type ApiEnvelope<T> = {
   data: T;
 };
 
+export type AuditEvent = {
+  id: string;
+  userId: string | null;
+  actor: { displayName: string; email: string } | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  createdAt: string;
+};
+
+export type PaginatedAuditEvents = {
+  items: AuditEvent[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
 export type ApiErrorPayload = {
   error: {
     code: string;
@@ -2714,6 +2732,11 @@ export const ordraApi = {
     }),
   exportJobs: (accessToken: string) =>
     apiFetch<ExportJob[]>("/exports", { accessToken }),
+  auditEvents: (
+    accessToken: string,
+    query: { page?: number; pageSize?: number; action?: string; entityType?: string; entityId?: string },
+    signal?: AbortSignal,
+  ) => apiFetch<PaginatedAuditEvents>("/audit/events", { accessToken, query, signal }),
   requestTenantExport: (
     accessToken: string,
     body: RequestTenantExportRequest,

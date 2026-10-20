@@ -2783,6 +2783,8 @@ export const ordraApi = {
     apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page: 1, pageSize: 20 } }),
   exportJobsPage: (accessToken: string, page: number) =>
     apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page, pageSize: 20 } }),
+  tenantExportJobsPage: (accessToken: string, page: number) =>
+    apiFetch<PaginatedResponse<ExportJob>>("/operations/tenant-export-jobs", { accessToken, query: { page, pageSize: 20 } }),
   fileDownloadUrl: (accessToken: string, fileId: string) =>
     apiFetch<FileDownloadUrl>(`/files/${encodeURIComponent(fileId)}/download-url`, { accessToken }),
   auditEvents: (

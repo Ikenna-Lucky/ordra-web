@@ -1352,10 +1352,13 @@ export default function SettingsPage() {
   async function refreshExportJobs(page = data?.exportJobsPage.page ?? 1) {
     const session = readSession();
     if (!session) { setLoadState("signed-out"); return; }
-    if (!requirePermission("exports.manage", "You need export permission to refresh jobs.")) return;
+    const canReadAllExports = hasPermission(data?.context.permissions ?? [], "exports.manage");
+    if (!canReadAllExports && !requirePermission("operations.data_export.manage", "You need data export permission to refresh jobs.")) return;
     setExportActionId("refresh");
     try {
-      const jobs = await ordraApi.exportJobsPage(session.accessToken, page);
+      const jobs = canReadAllExports
+        ? await ordraApi.exportJobsPage(session.accessToken, page)
+        : await ordraApi.tenantExportJobsPage(session.accessToken, page);
       setData((current) => current ? { ...current, exportJobs: jobs.items, exportJobsPage: jobs } : current);
       setMessage("Export statuses refreshed.");
     } catch (error) {
@@ -4897,7 +4900,7 @@ function SettingRow({
 function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
   const canReadRoles = hasPermission(userPermissions, "access.roles.read");
-  const canReadExports = hasPermission(userPermissions, "exports.manage");
+  const canReadExports = hasPermission(userPermissions, "exports.manage") || hasPermission(userPermissions, "operations.data_export.manage");
   const canReadFiles = hasPermission(userPermissions, "files.read");
   const canManageDataExport = hasPermission(
     userPermissions,
@@ -5203,7 +5206,7 @@ function buildSettingsView(data: SettingsData | null) {
     ],
     marketSummary,
     operationsMeta: [
-      canManageDataExport && !canReadExports ? "Tenant export" : null,
+      canManageDataExport && !hasPermission(userPermissions, "exports.manage") ? "Tenant exports" : null,
       canReadExports ? `${data?.exportJobsPage.total ?? 0} exports` : null,
       canManageSupportAccess ? `${data?.supportAccessGrants.length ?? 0} support grants` : null,
       canManageRetention ? `${data?.retentionPolicies.length ?? 0} policies` : null,
@@ -5525,7 +5528,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     loadSection("finance", "master_data.read", () => ordraApi.masterDataBankAccounts(accessToken), [] as MasterDataBankAccount[]),
     loadSection("documents", "documents.manage", () => ordraApi.documentTemplates(accessToken), [] as DocumentTemplate[]),
     loadSection("documents", "documents.manage", () => ordraApi.documentRenders(accessToken), [] as DocumentRender[]),
-    loadSection("operations", "exports.manage", () => ordraApi.exportJobs(accessToken), { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } as PaginatedResponse<ExportJob>),
+    loadSection("operations", allowed("exports.manage") ? "exports.manage" : "operations.data_export.manage", () => allowed("exports.manage") ? ordraApi.exportJobs(accessToken) : ordraApi.tenantExportJobsPage(accessToken, 1), { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } as PaginatedResponse<ExportJob>),
     loadSection("operations", "operations.support_access.manage", () => ordraApi.supportAccessGrants(accessToken), [] as SupportAccessGrant[]),
     loadSection("operations", "operations.retention.manage", () => ordraApi.retentionPolicies(accessToken), [] as RetentionPolicy[]),
     loadSection("communications", "notifications.read", () => ordraApi.notifications(accessToken, { take: 25 }).then((result) => result.items), [] as NotificationItem[]),

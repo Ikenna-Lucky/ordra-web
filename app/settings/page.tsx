@@ -53,6 +53,7 @@ import {
   TenantSubscription,
   TenantHealthSummary,
   TenantMarketSettings,
+  TenantMarketProfile,
   TenantStructure,
   ordraApi,
 } from "@/lib/api";
@@ -79,6 +80,7 @@ type SettingsData = {
   notificationPreferences: NotificationPreference[];
   unreadNotificationCount: number;
   market: TenantMarketSettings | null;
+  marketProfiles: TenantMarketProfile[];
   permissions: AccessPermission[];
   roles: AccessRole[];
   structure: TenantStructure | null;
@@ -94,7 +96,7 @@ type SettingsData = {
 type MarketForm = {
   baseCurrency: string;
   countryCode: string;
-  enabledPaymentProviders: string;
+  enabledPaymentProviders: string[];
   locale: string;
   marketCode: string;
   taxLabel: string;
@@ -433,7 +435,7 @@ export default function SettingsPage() {
   const [marketForm, setMarketForm] = useState<MarketForm>({
     baseCurrency: "",
     countryCode: "",
-    enabledPaymentProviders: "",
+    enabledPaymentProviders: [],
     locale: "",
     marketCode: "",
     taxLabel: "",
@@ -616,18 +618,38 @@ export default function SettingsPage() {
       return;
     }
 
+    const profile = data?.marketProfiles.find((item) => item.code === marketForm.marketCode);
+    if (!profile) {
+      setMessage("Choose an active market profile before saving.");
+      return;
+    }
+
+    if (
+      data?.market &&
+      (data.market.market?.code !== profile.code ||
+        data.market.baseCurrency !== profile.defaultCurrency ||
+        data.market.countryCode !== marketForm.countryCode.trim().toUpperCase()) &&
+      !(await confirm({
+        title: "Change operating market?",
+        description: "Changing market or country can affect future transactions. Existing records are not converted, and the backend will reject this change if operational records already exist.",
+        confirmLabel: "Change market",
+      }))
+    ) {
+      return;
+    }
+
     if (!workflow.begin()) return;
     setFormState("saving-market");
     setMessage("");
 
     try {
       await ordraApi.updateTenantMarketSettings(session.accessToken, {
-        baseCurrency: marketForm.baseCurrency.trim().toUpperCase(),
+        baseCurrency: profile.defaultCurrency,
         countryCode: marketForm.countryCode.trim().toUpperCase(),
-        enabledPaymentProviders: splitCodes(marketForm.enabledPaymentProviders),
+        enabledPaymentProviders: marketForm.enabledPaymentProviders,
         locale: marketForm.locale.trim(),
         marketCode: marketForm.marketCode.trim().toUpperCase(),
-        supportedCurrencyCodes: [marketForm.baseCurrency.trim().toUpperCase()],
+        supportedCurrencyCodes: [profile.defaultCurrency],
         taxLabel: marketForm.taxLabel.trim(),
         timezone: marketForm.timezone.trim(),
       });
@@ -2015,6 +2037,10 @@ export default function SettingsPage() {
     );
   }
 
+  const selectedMarketProfile = data.marketProfiles.find(
+    (profile) => profile.code === marketForm.marketCode,
+  );
+
   return (
     <AppShell active="settings">
       {confirmationDialog}
@@ -2115,7 +2141,7 @@ export default function SettingsPage() {
               action={
                 <button
                   className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={workflow.blocked || formState !== "idle" || !view.canManageTenantStructure}
+                  disabled={workflow.blocked || formState !== "idle" || !view.canManageTenantStructure || !selectedMarketProfile}
                   onClick={saveMarketSettings}
                   type="button"
                 >
@@ -2126,19 +2152,53 @@ export default function SettingsPage() {
               kicker="Market profile"
               title="Localization and commercial defaults"
             >
-              <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-                <FormField
-                  label="Market code"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      marketCode: value,
-                    }))
-                  }
+              <div className="grid gap-4">
+                <FormSelect
+                  label="Market profile"
+                  onChange={(code) => {
+                    const profile = data.marketProfiles.find((item) => item.code === code);
+                    if (!profile) return;
+                    setMarketForm({
+                      marketCode: profile.code,
+                      countryCode: profile.countryCode,
+                      baseCurrency: profile.defaultCurrency,
+                      locale: profile.defaultLocale,
+                      timezone: profile.defaultTimezone,
+                      taxLabel: profile.taxLabel ?? "",
+                      enabledPaymentProviders: marketForm.enabledPaymentProviders.filter((provider) =>
+                        profile.paymentProviders.includes(provider),
+                      ),
+                    });
+                  }}
+                  options={[
+                    { label: "Choose an active market profile", value: "" },
+                    ...data.marketProfiles.map((profile) => ({
+                      label: `${profile.name} (${profile.code})`,
+                      value: profile.code,
+                    })),
+                  ]}
                   value={marketForm.marketCode}
                 />
+                <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">
+                  Market changes are blocked after products, prices, tax rules, accounting periods, or transactions have been created. Existing data needs a controlled migration.
+                </p>
+                {data.marketProfiles.length === 0 ? (
+                  <AppNotice message="No active market profiles are available. An administrator must configure them before this workspace can change market settings." />
+                ) : null}
+                {selectedMarketProfile ? (
+                  <div className="rounded-[12px] border border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_5%)] p-4 text-sm leading-relaxed text-[var(--ink)]">
+                    <strong className="block">One transaction currency: {selectedMarketProfile.defaultCurrency}</strong>
+                    <span className="text-[var(--muted)]">Ordra currently posts transactions only in this market profile’s base currency. Choosing a market does not enable multi-currency accounting or convert existing records.</span>
+                  </div>
+                ) : null}
+                {selectedMarketProfile && data.market?.enabledPaymentProviders?.some((provider) =>
+                  !selectedMarketProfile.paymentProviders.includes(provider),
+                ) ? (
+                  <AppNotice message="A previously enabled provider is no longer allowed by this market profile. Saving will remove it from this workspace." />
+                ) : null}
+                <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
                 <FormField
-                  label="Country"
+                  label="Country or region code"
                   onChange={(value) =>
                     setMarketForm((current) => ({
                       ...current,
@@ -2147,16 +2207,12 @@ export default function SettingsPage() {
                   }
                   value={marketForm.countryCode}
                 />
-                <FormField
-                  label="Base currency"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      baseCurrency: value,
-                    }))
-                  }
-                  value={marketForm.baseCurrency}
-                />
+                <div className="grid gap-1 text-sm">
+                  <span className="font-semibold text-[var(--muted)]">Base currency</span>
+                  <div className="flex min-h-10 items-center rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#f4f0e7] px-3 font-semibold text-[var(--ink)]">
+                    {selectedMarketProfile?.defaultCurrency ?? "Choose a market profile"}
+                  </div>
+                </div>
                 <FormField
                   label="Locale"
                   onChange={(value) =>
@@ -2184,18 +2240,32 @@ export default function SettingsPage() {
                   }
                   value={marketForm.taxLabel}
                 />
-                <div className="col-span-2 max-[720px]:col-auto">
-                  <FormField
-                    label="Payment providers"
-                    onChange={(value) =>
-                      setMarketForm((current) => ({
-                        ...current,
-                        enabledPaymentProviders: value,
-                      }))
-                    }
-                    value={marketForm.enabledPaymentProviders}
-                  />
                 </div>
+                <fieldset className="grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4">
+                  <legend className="px-1 text-sm font-semibold text-[var(--ink)]">Allowed payment providers</legend>
+                  {selectedMarketProfile?.paymentProviders.length ? (
+                    <div className="flex flex-wrap gap-3">
+                      {selectedMarketProfile.paymentProviders.map((provider) => (
+                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[9px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]" key={provider}>
+                          <input
+                            checked={marketForm.enabledPaymentProviders.includes(provider)}
+                            onChange={(event) => setMarketForm((current) => ({
+                              ...current,
+                              enabledPaymentProviders: event.target.checked
+                                ? [...current.enabledPaymentProviders, provider]
+                                : current.enabledPaymentProviders.filter((item) => item !== provider),
+                            }))}
+                            type="checkbox"
+                          />
+                          {humanize(provider)}
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="m-0 text-sm text-[var(--muted)]">No providers are listed for this market profile.</p>
+                  )}
+                  <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">These choices come from the backend market profile. Enabling a provider here does not by itself configure credentials or guarantee checkout is available.</p>
+                </fieldset>
               </div>
             </PanelShell>
           ) : null}
@@ -5176,6 +5246,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
   const [
     health,
     market,
+    marketProfiles,
     structure,
     members,
     roles,
@@ -5202,6 +5273,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
   ] = await Promise.all([
     loadSection("health", "tenant.structure.manage", () => ordraApi.tenantHealth(accessToken), null),
     loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketSettings(accessToken), null),
+    loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketProfiles(accessToken), [] as TenantMarketProfile[]),
     loadSection("structure", "tenant.structure.manage", () => ordraApi.tenantStructure(accessToken), null),
     loadSection("access", "identity.members.manage", () => ordraApi.identityMembers(accessToken), [] as IdentityMember[]),
     loadSection("access", "access.roles.read", () => ordraApi.accessRoles(accessToken), [] as AccessRole[]),
@@ -5240,6 +5312,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     exportJobs,
     health,
     market,
+    marketProfiles,
     members,
     notifications: notificationItems,
     notificationPreferences,
@@ -5283,14 +5356,16 @@ function sourceOptions(
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {
+  const marketCode = settings.market?.market?.code ?? settings.market?.marketProfile?.code ?? "";
+  const profile = settings.marketProfiles.find((item) => item.code === marketCode);
   return {
     baseCurrency: settings.market?.baseCurrency ?? "",
     countryCode: settings.market?.countryCode ?? "",
-    enabledPaymentProviders:
-      settings.market?.enabledPaymentProviders?.join(", ") ?? "",
+    enabledPaymentProviders: (settings.market?.enabledPaymentProviders ?? []).filter((provider) =>
+      profile?.paymentProviders.includes(provider),
+    ),
     locale: settings.market?.locale ?? "",
-    marketCode:
-      settings.market?.market?.code ?? settings.market?.marketProfile?.code ?? "",
+    marketCode,
     taxLabel: settings.market?.taxLabel ?? "",
     timezone: settings.market?.timezone ?? "",
   };
@@ -5344,13 +5419,6 @@ function FormSelect({
       </select>
     </label>
   );
-}
-
-function splitCodes(value: string) {
-  return value
-    .split(",")
-    .map((item) => item.trim().toUpperCase())
-    .filter(Boolean);
 }
 
 function groupPermissions(permissions: string[]) {

@@ -296,6 +296,17 @@ export type TenantMarketSettings = {
   } | null;
 };
 
+export type TenantMarketProfile = {
+  code: string;
+  name: string;
+  countryCode: string;
+  defaultCurrency: string;
+  defaultTimezone: string;
+  defaultLocale: string;
+  taxLabel: string | null;
+  paymentProviders: string[];
+};
+
 export type UpdateTenantMarketSettingsRequest = {
   baseCurrency?: string;
   countryCode?: string;
@@ -1943,6 +1954,10 @@ export const ordraApi = {
     }),
   tenantMarketSettings: (accessToken: string) =>
     apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
+      accessToken,
+    }),
+  tenantMarketProfiles: (accessToken: string) =>
+    apiFetch<TenantMarketProfile[]>("/tenants/current/market-profiles", {
       accessToken,
     }),
   updateTenantMarketSettings: (

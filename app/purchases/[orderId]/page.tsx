@@ -324,9 +324,7 @@ export default function PurchaseOrderDetailPage() {
                   ordraApi.generateSupplierBillFromReceipt(
                     accessToken,
                     view.receiptToBillId,
-                    {
-                      reference: suggestedBillReference(view.reference),
-                    },
+                    {},
                   ),
                   `Generate a supplier bill for ${view.reference}? Finance will own posting and payment after this.`,
                 )
@@ -746,10 +744,6 @@ function buildPurchaseOrderView(data: DetailData | null) {
 
 function suggestedReceiptReference(reference: string) {
   return `GRN-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
-}
-
-function suggestedBillReference(reference: string) {
-  return `BILL-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
 }
 
 function hasPermission(permissions: string[], permission: string) {

@@ -33,6 +33,7 @@ import {
   CreditNote,
   CurrentUserContext,
   DocumentRender,
+  DocumentSequence,
   DocumentTemplate,
   EmailDispatch,
   ExportJob,
@@ -67,6 +68,7 @@ type SettingsData = {
   sectionErrors: Partial<Record<SettingsPanel, string>>;
   creditNotes: CreditNote[];
   documentRenders: DocumentRender[];
+  documentSequences: DocumentSequence[];
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
   exportJobs: ExportJob[];
@@ -102,6 +104,8 @@ type MarketForm = {
   taxLabel: string;
   timezone: string;
 };
+
+type NumberingForm = { prefix: string; padding: string; nextValue: string };
 
 type StructureForm = {
   branchCode: string;
@@ -205,6 +209,7 @@ type NotificationPreferenceForm = {
 type SettingsPanel =
   | "workspace"
   | "market"
+  | "numbering"
   | "structure"
   | "finance"
   | "documents"
@@ -312,6 +317,12 @@ const settingsPanels: Array<{
     label: "Market profile",
   },
   {
+    detail: "Sales, purchasing, and invoice references",
+    Icon: ListChecks,
+    key: "numbering",
+    label: "Numbering",
+  },
+  {
     detail: "Branches, warehouses, operating reach",
     Icon: MapPinned,
     key: "structure",
@@ -406,6 +417,7 @@ export default function SettingsPage() {
     | "creating-payment-link"
     | "verifying-payment"
     | "saving-market"
+    | "saving-numbering"
     | "updating-branch"
     | "updating-document-template"
     | "updating-warehouse"
@@ -441,6 +453,7 @@ export default function SettingsPage() {
     taxLabel: "",
     timezone: "",
   });
+  const [numberingForms, setNumberingForms] = useState<Record<string, NumberingForm>>({});
   const [message, setMessage] = useState("");
   const [retryingSection, setRetryingSection] = useState(false);
   const [editingStructure, setEditingStructure] =
@@ -474,6 +487,11 @@ export default function SettingsPage() {
       settings.postingAccountReadiness.map((entry) => [entry.role, entry.accountId ?? ""]),
     ));
     setMarketForm(marketFormFromSettings(settings));
+    setNumberingForms(Object.fromEntries(settings.documentSequences.map((item) => [item.documentType, {
+      prefix: item.prefix,
+      padding: String(item.padding),
+      nextValue: String(item.nextValue),
+    }])));
     setStructureForm((current) => ({
       ...current,
       warehouseBranchId:
@@ -657,6 +675,38 @@ export default function SettingsPage() {
       setMessage("Market settings saved.");
     } catch (error) {
       setMessage(errorMessage(error, "Market settings could not be saved."));
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function saveDocumentSequence(item: DocumentSequence) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("tenant.structure.manage", "You need tenant structure permission to manage numbering.")) return;
+    const draft = numberingForms[item.documentType];
+    const padding = Number(draft?.padding);
+    const nextValue = Number(draft?.nextValue);
+    const prefix = draft?.prefix.trim().toUpperCase() ?? "";
+    if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(prefix) || !Number.isInteger(padding) || padding < 3 || padding > 12 || !Number.isSafeInteger(nextValue) || nextValue < item.nextValue || nextValue > 2147483647) {
+      setMessage("Use a prefix of up to 20 letters, digits or hyphens, padding from 3 to 12, and a next number that does not decrease.");
+      return;
+    }
+    if (!(await confirm({
+      title: "Update document numbering?",
+      description: "Only future documents use this format. Issued references stay unchanged, and skipped numbers are not reused.",
+      confirmLabel: "Save numbering",
+    }))) return;
+    if (!workflow.begin()) return;
+    setFormState("saving-numbering");
+    setMessage("");
+    try {
+      await ordraApi.updateDocumentSequence(session.accessToken, item.documentType, { prefix, padding, nextValue });
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setMessage(`${humanize(item.documentType)} numbering saved.`);
+    } catch (error) {
+      setMessage(errorMessage(error, "Numbering could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2266,6 +2316,31 @@ export default function SettingsPage() {
                   )}
                   <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">These choices come from the backend market profile. Enabling a provider here does not by itself configure credentials or guarantee checkout is available.</p>
                 </fieldset>
+              </div>
+            </PanelShell>
+          ) : null}
+
+          {activePanel === "numbering" ? (
+            <PanelShell kicker="Document numbering" title="References issued by Ordra">
+              <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">Each document type has its own tenant sequence. The backend assigns a unique reference when the record is created. Existing references never change; gaps may occur when a number is skipped to avoid an older reference.</p>
+              <div className="mt-5 grid gap-3">
+                {data.documentSequences.map((item) => {
+                  const draft = numberingForms[item.documentType];
+                  return (
+                    <section className="rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4" key={item.documentType}>
+                      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="m-0 text-base font-semibold">{humanize(item.documentType)}</h3>
+                        <span className="text-xs text-[var(--muted)]">Current next: <strong className="text-[var(--ink)]">{item.nextReference}</strong></span>
+                      </div>
+                      <div className="grid grid-cols-[minmax(0,1fr)_110px_150px_auto] items-end gap-3 max-[850px]:grid-cols-2 max-[520px]:grid-cols-1">
+                        <FormField label="Prefix" value={draft?.prefix ?? item.prefix} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], prefix: value } }))} />
+                        <FormField label="Digits" value={draft?.padding ?? String(item.padding)} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], padding: value } }))} />
+                        <FormField label="Next number" value={draft?.nextValue ?? String(item.nextValue)} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], nextValue: value } }))} />
+                        <button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60" disabled={workflow.blocked || formState !== "idle"} onClick={() => void saveDocumentSequence(item)} type="button">Save</button>
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             </PanelShell>
           ) : null}
@@ -5207,6 +5282,7 @@ function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
   switch (panel) {
     case "workspace": return true;
     case "market":
+    case "numbering":
     case "structure":
     case "health": return allowed("tenant.structure.manage");
     case "finance": return allowed("master_data.read");
@@ -5247,6 +5323,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     health,
     market,
     marketProfiles,
+    documentSequences,
     structure,
     members,
     roles,
@@ -5274,6 +5351,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     loadSection("health", "tenant.structure.manage", () => ordraApi.tenantHealth(accessToken), null),
     loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketSettings(accessToken), null),
     loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketProfiles(accessToken), [] as TenantMarketProfile[]),
+    loadSection("numbering", "tenant.structure.manage", () => ordraApi.documentSequences(accessToken), [] as DocumentSequence[]),
     loadSection("structure", "tenant.structure.manage", () => ordraApi.tenantStructure(accessToken), null),
     loadSection("access", "identity.members.manage", () => ordraApi.identityMembers(accessToken), [] as IdentityMember[]),
     loadSection("access", "access.roles.read", () => ordraApi.accessRoles(accessToken), [] as AccessRole[]),
@@ -5308,6 +5386,7 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     creditNotes,
     currentSubscription,
     documentRenders,
+    documentSequences,
     documentTemplates,
     exportJobs,
     health,

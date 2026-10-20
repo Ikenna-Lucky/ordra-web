@@ -307,6 +307,20 @@ export type TenantMarketProfile = {
   paymentProviders: string[];
 };
 
+export type DocumentSequence = {
+  documentType: "SALES_ORDER" | "PURCHASE_ORDER" | "INVOICE" | "SUPPLIER_BILL";
+  prefix: string;
+  padding: number;
+  nextValue: number;
+  nextReference: string;
+};
+
+export type UpdateDocumentSequenceRequest = {
+  prefix: string;
+  padding: number;
+  nextValue: number;
+};
+
 export type UpdateTenantMarketSettingsRequest = {
   baseCurrency?: string;
   countryCode?: string;
@@ -1056,7 +1070,6 @@ export type SalesReceivablesAging = {
 };
 
 export type CreateSalesOrderRequest = {
-  reference: string;
   customerId: string;
   branchId: string;
   warehouseId: string;
@@ -1236,14 +1249,12 @@ export type ReceivePurchaseOrderRequest = {
 };
 
 export type GenerateSupplierBillRequest = {
-  reference: string;
   supplierInvoiceReference?: string;
   billDate?: string;
   dueDate?: string;
 };
 
 export type CreatePurchaseOrderRequest = {
-  reference: string;
   supplierId: string;
   branchId: string;
   warehouseId: string;
@@ -1960,6 +1971,18 @@ export const ordraApi = {
     apiFetch<TenantMarketProfile[]>("/tenants/current/market-profiles", {
       accessToken,
     }),
+  documentSequences: (accessToken: string) =>
+    apiFetch<DocumentSequence[]>("/tenants/current/document-sequences", { accessToken }),
+  updateDocumentSequence: (
+    accessToken: string,
+    documentType: DocumentSequence["documentType"],
+    body: UpdateDocumentSequenceRequest,
+  ) =>
+    apiFetch<DocumentSequence>(`/tenants/current/document-sequences/${documentType}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   updateTenantMarketSettings: (
     accessToken: string,
     body: UpdateTenantMarketSettingsRequest,
@@ -2385,7 +2408,7 @@ export const ordraApi = {
   generateInvoiceFromDispatch: (
     accessToken: string,
     dispatchId: string,
-    body: { dueDate?: string; invoiceDate?: string; reference: string },
+    body: { dueDate?: string; invoiceDate?: string },
   ) =>
     apiFetch<SalesInvoice>(`/sales/dispatches/${dispatchId}/invoice`, {
       accessToken,

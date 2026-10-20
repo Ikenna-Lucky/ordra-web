@@ -308,9 +308,7 @@ export default function OrderDetailPage() {
                   ordraApi.generateInvoiceFromDispatch(
                     accessToken,
                     view.dispatchToInvoiceId,
-                    {
-                      reference: suggestedInvoiceReference(view.reference),
-                    },
+                    {},
                   ),
                   `Generate an invoice for ${view.reference}? Finance will own posting and payment after this.`,
                 )
@@ -731,11 +729,6 @@ function statusTone(value: string | undefined) {
 function suggestedDispatchReference(orderReference: string) {
   const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
   return `DSP-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
-}
-
-function suggestedInvoiceReference(orderReference: string) {
-  const suffix = new Date().toISOString().slice(2, 10).replaceAll("-", "");
-  return `INV-${orderReference.replace(/^SO-/, "")}-${suffix}`.slice(0, 80);
 }
 
 function hasPermission(permissions: string[], permission: string) {

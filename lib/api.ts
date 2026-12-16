@@ -14,6 +14,24 @@ export type ApiEnvelope<T> = {
   data: T;
 };
 
+export type AuditEvent = {
+  id: string;
+  userId: string | null;
+  actor: { displayName: string; email: string } | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  createdAt: string;
+};
+
+export type PaginatedAuditEvents = {
+  items: AuditEvent[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
 export type ApiErrorPayload = {
   error: {
     code: string;
@@ -276,6 +294,31 @@ export type TenantMarketSettings = {
     code: string;
     name: string;
   } | null;
+};
+
+export type TenantMarketProfile = {
+  code: string;
+  name: string;
+  countryCode: string;
+  defaultCurrency: string;
+  defaultTimezone: string;
+  defaultLocale: string;
+  taxLabel: string | null;
+  paymentProviders: string[];
+};
+
+export type DocumentSequence = {
+  documentType: "SALES_ORDER" | "PURCHASE_ORDER" | "INVOICE" | "SUPPLIER_BILL";
+  prefix: string;
+  padding: number;
+  nextValue: number;
+  nextReference: string;
+};
+
+export type UpdateDocumentSequenceRequest = {
+  prefix: string;
+  padding: number;
+  nextValue: number;
 };
 
 export type UpdateTenantMarketSettingsRequest = {
@@ -1027,7 +1070,6 @@ export type SalesReceivablesAging = {
 };
 
 export type CreateSalesOrderRequest = {
-  reference: string;
   customerId: string;
   branchId: string;
   warehouseId: string;
@@ -1207,14 +1249,12 @@ export type ReceivePurchaseOrderRequest = {
 };
 
 export type GenerateSupplierBillRequest = {
-  reference: string;
   supplierInvoiceReference?: string;
   billDate?: string;
   dueDate?: string;
 };
 
 export type CreatePurchaseOrderRequest = {
-  reference: string;
   supplierId: string;
   branchId: string;
   warehouseId: string;
@@ -1511,14 +1551,25 @@ export type ExportJob = {
   updatedAt: string;
   file?: {
     id: string;
-    filename: string;
+    fileName: string;
     mimeType: string;
   } | null;
   job?: {
     id: string;
     status: string;
     jobType: string;
+    progressPercent?: number | null;
+    errorMessage?: string | null;
+    resultJson?: { persisted?: boolean; storageProvider?: string; artifactKind?: string; counts?: Record<string, number> } | null;
   } | null;
+};
+
+export type FileDownloadUrl = {
+  fileId: string;
+  fileName: string;
+  downloadUrl: string;
+  expiresAt: string;
+  provider: string;
 };
 
 export type RequestTenantExportRequest = {
@@ -1926,6 +1977,22 @@ export const ordraApi = {
   tenantMarketSettings: (accessToken: string) =>
     apiFetch<TenantMarketSettings>("/tenants/current/market-settings", {
       accessToken,
+    }),
+  tenantMarketProfiles: (accessToken: string) =>
+    apiFetch<TenantMarketProfile[]>("/tenants/current/market-profiles", {
+      accessToken,
+    }),
+  documentSequences: (accessToken: string) =>
+    apiFetch<DocumentSequence[]>("/tenants/current/document-sequences", { accessToken }),
+  updateDocumentSequence: (
+    accessToken: string,
+    documentType: DocumentSequence["documentType"],
+    body: UpdateDocumentSequenceRequest,
+  ) =>
+    apiFetch<DocumentSequence>(`/tenants/current/document-sequences/${documentType}`, {
+      accessToken,
+      body,
+      method: "PATCH",
     }),
   updateTenantMarketSettings: (
     accessToken: string,
@@ -2352,7 +2419,7 @@ export const ordraApi = {
   generateInvoiceFromDispatch: (
     accessToken: string,
     dispatchId: string,
-    body: { dueDate?: string; invoiceDate?: string; reference: string },
+    body: { dueDate?: string; invoiceDate?: string },
   ) =>
     apiFetch<SalesInvoice>(`/sales/dispatches/${dispatchId}/invoice`, {
       accessToken,
@@ -2713,7 +2780,18 @@ export const ordraApi = {
       method: "POST",
     }),
   exportJobs: (accessToken: string) =>
-    apiFetch<ExportJob[]>("/exports", { accessToken }),
+    apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page: 1, pageSize: 20 } }),
+  exportJobsPage: (accessToken: string, page: number) =>
+    apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page, pageSize: 20 } }),
+  tenantExportJobsPage: (accessToken: string, page: number) =>
+    apiFetch<PaginatedResponse<ExportJob>>("/operations/tenant-export-jobs", { accessToken, query: { page, pageSize: 20 } }),
+  fileDownloadUrl: (accessToken: string, fileId: string) =>
+    apiFetch<FileDownloadUrl>(`/files/${encodeURIComponent(fileId)}/download-url`, { accessToken }),
+  auditEvents: (
+    accessToken: string,
+    query: { page?: number; pageSize?: number; action?: string; entityType?: string; entityId?: string },
+    signal?: AbortSignal,
+  ) => apiFetch<PaginatedAuditEvents>("/audit/events", { accessToken, query, signal }),
   requestTenantExport: (
     accessToken: string,
     body: RequestTenantExportRequest,

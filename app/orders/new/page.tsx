@@ -66,7 +66,7 @@ export default function NewOrderPage() {
     customerId: "",
     dueDate: "",
     orderDate: today,
-    reference: suggestedReference(),
+    reference: "",
     warehouseId: "",
   });
   const [lines, setLines] = useState<OrderLineDraft[]>([
@@ -225,7 +225,6 @@ export default function NewOrderPage() {
           unitPriceMinor: line.unitPriceMinor,
         })),
         orderDate: form.orderDate || undefined,
-        reference: form.reference.trim(),
         warehouseId: form.warehouseId,
       };
       const order = editingOrderId
@@ -318,13 +317,8 @@ export default function NewOrderPage() {
             <Field label="Reference" icon={ReceiptText}>
               <input
                 className={inputClasses}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    reference: event.target.value,
-                  }))
-                }
-                value={form.reference}
+                readOnly
+                value={editingOrderId ? form.reference : "Assigned when created"}
               />
             </Field>
             <Field label="Customer" icon={UserRound}>
@@ -714,13 +708,6 @@ function buildOrderFormView(
     warehouses:
       data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ?? [],
   };
-}
-
-function suggestedReference() {
-  const stamp = new Date();
-  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
-  const time = String(stamp.getHours()).padStart(2, "0") + String(stamp.getMinutes()).padStart(2, "0");
-  return `SO-${date}-${time}`;
 }
 
 function minorToMajor(value: number) {

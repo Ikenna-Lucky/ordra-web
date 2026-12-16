@@ -14,11 +14,12 @@ import {
   Plus,
   ReceiptText,
   Save,
+  ScrollText,
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
@@ -32,15 +33,19 @@ import {
   CreditNote,
   CurrentUserContext,
   DocumentRender,
+  DocumentSequence,
   DocumentTemplate,
   EmailDispatch,
   ExportJob,
+  FileDownloadUrl,
   MasterDataBankAccount,
   MasterDataChartAccount,
   MasterDataTaxCode,
   IdentityMember,
   NotificationItem,
   NotificationPreference,
+  PaginatedAuditEvents,
+  PaginatedResponse,
   PlatformSubscriptionInvoice,
   PostingAccountReadiness,
   PurchaseOrder,
@@ -51,6 +56,7 @@ import {
   TenantSubscription,
   TenantHealthSummary,
   TenantMarketSettings,
+  TenantMarketProfile,
   TenantStructure,
   ordraApi,
 } from "@/lib/api";
@@ -61,12 +67,15 @@ const displayFont =
 
 type SettingsData = {
   context: CurrentUserContext;
+  sectionErrors: Partial<Record<SettingsPanel, string>>;
   creditNotes: CreditNote[];
   documentRenders: DocumentRender[];
+  documentSequences: DocumentSequence[];
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
   exportJobs: ExportJob[];
-  health: TenantHealthSummary;
+  exportJobsPage: Pick<PaginatedResponse<ExportJob>, "page" | "pageSize" | "total" | "totalPages">;
+  health: TenantHealthSummary | null;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
   postingAccountReadiness: PostingAccountReadiness[];
@@ -75,10 +84,11 @@ type SettingsData = {
   notifications: NotificationItem[];
   notificationPreferences: NotificationPreference[];
   unreadNotificationCount: number;
-  market: TenantMarketSettings;
+  market: TenantMarketSettings | null;
+  marketProfiles: TenantMarketProfile[];
   permissions: AccessPermission[];
   roles: AccessRole[];
-  structure: TenantStructure;
+  structure: TenantStructure | null;
   supportAccessGrants: SupportAccessGrant[];
   retentionPolicies: RetentionPolicy[];
   taxCodes: MasterDataTaxCode[];
@@ -91,12 +101,14 @@ type SettingsData = {
 type MarketForm = {
   baseCurrency: string;
   countryCode: string;
-  enabledPaymentProviders: string;
+  enabledPaymentProviders: string[];
   locale: string;
   marketCode: string;
   taxLabel: string;
   timezone: string;
 };
+
+type NumberingForm = { prefix: string; padding: string; nextValue: string };
 
 type StructureForm = {
   branchCode: string;
@@ -165,7 +177,6 @@ type DocumentRenderForm = {
 };
 
 type TenantExportForm = {
-  includeFiles: boolean;
   reason: string;
 };
 
@@ -200,6 +211,7 @@ type NotificationPreferenceForm = {
 type SettingsPanel =
   | "workspace"
   | "market"
+  | "numbering"
   | "structure"
   | "finance"
   | "documents"
@@ -207,6 +219,7 @@ type SettingsPanel =
   | "communications"
   | "billing"
   | "access"
+  | "audit"
   | "health";
 
 const emptyStructureForm: StructureForm = {
@@ -255,7 +268,6 @@ const emptyDocumentRenderForm: DocumentRenderForm = {
 };
 
 const emptyTenantExportForm: TenantExportForm = {
-  includeFiles: true,
   reason: "",
 };
 
@@ -306,6 +318,12 @@ const settingsPanels: Array<{
     label: "Market profile",
   },
   {
+    detail: "Sales, purchasing, and invoice references",
+    Icon: ListChecks,
+    key: "numbering",
+    label: "Numbering",
+  },
+  {
     detail: "Branches, warehouses, operating reach",
     Icon: MapPinned,
     key: "structure",
@@ -346,6 +364,12 @@ const settingsPanels: Array<{
     Icon: UsersRound,
     key: "access",
     label: "Roles & access",
+  },
+  {
+    detail: "Who changed what, and when",
+    Icon: ScrollText,
+    key: "audit",
+    label: "Audit history",
   },
   {
     detail: "Jobs, queues, users, background work",
@@ -394,6 +418,7 @@ export default function SettingsPage() {
     | "creating-payment-link"
     | "verifying-payment"
     | "saving-market"
+    | "saving-numbering"
     | "updating-branch"
     | "updating-document-template"
     | "updating-warehouse"
@@ -407,6 +432,8 @@ export default function SettingsPage() {
   );
   const [tenantExportForm, setTenantExportForm] =
     useState<TenantExportForm>(emptyTenantExportForm);
+  const [exportLinks, setExportLinks] = useState<Record<string, FileDownloadUrl>>({});
+  const [exportActionId, setExportActionId] = useState<string | null>(null);
   const [supportAccessForm, setSupportAccessForm] =
     useState<SupportAccessForm>(emptySupportAccessForm);
   const [retentionForm, setRetentionForm] =
@@ -423,13 +450,15 @@ export default function SettingsPage() {
   const [marketForm, setMarketForm] = useState<MarketForm>({
     baseCurrency: "",
     countryCode: "",
-    enabledPaymentProviders: "",
+    enabledPaymentProviders: [],
     locale: "",
     marketCode: "",
     taxLabel: "",
     timezone: "",
   });
+  const [numberingForms, setNumberingForms] = useState<Record<string, NumberingForm>>({});
   const [message, setMessage] = useState("");
+  const [retryingSection, setRetryingSection] = useState(false);
   const [editingStructure, setEditingStructure] =
     useState<EditingStructure>(null);
   const [structureForm, setStructureForm] =
@@ -452,21 +481,31 @@ export default function SettingsPage() {
 
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
+    setActivePanel((current) =>
+      isSettingsPanelAvailable(settings.context.permissions, current)
+        ? current
+        : "workspace",
+    );
     setPostingSelections(Object.fromEntries(
       settings.postingAccountReadiness.map((entry) => [entry.role, entry.accountId ?? ""]),
     ));
     setMarketForm(marketFormFromSettings(settings));
+    setNumberingForms(Object.fromEntries(settings.documentSequences.map((item) => [item.documentType, {
+      prefix: item.prefix,
+      padding: String(item.padding),
+      nextValue: String(item.nextValue),
+    }])));
     setStructureForm((current) => ({
       ...current,
       warehouseBranchId:
-        current.warehouseBranchId || settings.structure.branches[0]?.id || "",
+        current.warehouseBranchId || settings.structure?.branches[0]?.id || "",
     }));
     setInviteForm((current) => ({
       ...current,
-      branchId: current.branchId || settings.structure.branches[0]?.id || "",
+      branchId: current.branchId || settings.structure?.branches[0]?.id || "",
       roleId: current.roleId || settings.roles[0]?.id || "",
       warehouseId:
-        current.warehouseId || settings.structure.warehouses[0]?.id || "",
+        current.warehouseId || settings.structure?.warehouses[0]?.id || "",
     }));
     setRoleAssignmentForm((current) => ({
       membershipId: current.membershipId || settings.members[0]?.id || "",
@@ -485,7 +524,7 @@ export default function SettingsPage() {
     setFinanceSetupForm((current) => ({
       ...current,
       bankCurrencyCode:
-        current.bankCurrencyCode || settings.market.baseCurrency || "",
+        current.bankCurrencyCode || settings.market?.baseCurrency || settings.context.tenant.baseCurrency || "",
       bankLedgerAccountId:
         current.bankLedgerAccountId ||
         settings.chartAccounts.find((account) => account.isPosting)?.id ||
@@ -519,7 +558,7 @@ export default function SettingsPage() {
       return;
     }
 
-    loadSettings(session.accessToken)
+    loadSettings(session.accessToken, false, true)
       .then((settings) => {
         if (!isMounted) {
           return;
@@ -528,9 +567,9 @@ export default function SettingsPage() {
         applyLoadedSettings(settings);
         setLoadState("ready");
       })
-      .catch(() => {
+      .catch((error) => {
         if (isMounted) {
-          setLoadState("error");
+          setLoadState(error instanceof ApiError && error.status === 401 ? "signed-out" : "error");
         }
       });
 
@@ -551,9 +590,36 @@ export default function SettingsPage() {
   }
 
   async function refreshSettings(accessToken: string, requireBilling = false) {
-    const settings = await loadSettings(accessToken, requireBilling);
+    const settings = await loadSettings(accessToken, requireBilling, true);
+    if (settings.sectionErrors[activePanel]) {
+      throw new Error("The changed settings could not be refreshed.");
+    }
     applyLoadedSettings(settings);
     setLoadState("ready");
+  }
+
+  async function retrySectionLoad() {
+    const session = readSession();
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    setRetryingSection(true);
+    try {
+      const settings = await loadSettings(session.accessToken, false, true);
+      applyLoadedSettings(settings);
+      setMessage("");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setLoadState("signed-out");
+        setData(null);
+      } else {
+        setMessage(errorMessage(error, "Settings could not be refreshed."));
+      }
+    } finally {
+      setRetryingSection(false);
+    }
   }
 
   async function saveMarketSettings() {
@@ -573,18 +639,38 @@ export default function SettingsPage() {
       return;
     }
 
+    const profile = data?.marketProfiles.find((item) => item.code === marketForm.marketCode);
+    if (!profile) {
+      setMessage("Choose an active market profile before saving.");
+      return;
+    }
+
+    if (
+      data?.market &&
+      (data.market.market?.code !== profile.code ||
+        data.market.baseCurrency !== profile.defaultCurrency ||
+        data.market.countryCode !== marketForm.countryCode.trim().toUpperCase()) &&
+      !(await confirm({
+        title: "Change operating market?",
+        description: "Changing market or country can affect future transactions. Existing records are not converted, and the backend will reject this change if operational records already exist.",
+        confirmLabel: "Change market",
+      }))
+    ) {
+      return;
+    }
+
     if (!workflow.begin()) return;
     setFormState("saving-market");
     setMessage("");
 
     try {
       await ordraApi.updateTenantMarketSettings(session.accessToken, {
-        baseCurrency: marketForm.baseCurrency.trim().toUpperCase(),
+        baseCurrency: profile.defaultCurrency,
         countryCode: marketForm.countryCode.trim().toUpperCase(),
-        enabledPaymentProviders: splitCodes(marketForm.enabledPaymentProviders),
+        enabledPaymentProviders: marketForm.enabledPaymentProviders,
         locale: marketForm.locale.trim(),
         marketCode: marketForm.marketCode.trim().toUpperCase(),
-        supportedCurrencyCodes: [marketForm.baseCurrency.trim().toUpperCase()],
+        supportedCurrencyCodes: [profile.defaultCurrency],
         taxLabel: marketForm.taxLabel.trim(),
         timezone: marketForm.timezone.trim(),
       });
@@ -592,6 +678,38 @@ export default function SettingsPage() {
       setMessage("Market settings saved.");
     } catch (error) {
       setMessage(errorMessage(error, "Market settings could not be saved."));
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function saveDocumentSequence(item: DocumentSequence) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("tenant.structure.manage", "You need tenant structure permission to manage numbering.")) return;
+    const draft = numberingForms[item.documentType];
+    const padding = Number(draft?.padding);
+    const nextValue = Number(draft?.nextValue);
+    const prefix = draft?.prefix.trim().toUpperCase() ?? "";
+    if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(prefix) || !Number.isInteger(padding) || padding < 3 || padding > 12 || !Number.isSafeInteger(nextValue) || nextValue < item.nextValue || nextValue > 2147483647) {
+      setMessage("Use a prefix of up to 20 letters, digits or hyphens, padding from 3 to 12, and a next number that does not decrease.");
+      return;
+    }
+    if (!(await confirm({
+      title: "Update document numbering?",
+      description: "Only future documents use this format. Issued references stay unchanged, and skipped numbers are not reused.",
+      confirmLabel: "Save numbering",
+    }))) return;
+    if (!workflow.begin()) return;
+    setFormState("saving-numbering");
+    setMessage("");
+    try {
+      await ordraApi.updateDocumentSequence(session.accessToken, item.documentType, { prefix, padding, nextValue });
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setMessage(`${humanize(item.documentType)} numbering saved.`);
+    } catch (error) {
+      setMessage(errorMessage(error, "Numbering could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -792,7 +910,7 @@ export default function SettingsPage() {
     setStructureForm((current) => ({
       ...emptyStructureForm,
       warehouseBranchId:
-        data?.structure.branches.find((branch) => branch.isActive)?.id ??
+        data?.structure?.branches.find((branch) => branch.isActive)?.id ??
         current.warehouseBranchId,
     }));
   }
@@ -1204,8 +1322,8 @@ export default function SettingsPage() {
     if (
       !(await confirm({
         confirmLabel: "Queue export",
-        description: "This export can include sensitive workspace data.",
-        title: "Queue tenant export",
+        description: "This produces tenant business records as JSON. Stored file contents and restore instructions are not included.",
+        title: "Export business records",
       }))
     ) {
       return;
@@ -1217,17 +1335,83 @@ export default function SettingsPage() {
 
     try {
       await ordraApi.requestTenantExport(session.accessToken, {
-        includeFiles: tenantExportForm.includeFiles,
+        includeFiles: false,
         reason: tenantExportForm.reason.trim() || undefined,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setTenantExportForm(emptyTenantExportForm);
-      setMessage("Tenant export queued.");
+      setMessage("Business-record export queued. Stored file contents and restore instructions are not included.");
     } catch (error) {
       setMessage(errorMessage(error, "Tenant export could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
+    }
+  }
+
+  async function refreshExportJobs(page = data?.exportJobsPage.page ?? 1) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    const canReadAllExports = hasPermission(data?.context.permissions ?? [], "exports.manage");
+    if (!canReadAllExports && !requirePermission("operations.data_export.manage", "You need data export permission to refresh jobs.")) return;
+    setExportActionId("refresh");
+    try {
+      const jobs = canReadAllExports
+        ? await ordraApi.exportJobsPage(session.accessToken, page)
+        : await ordraApi.tenantExportJobsPage(session.accessToken, page);
+      setData((current) => current ? { ...current, exportJobs: jobs.items, exportJobsPage: jobs } : current);
+      setMessage("Export statuses refreshed.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Export statuses could not be refreshed."));
+    } finally {
+      setExportActionId(null);
+    }
+  }
+
+  async function prepareExportDownload(job: ExportJob) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("files.read", "You need file read permission to retrieve exports.")) return;
+    if (!job.fileId) { setMessage("This export has no file to retrieve."); return; }
+    setExportActionId(job.id);
+    try {
+      const link = await ordraApi.fileDownloadUrl(session.accessToken, job.fileId);
+      if (link.provider !== "s3_compatible" || !/^https:\/\//i.test(link.downloadUrl)) {
+        setMessage("This export has no usable download link. File storage must be configured.");
+        return;
+      }
+      setExportLinks((current) => ({ ...current, [job.id]: link }));
+      setMessage("A short-lived download link is ready.");
+    } catch (error) {
+      setMessage(errorMessage(error, "The export file could not be retrieved."));
+    } finally {
+      setExportActionId(null);
+    }
+  }
+
+  async function requestExportAgain(job: ExportJob) {
+    const session = readSession();
+    if (!session) { setLoadState("signed-out"); return; }
+    if (!requirePermission("operations.data_export.manage", "You need data export permission to request another export.")) return;
+    if (job.exportType !== "TENANT_EXPORT") return;
+    if (!(await confirm({
+      title: "Request another business-record export?",
+      description: "This queues a new export of all tenant business records. The failed or expired job stays in the history.",
+      confirmLabel: "Queue new export",
+    }))) return;
+    if (!workflow.begin()) return;
+    setExportActionId(job.id);
+    try {
+      await ordraApi.requestTenantExport(session.accessToken, {
+        includeFiles: false,
+      });
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setMessage("A new business-record export was queued.");
+    } catch (error) {
+      setMessage(errorMessage(error, "Another tenant export could not be queued."));
+    } finally {
+      workflow.finish();
+      setExportActionId(null);
     }
   }
 
@@ -1628,7 +1812,9 @@ export default function SettingsPage() {
         branchIds: inviteForm.branchId ? [inviteForm.branchId] : undefined,
         displayName: inviteForm.displayName.trim(),
         email: inviteForm.email.trim().toLowerCase(),
-        roleIds: inviteForm.roleId ? [inviteForm.roleId] : undefined,
+        roleIds: hasPermission(data?.context.permissions ?? [], "access.roles.read") && inviteForm.roleId
+          ? [inviteForm.roleId]
+          : undefined,
         warehouseIds: inviteForm.warehouseId
           ? [inviteForm.warehouseId]
           : undefined,
@@ -1711,7 +1897,7 @@ export default function SettingsPage() {
       await ordraApi.createAccessRole(session.accessToken, {
         description: roleForm.description.trim() || undefined,
         name: roleForm.name.trim(),
-        permissionKeys: roleForm.permissionKey
+        permissionKeys: hasPermission(data?.context.permissions ?? [], "access.roles.read") && roleForm.permissionKey
           ? [roleForm.permissionKey]
           : undefined,
       });
@@ -1959,17 +2145,24 @@ export default function SettingsPage() {
     );
   }
 
+  if (loadState === "signed-out" || loadState === "error" || !data) {
+    return (
+      <AppShell active="settings">
+        {confirmationDialog}
+        <Notice message={loadState === "signed-out"
+          ? "Sign in to load workspace settings."
+          : "Workspace identity could not be loaded from the backend."} />
+      </AppShell>
+    );
+  }
+
+  const selectedMarketProfile = data.marketProfiles.find(
+    (profile) => profile.code === marketForm.marketCode,
+  );
+
   return (
     <AppShell active="settings">
       {confirmationDialog}
-      {loadState === "error" ? (
-        <Notice message="Workspace settings could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load workspace identity, market settings, structure, and health." />
-      ) : null}
-
       {message ? <OperationFeedback message={message} /> : null}
       {workflow.notice}
 
@@ -2002,7 +2195,7 @@ export default function SettingsPage() {
             </p>
           </div>
           <nav className="grid gap-1" aria-label="Settings sections">
-            {settingsPanels.map(({ detail, Icon, key, label }) => {
+            {settingsPanels.filter(({ key }) => isSettingsPanelAvailable(data.context.permissions, key)).map(({ detail, Icon, key, label }) => {
               const active = activePanel === key;
 
               return (
@@ -2033,7 +2226,7 @@ export default function SettingsPage() {
                           : "text-[var(--muted)]"
                       }`}
                     >
-                      {detail}
+                      {data.sectionErrors[key] ? "Load failed — retry inside" : detail}
                     </span>
                   </span>
                 </button>
@@ -2043,6 +2236,23 @@ export default function SettingsPage() {
         </aside>
 
         <div className="min-w-0">
+          {data.sectionErrors[activePanel] ? (
+            <AppEmptyState
+              title="Settings section unavailable"
+              message={data.sectionErrors[activePanel]}
+              action={
+                <button
+                  className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+                  disabled={retryingSection || workflow.blocked}
+                  onClick={() => void retrySectionLoad()}
+                  type="button"
+                >
+                  {retryingSection ? "Reloading…" : "Retry loading"}
+                </button>
+              }
+            />
+          ) : (
+          <>
           {activePanel === "workspace" ? <WorkspacePanel view={view} /> : null}
 
           {activePanel === "market" ? (
@@ -2050,7 +2260,7 @@ export default function SettingsPage() {
               action={
                 <button
                   className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={workflow.blocked || formState !== "idle" || !view.canManageTenantStructure}
+                  disabled={workflow.blocked || formState !== "idle" || !view.canManageTenantStructure || !selectedMarketProfile}
                   onClick={saveMarketSettings}
                   type="button"
                 >
@@ -2061,19 +2271,53 @@ export default function SettingsPage() {
               kicker="Market profile"
               title="Localization and commercial defaults"
             >
-              <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-                <FormField
-                  label="Market code"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      marketCode: value,
-                    }))
-                  }
+              <div className="grid gap-4">
+                <FormSelect
+                  label="Market profile"
+                  onChange={(code) => {
+                    const profile = data.marketProfiles.find((item) => item.code === code);
+                    if (!profile) return;
+                    setMarketForm({
+                      marketCode: profile.code,
+                      countryCode: profile.countryCode,
+                      baseCurrency: profile.defaultCurrency,
+                      locale: profile.defaultLocale,
+                      timezone: profile.defaultTimezone,
+                      taxLabel: profile.taxLabel ?? "",
+                      enabledPaymentProviders: marketForm.enabledPaymentProviders.filter((provider) =>
+                        profile.paymentProviders.includes(provider),
+                      ),
+                    });
+                  }}
+                  options={[
+                    { label: "Choose an active market profile", value: "" },
+                    ...data.marketProfiles.map((profile) => ({
+                      label: `${profile.name} (${profile.code})`,
+                      value: profile.code,
+                    })),
+                  ]}
                   value={marketForm.marketCode}
                 />
+                <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">
+                  Market changes are blocked after products, prices, tax rules, accounting periods, or transactions have been created. Existing data needs a controlled migration.
+                </p>
+                {data.marketProfiles.length === 0 ? (
+                  <AppNotice message="No active market profiles are available. An administrator must configure them before this workspace can change market settings." />
+                ) : null}
+                {selectedMarketProfile ? (
+                  <div className="rounded-[12px] border border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_5%)] p-4 text-sm leading-relaxed text-[var(--ink)]">
+                    <strong className="block">One transaction currency: {selectedMarketProfile.defaultCurrency}</strong>
+                    <span className="text-[var(--muted)]">Ordra currently posts transactions only in this market profile’s base currency. Choosing a market does not enable multi-currency accounting or convert existing records.</span>
+                  </div>
+                ) : null}
+                {selectedMarketProfile && data.market?.enabledPaymentProviders?.some((provider) =>
+                  !selectedMarketProfile.paymentProviders.includes(provider),
+                ) ? (
+                  <AppNotice message="A previously enabled provider is no longer allowed by this market profile. Saving will remove it from this workspace." />
+                ) : null}
+                <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
                 <FormField
-                  label="Country"
+                  label="Country or region code"
                   onChange={(value) =>
                     setMarketForm((current) => ({
                       ...current,
@@ -2082,16 +2326,12 @@ export default function SettingsPage() {
                   }
                   value={marketForm.countryCode}
                 />
-                <FormField
-                  label="Base currency"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      baseCurrency: value,
-                    }))
-                  }
-                  value={marketForm.baseCurrency}
-                />
+                <div className="grid gap-1 text-sm">
+                  <span className="font-semibold text-[var(--muted)]">Base currency</span>
+                  <div className="flex min-h-10 items-center rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#f4f0e7] px-3 font-semibold text-[var(--ink)]">
+                    {selectedMarketProfile?.defaultCurrency ?? "Choose a market profile"}
+                  </div>
+                </div>
                 <FormField
                   label="Locale"
                   onChange={(value) =>
@@ -2119,18 +2359,57 @@ export default function SettingsPage() {
                   }
                   value={marketForm.taxLabel}
                 />
-                <div className="col-span-2 max-[720px]:col-auto">
-                  <FormField
-                    label="Payment providers"
-                    onChange={(value) =>
-                      setMarketForm((current) => ({
-                        ...current,
-                        enabledPaymentProviders: value,
-                      }))
-                    }
-                    value={marketForm.enabledPaymentProviders}
-                  />
                 </div>
+                <fieldset className="grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4">
+                  <legend className="px-1 text-sm font-semibold text-[var(--ink)]">Allowed payment providers</legend>
+                  {selectedMarketProfile?.paymentProviders.length ? (
+                    <div className="flex flex-wrap gap-3">
+                      {selectedMarketProfile.paymentProviders.map((provider) => (
+                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[9px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]" key={provider}>
+                          <input
+                            checked={marketForm.enabledPaymentProviders.includes(provider)}
+                            onChange={(event) => setMarketForm((current) => ({
+                              ...current,
+                              enabledPaymentProviders: event.target.checked
+                                ? [...current.enabledPaymentProviders, provider]
+                                : current.enabledPaymentProviders.filter((item) => item !== provider),
+                            }))}
+                            type="checkbox"
+                          />
+                          {humanize(provider)}
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="m-0 text-sm text-[var(--muted)]">No providers are listed for this market profile.</p>
+                  )}
+                  <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">These choices come from the backend market profile. Enabling a provider here does not by itself configure credentials or guarantee checkout is available.</p>
+                </fieldset>
+              </div>
+            </PanelShell>
+          ) : null}
+
+          {activePanel === "numbering" ? (
+            <PanelShell kicker="Document numbering" title="References issued by Ordra">
+              <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">Each document type has its own tenant sequence. The backend assigns a unique reference when the record is created. Existing references never change; gaps may occur when a number is skipped to avoid an older reference.</p>
+              <div className="mt-5 grid gap-3">
+                {data.documentSequences.map((item) => {
+                  const draft = numberingForms[item.documentType];
+                  return (
+                    <section className="rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4" key={item.documentType}>
+                      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="m-0 text-base font-semibold">{humanize(item.documentType)}</h3>
+                        <span className="text-xs text-[var(--muted)]">Current next: <strong className="text-[var(--ink)]">{item.nextReference}</strong></span>
+                      </div>
+                      <div className="grid grid-cols-[minmax(0,1fr)_110px_150px_auto] items-end gap-3 max-[850px]:grid-cols-2 max-[520px]:grid-cols-1">
+                        <FormField label="Prefix" value={draft?.prefix ?? item.prefix} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], prefix: value } }))} />
+                        <FormField label="Digits" value={draft?.padding ?? String(item.padding)} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], padding: value } }))} />
+                        <FormField label="Next number" value={draft?.nextValue ?? String(item.nextValue)} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], nextValue: value } }))} />
+                        <button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60" disabled={workflow.blocked || formState !== "idle"} onClick={() => void saveDocumentSequence(item)} type="button">Save</button>
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             </PanelShell>
           ) : null}
@@ -2348,8 +2627,15 @@ export default function SettingsPage() {
           {activePanel === "operations" ? (
             <OperationsPanel
               createSupportAccessGrant={createSupportAccessGrant}
+              exportActionId={exportActionId}
+              exportJobs={data.exportJobs}
+              exportJobsPage={data.exportJobsPage}
+              exportLinks={exportLinks}
               formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
+              prepareExportDownload={prepareExportDownload}
+              refreshExportJobs={refreshExportJobs}
               requestTenantExport={requestTenantExport}
+              requestExportAgain={requestExportAgain}
               retentionForm={retentionForm}
               revokeSupportAccessGrant={revokeSupportAccessGrant}
               saveRetentionPolicy={saveRetentionPolicy}
@@ -2409,16 +2695,151 @@ export default function SettingsPage() {
             />
           ) : null}
 
+          {activePanel === "audit" ? <AuditPanel /> : null}
+
           {activePanel === "health" ? (
             <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
               <HealthPanel title="System health" rows={view.healthRows} />
               <HealthPanel title="Queued work" rows={view.queueRows} />
             </div>
           ) : null}
+          </>
+          )}
         </div>
       </section>
     </AppShell>
   );
+}
+
+type AuditFilters = { action: string; entityType: string; entityId: string };
+
+const emptyAuditFilters: AuditFilters = { action: "", entityType: "", entityId: "" };
+
+function AuditPanel() {
+  const [draft, setDraft] = useState<AuditFilters>(emptyAuditFilters);
+  const [filters, setFilters] = useState<AuditFilters>(emptyAuditFilters);
+  const [page, setPage] = useState(1);
+  const [reload, setReload] = useState(0);
+  const [result, setResult] = useState<PaginatedAuditEvents | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const session = readSession();
+
+    if (!session) {
+      Promise.resolve().then(() => {
+        if (!controller.signal.aborted) {
+          setError("Sign in to view audit history.");
+          setLoading(false);
+        }
+      });
+      return () => controller.abort();
+    }
+
+    ordraApi.auditEvents(session.accessToken, { page, pageSize: 25, ...filters }, controller.signal)
+      .then((events) => {
+        if (controller.signal.aborted) return;
+        setResult(events);
+        setError("");
+        setLoading(false);
+      })
+      .catch((cause) => {
+        if (controller.signal.aborted) return;
+        setResult(null);
+        setError(errorMessage(cause, "Audit history could not be loaded."));
+        setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [filters, page, reload]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setResult(null);
+    setPage(1);
+    setFilters({
+      action: draft.action.trim(),
+      entityType: draft.entityType.trim(),
+      entityId: draft.entityId.trim(),
+    });
+  }
+
+  function clearFilters() {
+    setDraft(emptyAuditFilters);
+    setLoading(true);
+    setResult(null);
+    setPage(1);
+    setFilters({ ...emptyAuditFilters });
+  }
+
+  function movePage(nextPage: number) {
+    setLoading(true);
+    setResult(null);
+    setPage(nextPage);
+  }
+
+  return (
+    <PanelShell kicker="Tenant audit trail" title="Audit history">
+      <div className="grid gap-4">
+        <p className="m-0 text-sm leading-[1.5] text-[var(--muted)]">
+          Review recorded actions by actor, record, and time. Filters match exact action and record keys.
+        </p>
+        <form className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto_auto] items-end gap-3 max-[1100px]:grid-cols-2 max-[640px]:grid-cols-1" onSubmit={applyFilters}>
+          <FormField label="Action key" value={draft.action} onChange={(value) => setDraft((current) => ({ ...current, action: value }))} />
+          <FormField label="Record type" value={draft.entityType} onChange={(value) => setDraft((current) => ({ ...current, entityType: value }))} />
+          <FormField label="Record ID" value={draft.entityId} onChange={(value) => setDraft((current) => ({ ...current, entityId: value }))} />
+          <button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white" type="submit">Filter</button>
+          <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--green-dark)]" onClick={clearFilters} type="button">Clear</button>
+        </form>
+
+        {loading ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-8 text-center text-sm text-[var(--muted)]" role="status">Loading audit history…</div> : null}
+        {!loading && error ? (
+          <AppEmptyState
+            title="Audit history unavailable"
+            message={error}
+            action={<button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white" onClick={() => { setLoading(true); setReload((current) => current + 1); }} type="button">Retry loading</button>}
+          />
+        ) : null}
+        {!loading && !error && result ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--muted)]">
+              <span>{result.total} recorded {result.total === 1 ? "event" : "events"}</span>
+              <button className="min-h-9 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-3 font-semibold text-[var(--green-dark)]" onClick={() => { setLoading(true); setReload((current) => current + 1); }} type="button">Refresh</button>
+            </div>
+            {result.items.length === 0 ? <EmptyState message="No audit events match these filters." /> : (
+              <ol className="m-0 grid list-none gap-2 p-0">
+                {result.items.map((event) => (
+                  <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1" key={event.id}>
+                    <div className="min-w-0">
+                      <strong className="block break-words text-sm text-[var(--ink)]">{event.action}</strong>
+                      <span className="mt-1 block break-all text-sm text-[var(--muted)]">{event.entityType}{event.entityId ? ` / ${event.entityId}` : ""}</span>
+                      <span className="mt-2 block break-words text-xs text-[var(--muted)]">By {event.actor?.displayName ?? "System or unavailable actor"}{event.actor?.email ? ` (${event.actor.email})` : ""}{event.userId ? ` · ID ${event.userId}` : ""}</span>
+                    </div>
+                    <time className="text-xs font-semibold text-[var(--muted)]" dateTime={event.createdAt}>{formatAuditTimestamp(event.createdAt)}</time>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+              <span className="text-[var(--muted)]">Page {result.page} of {Math.max(1, result.totalPages)}</span>
+              <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50" disabled={result.page <= 1} onClick={() => movePage(result.page - 1)} type="button">Previous</button>
+              <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50" disabled={result.page >= result.totalPages} onClick={() => movePage(result.page + 1)} type="button">Next</button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </PanelShell>
+  );
+}
+
+function formatAuditTimestamp(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZone: "UTC", timeZoneName: "short",
+  }).format(new Date(value));
 }
 
 function WorkspacePanel({
@@ -2440,7 +2861,7 @@ function WorkspacePanel({
           ))}
         </SettingGroup>
 
-        <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.setupRows.length > 0 ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
             Setup posture
           </h3>
@@ -2469,7 +2890,7 @@ function WorkspacePanel({
               </div>
             ))}
           </div>
-        </div>
+        </div> : null}
       </div>
 
       <div className="mt-4 grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[980px]:grid-cols-1">
@@ -2511,12 +2932,12 @@ function WorkspacePanel({
             label="Access model"
             value={view.accessSummary}
           />
-          <SettingRow
+          {view.healthAvailable ? <SettingRow
             detail="Background jobs, exports, document renders, report snapshots"
             label="System work"
             tone={view.failedWork > 0 ? "warn" : "calm"}
             value={view.failedWork > 0 ? "Review" : "Clear"}
-          />
+          /> : null}
         </SettingGroup>
       </div>
     </PanelShell>
@@ -2569,7 +2990,7 @@ function AccessPanel({
       title="Members, roles, and permission coverage"
     >
       <div className="grid gap-4">
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageMembers ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Invite member
@@ -2604,14 +3025,14 @@ function AccessPanel({
               }
               value={inviteForm.email}
             />
-            <FormSelect
+            {view.canReadRoles ? <FormSelect
               label="Role"
               onChange={(value) =>
                 setInviteForm((current) => ({ ...current, roleId: value }))
               }
               options={view.roleOptions}
               value={inviteForm.roleId}
-            />
+            /> : null}
             <FormSelect
               label="Branch"
               onChange={(value) =>
@@ -2629,9 +3050,9 @@ function AccessPanel({
               value={inviteForm.warehouseId}
             />
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageMembers && view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Assign role
@@ -2675,9 +3096,9 @@ function AccessPanel({
               value={roleAssignmentForm.roleId}
             />
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Create role
@@ -2714,7 +3135,7 @@ function AccessPanel({
               }
               value={roleForm.description}
             />
-            <FormSelect
+            {view.canReadRoles ? <FormSelect
               label="First permission"
               onChange={(value) =>
                 setRoleForm((current) => ({
@@ -2724,11 +3145,11 @@ function AccessPanel({
               }
               options={view.permissionOptionsWithBlank}
               value={roleForm.permissionKey}
-            />
+            /> : null}
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageRoles && view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Grant permission
@@ -2774,9 +3195,9 @@ function AccessPanel({
               value={permissionGrantForm.permissionKey}
             />
           </div>
-        </article>
+        </article> : null}
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageMembers ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
             Members
           </h3>
@@ -2858,10 +3279,10 @@ function AccessPanel({
               <EmptyState message="Members will appear here when the backend returns identity records." />
             )}
           </div>
-        </article>
+        </article> : null}
 
         <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
-          <SettingGroup title="Roles">
+          {view.canReadRoles ? <SettingGroup title="Roles">
             {view.roleRows.length > 0 ? (
               view.roleRows.map((role) => (
                 <div
@@ -2885,7 +3306,7 @@ function AccessPanel({
                           key={`${role.id}-${permission}`}
                         >
                           {permission}
-                          <button
+                          {view.canManageRoles ? <button
                             className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
                             disabled={formState !== "idle" || !view.canManageRoles}
                             onClick={() =>
@@ -2895,7 +3316,7 @@ function AccessPanel({
                             type="button"
                           >
                             Revoke
-                          </button>
+                          </button> : null}
                         </span>
                       ))
                     ) : (
@@ -2909,7 +3330,7 @@ function AccessPanel({
             ) : (
               <EmptyState message="Roles will appear after access setup." />
             )}
-          </SettingGroup>
+          </SettingGroup> : null}
 
           <SettingGroup title="Access summary">
             {view.accessSummaryRows.map((row) => (
@@ -2923,7 +3344,7 @@ function AccessPanel({
           </SettingGroup>
         </div>
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
             <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
               Permission map
@@ -2961,7 +3382,7 @@ function AccessPanel({
               <EmptyState message="Permissions returned by the backend will be grouped here." />
             )}
           </div>
-        </article>
+        </article> : null}
       </div>
     </PanelShell>
   );
@@ -3623,8 +4044,15 @@ function RenderList({
 
 function OperationsPanel({
   createSupportAccessGrant,
+  exportActionId,
+  exportJobs,
+  exportJobsPage,
+  exportLinks,
   formState,
+  prepareExportDownload,
+  refreshExportJobs,
   requestTenantExport,
+  requestExportAgain,
   retentionForm,
   revokeSupportAccessGrant,
   saveRetentionPolicy,
@@ -3636,8 +4064,15 @@ function OperationsPanel({
   view,
 }: {
   createSupportAccessGrant: () => void;
+  exportActionId: string | null;
+  exportJobs: ExportJob[];
+  exportJobsPage: SettingsData["exportJobsPage"];
+  exportLinks: Record<string, FileDownloadUrl>;
   formState: string;
+  prepareExportDownload: (job: ExportJob) => void;
+  refreshExportJobs: (page?: number) => void;
   requestTenantExport: () => void;
+  requestExportAgain: (job: ExportJob) => void;
   retentionForm: RetentionForm;
   revokeSupportAccessGrant: (grantId: string) => void;
   saveRetentionPolicy: () => void;
@@ -3651,12 +4086,12 @@ function OperationsPanel({
   return (
     <PanelShell kicker={view.operationsMeta} title="Operational controls">
       <div className="grid gap-4">
-        <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canManageDataExport || view.canManageSupportAccess ? <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+          {view.canManageDataExport ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Tenant export</h3>
+              <h3 className="m-0 text-base font-semibold">Export business records</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Queue a portability export for compliance, backup, or migration.
+                Download tenant business records as JSON. Stored file contents, user access settings and a restore process are excluded; this is not a database backup.
               </p>
             </div>
             <div className="grid gap-3">
@@ -3670,20 +4105,6 @@ function OperationsPanel({
                 }
                 value={tenantExportForm.reason}
               />
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={tenantExportForm.includeFiles}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setTenantExportForm((current) => ({
-                      ...current,
-                      includeFiles: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Include stored files
-              </label>
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={formState !== "idle" || !view.canManageDataExport}
@@ -3692,12 +4113,12 @@ function OperationsPanel({
               >
                 {formState === "requesting-tenant-export"
                   ? "Queueing"
-                  : "Queue tenant export"}
+                  : "Queue export"}
               </button>
             </div>
-          </div>
+          </div> : null}
 
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageSupportAccess ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Support access</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -3757,11 +4178,11 @@ function OperationsPanel({
                   : "Grant access"}
               </button>
             </div>
-          </div>
-        </div>
+          </div> : null}
+        </div> : null}
 
-        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+        {view.canReadExports || view.canManageSupportAccess || view.canManageRetention ? <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          {view.canManageRetention ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Retention policy</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -3843,29 +4264,121 @@ function OperationsPanel({
                   : "Save policy"}
               </button>
             </div>
-          </div>
+          </div> : null}
 
           <div className="grid gap-4">
-            <OperationList
-              empty="Exports will appear after a tenant export is queued."
-              rows={view.exportRows}
-              title="Recent exports"
-            />
-            <SupportGrantList
+            {view.canReadExports ? <ExportJobList
+              canReadFiles={view.canReadFiles}
+              canRequestTenantExport={view.canManageDataExport}
+              exportActionId={exportActionId}
+              exportJobs={exportJobs}
+              exportJobsPage={exportJobsPage}
+              exportLinks={exportLinks}
+              prepareExportDownload={prepareExportDownload}
+              refreshExportJobs={refreshExportJobs}
+              requestExportAgain={requestExportAgain}
+            /> : null}
+            {view.canManageSupportAccess ? <SupportGrantList
               canManageSupportAccess={view.canManageSupportAccess}
               formState={formState}
               revokeSupportAccessGrant={revokeSupportAccessGrant}
               rows={view.supportGrantRows}
-            />
-            <OperationList
+            /> : null}
+            {view.canManageRetention ? <OperationList
               empty="Retention policies will appear after one is saved."
               rows={view.retentionRows}
               title="Retention policies"
-            />
+            /> : null}
           </div>
-        </div>
+        </div> : null}
       </div>
     </PanelShell>
+  );
+}
+
+function ExportJobList({
+  canReadFiles,
+  canRequestTenantExport,
+  exportActionId,
+  exportJobs,
+  exportJobsPage,
+  exportLinks,
+  prepareExportDownload,
+  refreshExportJobs,
+  requestExportAgain,
+}: {
+  canReadFiles: boolean;
+  canRequestTenantExport: boolean;
+  exportActionId: string | null;
+  exportJobs: ExportJob[];
+  exportJobsPage: SettingsData["exportJobsPage"];
+  exportLinks: Record<string, FileDownloadUrl>;
+  prepareExportDownload: (job: ExportJob) => void;
+  refreshExportJobs: (page?: number) => void;
+  requestExportAgain: (job: ExportJob) => void;
+}) {
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setCurrentTime(Date.now());
+    const start = setTimeout(tick, 0);
+    const interval = setInterval(tick, 60_000);
+    return () => { clearTimeout(start); clearInterval(interval); };
+  }, []);
+  return (
+    <section aria-label="Export jobs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="m-0 text-base font-semibold">Export jobs</h3>
+        <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => refreshExportJobs()} type="button">
+          {exportActionId === "refresh" ? "Refreshing…" : "Refresh status"}
+        </button>
+      </div>
+      {exportJobs.length === 0 ? <EmptyState message="No export jobs have been requested." /> : (
+        <div className="grid gap-3">
+          {exportJobs.map((job) => {
+            const expired = Boolean(currentTime !== null && job.expiresAt && new Date(job.expiresAt).getTime() <= currentTime);
+            const status = expired ? "EXPIRED" : job.status;
+            const persisted = job.job?.resultJson?.persisted === true;
+            const businessRecords = job.job?.resultJson?.artifactKind === "TENANT_BUSINESS_RECORDS";
+            const downloadable = status === "COMPLETED" && persisted && Boolean(job.fileId);
+            const link = exportLinks[job.id];
+            const linkValid = Boolean(currentTime !== null && link && new Date(link.expiresAt).getTime() > currentTime);
+            const storageUnavailable = job.job?.errorMessage?.toLowerCase().includes("not configured");
+            return <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4" key={job.id}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <strong className="block break-words">{job.subject}</strong>
+                  <p className="mt-1 mb-0 text-xs text-[var(--muted)]">{humanize(job.exportType)} · Requested {formatDateTime(job.createdAt)}</p>
+                </div>
+                <StatusPill state={humanize(status)} />
+              </div>
+              {status === "QUEUED" || status === "RUNNING" ? (
+                <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{status === "QUEUED" ? "Waiting for a worker to start." : `Processing${typeof job.job?.progressPercent === "number" ? ` · ${job.job.progressPercent}%` : ""}.`} Use Refresh status to check again.</p>
+              ) : null}
+              {status === "FAILED" ? (
+                <p className="mt-3 mb-0 text-sm text-[#9a5900]">{job.job?.errorMessage || "The export could not be completed. An administrator may request a new job after the cause is resolved."}</p>
+              ) : null}
+              {status === "EXPIRED" ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">The download window has ended. Request a new export if the information is still needed.</p> : null}
+              {status === "COMPLETED" && !downloadable ? <p className="mt-3 mb-0 text-sm text-[#9a5900]">This job has no persisted file available for download. A completed status alone does not mean tenant data was exported.</p> : null}
+              {downloadable ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{job.file?.fileName || "Export JSON"} · Available until {job.expiresAt ? formatDateTime(job.expiresAt) : "the file expires"}. {businessRecords ? "Contains tenant business records; stored file contents and restore instructions are excluded." : "Legacy export contains a job manifest only, not tenant records."}</p> : null}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {downloadable && canReadFiles ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => prepareExportDownload(job)} type="button">{exportActionId === job.id ? "Preparing…" : "Get download link"}</button> : null}
+                {downloadable && !canReadFiles ? <span className="text-xs text-[var(--muted)]">File read permission is required to download.</span> : null}
+                {downloadable && linkValid ? <a className="inline-flex min-h-10 items-center rounded-md bg-[var(--green-dark)] px-3 text-sm font-semibold text-white" href={link.downloadUrl} rel="noopener noreferrer" target="_blank">Download {businessRecords ? "records" : "manifest"}</a> : null}
+                {(status === "FAILED" || status === "EXPIRED") && job.exportType === "TENANT_EXPORT" && canRequestTenantExport && !storageUnavailable ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => requestExportAgain(job)} type="button">Request again</button> : null}
+                {storageUnavailable ? <span className="text-xs text-[var(--muted)]">An administrator must configure persistent file storage before another request.</span> : null}
+              </div>
+            </article>;
+          })}
+        </div>
+      )}
+      {exportJobsPage.totalPages > 1 ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-[var(--muted)]">Page {exportJobsPage.page} of {exportJobsPage.totalPages} · {exportJobsPage.total} jobs</span>
+        <div className="flex gap-2">
+          <button className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50" disabled={exportActionId !== null || exportJobsPage.page <= 1} onClick={() => refreshExportJobs(exportJobsPage.page - 1)} type="button">Previous</button>
+          <button className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50" disabled={exportActionId !== null || exportJobsPage.page >= exportJobsPage.totalPages} onClick={() => refreshExportJobs(exportJobsPage.page + 1)} type="button">Next</button>
+        </div>
+      </div> : null}
+    </section>
   );
 }
 
@@ -3986,7 +4499,7 @@ function CommunicationsPanel({
     <PanelShell kicker={view.communicationMeta} title="Communication controls">
       <div className="grid gap-4">
         <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageNotifications ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h3 className="m-0 text-base font-semibold">Notifications</h3>
@@ -4045,9 +4558,9 @@ function CommunicationsPanel({
             ) : (
               <EmptyState message="Notifications will appear here when workflows need attention." />
             )}
-          </div>
+          </div> : null}
 
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageEmailDispatch ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Email dispatch</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -4124,11 +4637,11 @@ function CommunicationsPanel({
                   : "Queue email"}
               </button>
             </div>
-          </div>
+          </div> : null}
         </div>
 
         <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+          {view.canManageNotifications ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Preference</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
@@ -4190,13 +4703,13 @@ function CommunicationsPanel({
                   : "Save preference"}
               </button>
             </div>
-          </div>
+          </div> : null}
 
-          <OperationList
+          {view.canManageEmailDispatch ? <OperationList
             empty="Email dispatch jobs will appear after emails are queued."
             rows={view.emailDispatchRows}
             title="Recent email dispatches"
-          />
+          /> : null}
         </div>
       </div>
     </PanelShell>
@@ -4384,6 +4897,9 @@ function SettingRow({
 
 function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
+  const canReadRoles = hasPermission(userPermissions, "access.roles.read");
+  const canReadExports = hasPermission(userPermissions, "exports.manage") || hasPermission(userPermissions, "operations.data_export.manage");
+  const canReadFiles = hasPermission(userPermissions, "files.read");
   const canManageDataExport = hasPermission(
     userPermissions,
     "operations.data_export.manage",
@@ -4424,28 +4940,27 @@ function buildSettingsView(data: SettingsData | null) {
     "operations.billing.pay",
   );
   const failedWork =
-    (data?.health.jobs.failedJobCount ?? 0) +
-    (data?.health.communication.failedEmailDispatchCount ?? 0);
+    (data?.health?.jobs.failedJobCount ?? 0) +
+    (data?.health?.communication.failedEmailDispatchCount ?? 0);
   const queuedWork =
-    (data?.health.jobs.queuedJobCount ?? 0) +
-    (data?.health.queuedWork.queuedExportCount ?? 0) +
-    (data?.health.queuedWork.queuedDocumentRenderCount ?? 0) +
-    (data?.health.queuedWork.queuedReportSnapshotCount ?? 0);
+    (data?.health?.jobs.queuedJobCount ?? 0) +
+    (data?.health?.queuedWork.queuedExportCount ?? 0) +
+    (data?.health?.queuedWork.queuedDocumentRenderCount ?? 0) +
+    (data?.health?.queuedWork.queuedReportSnapshotCount ?? 0);
   const activeBranches =
-    data?.structure.branches.filter((branch) => branch.isActive).length ?? 0;
+    data?.structure?.branches.filter((branch) => branch.isActive).length ?? 0;
   const activeWarehouses =
-    data?.structure.warehouses.filter((warehouse) => warehouse.isActive)
+    data?.structure?.warehouses.filter((warehouse) => warehouse.isActive)
       .length ?? 0;
   const assignedRoles = data?.context.membership.roles ?? [];
   const roles = data?.roles ?? [];
-  const permissions =
-    data?.permissions.map((permission) => permission.key) ??
-    data?.context.permissions ??
-    [];
+  const permissions = canReadRoles
+    ? (data?.permissions.map((permission) => permission.key) ?? [])
+    : userPermissions;
   const permissionGroups = groupPermissions(permissions);
-  const marketSummary = `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`;
-  const structureMeta = `${activeBranches} branches / ${activeWarehouses} warehouses`;
-  const accessSummary = `${roles.length} roles / ${permissions.length} permissions`;
+  const marketSummary = `${data?.market?.countryCode ?? data?.context.tenant.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? data?.context.tenant.baseCurrency ?? "-"}`;
+  const structureMeta = data?.structure ? `${activeBranches} branches / ${activeWarehouses} warehouses` : "Not available";
+  const accessSummary = canReadRoles ? `${roles.length} roles / ${permissions.length} permissions` : `${assignedRoles.length} assigned roles`;
 
   return {
     accessRows: [
@@ -4480,20 +4995,20 @@ function buildSettingsView(data: SettingsData | null) {
       {
         detail: "Users currently enabled in this workspace",
         label: "Active members",
-        value: String(data?.health.users.activeMembershipCount ?? 0),
+        value: data?.health ? String(data.health.users.activeMembershipCount) : "Not available",
       },
       {
         detail: "Memberships retained but unable to operate",
         label: "Disabled members",
-        value: String(data?.health.users.disabledMembershipCount ?? 0),
+        value: data?.health ? String(data.health.users.disabledMembershipCount) : "Not available",
       },
       {
         detail: "Roles configured for this workspace",
         label: "Workspace roles",
-        value: String(roles.length),
+        value: canReadRoles ? String(roles.length) : "Not available",
       },
       {
-        detail: "Permission keys returned by /auth/me",
+        detail: canReadRoles ? "Permission keys available to this workspace" : "Your permission keys returned by /auth/me",
         label: "Permission keys",
         value: String(permissions.length),
       },
@@ -4514,13 +5029,13 @@ function buildSettingsView(data: SettingsData | null) {
       ].join(" / "),
       name: account.name,
     })),
-    branchOptions: (data?.structure.branches ?? []).map((branch) => ({
+    branchOptions: (data?.structure?.branches ?? []).map((branch) => ({
       label: `${branch.code} - ${branch.name}`,
       value: branch.id,
     })),
     branchOptionsWithAny: [
       { label: "All branches", value: "" },
-      ...(data?.structure.branches ?? []).map((branch) => ({
+      ...(data?.structure?.branches ?? []).map((branch) => ({
         label: `${branch.code} - ${branch.name}`,
         value: branch.id,
       })),
@@ -4538,11 +5053,14 @@ function buildSettingsView(data: SettingsData | null) {
       status: humanize(invoice.status),
     })),
     canManageDataExport,
+    canReadExports,
+    canReadFiles,
     canManageDocuments,
     canManageEmailDispatch,
     canManageMasterData,
     canManageFinancePosting,
     canManageMembers,
+    canReadRoles,
     canManageNotifications,
     canManageRetention,
     canManageRoles,
@@ -4554,28 +5072,29 @@ function buildSettingsView(data: SettingsData | null) {
         danger: failedWork > 0,
         detail: "Background jobs that did not complete",
         label: "Failed jobs",
-        value: String(data?.health.jobs.failedJobCount ?? 0),
+        value: String(data?.health?.jobs.failedJobCount ?? 0),
       },
       {
-        danger: (data?.health.communication.failedEmailDispatchCount ?? 0) > 0,
+        danger: (data?.health?.communication.failedEmailDispatchCount ?? 0) > 0,
         detail: "Email dispatches that need attention",
         label: "Failed email",
-        value: String(data?.health.communication.failedEmailDispatchCount ?? 0),
+        value: String(data?.health?.communication.failedEmailDispatchCount ?? 0),
       },
       {
         danger: false,
         detail: "Active users in this tenant",
         label: "Active members",
-        value: String(data?.health.users.activeMembershipCount ?? 0),
+        value: String(data?.health?.users.activeMembershipCount ?? 0),
       },
       {
-        danger: (data?.health.users.disabledMembershipCount ?? 0) > 0,
+        danger: (data?.health?.users.disabledMembershipCount ?? 0) > 0,
         detail: "Disabled memberships kept for audit history",
         label: "Disabled members",
-        value: String(data?.health.users.disabledMembershipCount ?? 0),
+        value: String(data?.health?.users.disabledMembershipCount ?? 0),
       },
     ],
     failedWork,
+    healthAvailable: Boolean(data?.health),
     chartAccountRows: (data?.chartAccounts ?? []).map((account) => ({
       code: account.code,
       detail: `${account.accountType} / ${account.isPosting ? "Posting" : "Header"}`,
@@ -4663,18 +5182,15 @@ function buildSettingsView(data: SettingsData | null) {
         ),
       ),
     } as Record<string, Array<{ label: string; value: string }>>,
-    communicationMeta: `${data?.unreadNotificationCount ?? 0} unread / ${data?.emailDispatches.length ?? 0} email jobs`,
+    communicationMeta: [
+      canManageNotifications ? `${data?.unreadNotificationCount ?? 0} unread` : null,
+      canManageEmailDispatch ? `${data?.emailDispatches.length ?? 0} email jobs` : null,
+    ].filter(Boolean).join(" / "),
     emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
       detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
       id: email.id,
       meta: humanize(email.status),
       title: email.subject,
-    })),
-    exportRows: (data?.exportJobs ?? []).slice(0, 4).map((job) => ({
-      detail: `${humanize(job.exportType)} - ${formatDateTime(job.createdAt)}`,
-      id: job.id,
-      meta: humanize(job.status),
-      title: job.subject,
     })),
     financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
     ledgerAccountOptionsWithBlank: [
@@ -4687,7 +5203,12 @@ function buildSettingsView(data: SettingsData | null) {
         })),
     ],
     marketSummary,
-    operationsMeta: `${data?.exportJobs.length ?? 0} exports / ${data?.supportAccessGrants.length ?? 0} support grants / ${data?.retentionPolicies.length ?? 0} policies`,
+    operationsMeta: [
+      canManageDataExport && !hasPermission(userPermissions, "exports.manage") ? "Tenant exports" : null,
+      canReadExports ? `${data?.exportJobsPage.total ?? 0} exports` : null,
+      canManageSupportAccess ? `${data?.supportAccessGrants.length ?? 0} support grants` : null,
+      canManageRetention ? `${data?.retentionPolicies.length ?? 0} policies` : null,
+    ].filter(Boolean).join(" / "),
     notificationRows: (data?.notifications ?? []).slice(0, 5).map((item) => ({
       body: item.body,
       createdAt: formatDateTime(item.createdAt),
@@ -4726,28 +5247,28 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     queueRows: [
       {
-        danger: (data?.health.jobs.queuedJobCount ?? 0) > 0,
+        danger: (data?.health?.jobs.queuedJobCount ?? 0) > 0,
         detail: "Background jobs waiting to run",
         label: "Queued jobs",
-        value: String(data?.health.jobs.queuedJobCount ?? 0),
+        value: String(data?.health?.jobs.queuedJobCount ?? 0),
       },
       {
-        danger: (data?.health.queuedWork.queuedExportCount ?? 0) > 0,
+        danger: (data?.health?.queuedWork.queuedExportCount ?? 0) > 0,
         detail: "Tenant export jobs waiting",
         label: "Queued exports",
-        value: String(data?.health.queuedWork.queuedExportCount ?? 0),
+        value: String(data?.health?.queuedWork.queuedExportCount ?? 0),
       },
       {
-        danger: (data?.health.queuedWork.queuedDocumentRenderCount ?? 0) > 0,
+        danger: (data?.health?.queuedWork.queuedDocumentRenderCount ?? 0) > 0,
         detail: "Document renders waiting",
         label: "Queued documents",
-        value: String(data?.health.queuedWork.queuedDocumentRenderCount ?? 0),
+        value: String(data?.health?.queuedWork.queuedDocumentRenderCount ?? 0),
       },
       {
-        danger: (data?.health.queuedWork.queuedReportSnapshotCount ?? 0) > 0,
+        danger: (data?.health?.queuedWork.queuedReportSnapshotCount ?? 0) > 0,
         detail: "Report snapshots waiting",
         label: "Queued reports",
-        value: String(data?.health.queuedWork.queuedReportSnapshotCount ?? 0),
+        value: String(data?.health?.queuedWork.queuedReportSnapshotCount ?? 0),
       },
     ],
     memberOptions: (data?.members ?? []).map((member) => ({
@@ -4809,10 +5330,10 @@ function buildSettingsView(data: SettingsData | null) {
         state: warehouse.isActive ? "Active" : "Inactive",
       })),
     ],
-    setupRows: [
+    setupRows: data?.health && data.market && data.structure ? [
       {
-        detail: `${data?.market.countryCode ?? "-"} / ${data?.market.baseCurrency ?? "-"}`,
-        done: Boolean(data?.market.countryCode && data?.market.baseCurrency),
+        detail: `${data?.market?.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? "-"}`,
+        done: Boolean(data?.market?.countryCode && data?.market?.baseCurrency),
         label: "Market settings",
       },
       {
@@ -4830,7 +5351,7 @@ function buildSettingsView(data: SettingsData | null) {
         done: failedWork === 0,
         label: "System health",
       },
-    ],
+    ].filter((row) => row.label !== "Access controls" || hasPermission(userPermissions, "access.roles.read")) : [],
     structureMeta,
     supportGrantRows: (data?.supportAccessGrants ?? []).slice(0, 5).map((grant) => ({
       detail: `${grant.reason} - expires ${formatDateTime(grant.expiresAt)}`,
@@ -4853,7 +5374,7 @@ function buildSettingsView(data: SettingsData | null) {
         }
       : null,
     structureRows: [
-      ...(data?.structure.branches ?? []).map((branch) => ({
+      ...(data?.structure?.branches ?? []).map((branch) => ({
         branchId: null,
         code: branch.code,
         detail: "Operating branch",
@@ -4862,11 +5383,11 @@ function buildSettingsView(data: SettingsData | null) {
         name: branch.name,
         state: branch.isActive ? "Active" : "Inactive",
       })),
-      ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+      ...(data?.structure?.warehouses ?? []).map((warehouse) => ({
         branchId: warehouse.branchId,
         code: warehouse.code,
         detail:
-          data?.structure.branches.find((branch) => branch.id === warehouse.branchId)
+          data?.structure?.branches.find((branch) => branch.id === warehouse.branchId)
             ?.name ?? "No branch assigned",
         id: warehouse.id,
         kind: "Warehouse",
@@ -4887,7 +5408,7 @@ function buildSettingsView(data: SettingsData | null) {
     })),
     warehouseOptionsWithAny: [
       { label: "All warehouses", value: "" },
-      ...(data?.structure.warehouses ?? []).map((warehouse) => ({
+      ...(data?.structure?.warehouses ?? []).map((warehouse) => ({
         label: `${warehouse.code} - ${warehouse.name}`,
         value: warehouse.id,
       })),
@@ -4896,34 +5417,77 @@ function buildSettingsView(data: SettingsData | null) {
       {
         detail: "Tenant name loaded from the current authenticated context",
         label: "Workspace name",
-        value: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+        value: data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
       },
       {
         detail: "URL-friendly tenant identifier used by login and routing",
         label: "Workspace slug",
-        value: data?.health.tenant.slug ?? data?.context.tenant.slug ?? "-",
+        value: data?.health?.tenant.slug ?? data?.context.tenant.slug ?? "-",
       },
       {
         detail: "Current tenant membership and operating state",
         label: "Tenant status",
-        value: data?.health.tenant.status ?? "-",
+        value: data?.context.tenant.status ?? "-",
       },
       {
         detail: "Queued background jobs and async work waiting to run",
         label: "Queued work",
-        value: String(queuedWork),
+        value: data?.health ? String(queuedWork) : "Not available",
       },
     ],
-    workspaceName: data?.context.tenant.name ?? data?.health.tenant.name ?? "-",
+    workspaceName: data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
     unreadNotificationCount: data?.unreadNotificationCount ?? 0,
   };
 }
 
-async function loadSettings(accessToken: string, requireBilling = false): Promise<SettingsData> {
+function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
+  const allowed = (permission: string) => hasPermission(permissions, permission);
+
+  switch (panel) {
+    case "workspace": return true;
+    case "market":
+    case "numbering":
+    case "structure":
+    case "health": return allowed("tenant.structure.manage");
+    case "finance": return allowed("master_data.read");
+    case "documents": return allowed("documents.manage");
+    case "operations": return ["operations.data_export.manage", "exports.manage", "operations.support_access.manage", "operations.retention.manage"].some(allowed);
+    case "communications": return allowed("notifications.read") || allowed("email.dispatch.manage");
+    case "billing": return allowed("operations.billing.read");
+    case "access": return allowed("identity.members.manage") || allowed("access.roles.read") || allowed("access.roles.manage");
+    case "audit": return allowed("audit.events.read");
+  }
+}
+
+async function loadSettings(accessToken: string, requireBilling = false, allowPartial = false): Promise<SettingsData> {
+  const context = await ordraApi.me(accessToken);
+  const allowed = (permission: string) => hasPermission(context.permissions, permission);
+  const sectionErrors: SettingsData["sectionErrors"] = {};
+  function loadSection<T>(
+    panel: SettingsPanel,
+    permission: string,
+    read: () => Promise<T>,
+    fallback: T,
+  ): Promise<T> {
+    if (!allowed(permission)) return Promise.resolve(fallback);
+
+    return read().catch((error) => {
+      if (error instanceof ApiError && error.status === 401) throw error;
+      if (requireBilling && panel === "billing") throw error;
+      if (!allowPartial) {
+        if (panel === "billing") return fallback;
+        throw error;
+      }
+
+      sectionErrors[panel] = "Current data for this section could not be loaded. Retry to check the latest settings.";
+      return fallback;
+    });
+  }
   const [
-    context,
     health,
     market,
+    marketProfiles,
+    documentSequences,
     structure,
     members,
     roles,
@@ -4934,10 +5498,10 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     bankAccounts,
     documentTemplates,
     documentRenders,
-    exportJobs,
+    exportJobsPage,
     supportAccessGrants,
     retentionPolicies,
-    notifications,
+    notificationItems,
     notificationCount,
     notificationPreferences,
     emailDispatches,
@@ -4948,38 +5512,33 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     salesInvoices,
     salesOrders,
   ] = await Promise.all([
-    ordraApi.me(accessToken),
-    ordraApi.tenantHealth(accessToken),
-    ordraApi.tenantMarketSettings(accessToken),
-    ordraApi.tenantStructure(accessToken),
-    ordraApi.identityMembers(accessToken),
-    ordraApi.accessRoles(accessToken),
-    ordraApi.accessPermissions(accessToken),
-    ordraApi.masterDataChartAccounts(accessToken),
-    ordraApi.postingAccountReadiness(accessToken),
-    ordraApi.masterDataTaxCodes(accessToken),
-    ordraApi.masterDataBankAccounts(accessToken),
-    ordraApi.documentTemplates(accessToken),
-    ordraApi.documentRenders(accessToken),
-    ordraApi.exportJobs(accessToken),
-    ordraApi.supportAccessGrants(accessToken),
-    ordraApi.retentionPolicies(accessToken),
-    ordraApi.notifications(accessToken, { take: 25 }),
-    ordraApi.unreadNotificationCount(accessToken),
-    ordraApi.notificationPreferences(accessToken),
-    ordraApi.emailDispatches(accessToken),
-    ordraApi.currentSubscription(accessToken).catch((error) => {
-      if (requireBilling) throw error;
-      return null;
-    }),
-    ordraApi.platformInvoices(accessToken).catch((error) => {
-      if (requireBilling) throw error;
-      return [];
-    }),
-    ordraApi.salesCreditNotes(accessToken).catch(() => []),
-    ordraApi.purchaseOrders(accessToken).catch(() => []),
-    ordraApi.salesInvoices(accessToken).catch(() => []),
-    ordraApi.salesOrders(accessToken).catch(() => []),
+    loadSection("health", "tenant.structure.manage", () => ordraApi.tenantHealth(accessToken), null),
+    loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketSettings(accessToken), null),
+    loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketProfiles(accessToken), [] as TenantMarketProfile[]),
+    loadSection("numbering", "tenant.structure.manage", () => ordraApi.documentSequences(accessToken), [] as DocumentSequence[]),
+    loadSection("structure", "tenant.structure.manage", () => ordraApi.tenantStructure(accessToken), null),
+    loadSection("access", "identity.members.manage", () => ordraApi.identityMembers(accessToken), [] as IdentityMember[]),
+    loadSection("access", "access.roles.read", () => ordraApi.accessRoles(accessToken), [] as AccessRole[]),
+    loadSection("access", "access.roles.read", () => ordraApi.accessPermissions(accessToken), [] as AccessPermission[]),
+    loadSection("finance", "master_data.read", () => ordraApi.masterDataChartAccounts(accessToken), [] as MasterDataChartAccount[]),
+    loadSection("finance", "master_data.read", () => ordraApi.postingAccountReadiness(accessToken), [] as PostingAccountReadiness[]),
+    loadSection("finance", "master_data.read", () => ordraApi.masterDataTaxCodes(accessToken), [] as MasterDataTaxCode[]),
+    loadSection("finance", "master_data.read", () => ordraApi.masterDataBankAccounts(accessToken), [] as MasterDataBankAccount[]),
+    loadSection("documents", "documents.manage", () => ordraApi.documentTemplates(accessToken), [] as DocumentTemplate[]),
+    loadSection("documents", "documents.manage", () => ordraApi.documentRenders(accessToken), [] as DocumentRender[]),
+    loadSection("operations", allowed("exports.manage") ? "exports.manage" : "operations.data_export.manage", () => allowed("exports.manage") ? ordraApi.exportJobs(accessToken) : ordraApi.tenantExportJobsPage(accessToken, 1), { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } as PaginatedResponse<ExportJob>),
+    loadSection("operations", "operations.support_access.manage", () => ordraApi.supportAccessGrants(accessToken), [] as SupportAccessGrant[]),
+    loadSection("operations", "operations.retention.manage", () => ordraApi.retentionPolicies(accessToken), [] as RetentionPolicy[]),
+    loadSection("communications", "notifications.read", () => ordraApi.notifications(accessToken, { take: 25 }).then((result) => result.items), [] as NotificationItem[]),
+    loadSection("communications", "notifications.read", () => ordraApi.unreadNotificationCount(accessToken).then((result) => result.unreadCount), 0),
+    loadSection("communications", "notifications.read", () => ordraApi.notificationPreferences(accessToken), [] as NotificationPreference[]),
+    loadSection("communications", "email.dispatch.manage", () => ordraApi.emailDispatches(accessToken), [] as EmailDispatch[]),
+    loadSection("billing", "operations.billing.read", () => ordraApi.currentSubscription(accessToken), null),
+    loadSection("billing", "operations.billing.read", () => ordraApi.platformInvoices(accessToken), [] as PlatformSubscriptionInvoice[]),
+    allowed("sales.orders.read") ? ordraApi.salesCreditNotes(accessToken).catch(() => []) : [],
+    allowed("purchasing.orders.read") ? ordraApi.purchaseOrders(accessToken).catch(() => []) : [],
+    allowed("sales.orders.read") ? ordraApi.salesInvoices(accessToken).catch(() => []) : [],
+    allowed("sales.orders.read") ? ordraApi.salesOrders(accessToken).catch(() => []) : [],
   ]);
 
   return {
@@ -4987,15 +5546,19 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     chartAccounts,
     postingAccountReadiness,
     context,
+    sectionErrors,
     creditNotes,
     currentSubscription,
     documentRenders,
+    documentSequences,
     documentTemplates,
-    exportJobs,
+    exportJobs: exportJobsPage.items,
+    exportJobsPage,
     health,
     market,
+    marketProfiles,
     members,
-    notifications: notifications.items,
+    notifications: notificationItems,
     notificationPreferences,
     permissions,
     retentionPolicies,
@@ -5008,7 +5571,7 @@ async function loadSettings(accessToken: string, requireBilling = false): Promis
     purchaseOrders,
     salesInvoices,
     salesOrders,
-    unreadNotificationCount: notificationCount.unreadCount,
+    unreadNotificationCount: notificationCount,
   };
 }
 
@@ -5037,16 +5600,18 @@ function sourceOptions(
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {
+  const marketCode = settings.market?.market?.code ?? settings.market?.marketProfile?.code ?? "";
+  const profile = settings.marketProfiles.find((item) => item.code === marketCode);
   return {
-    baseCurrency: settings.market.baseCurrency ?? "",
-    countryCode: settings.market.countryCode ?? "",
-    enabledPaymentProviders:
-      settings.market.enabledPaymentProviders?.join(", ") ?? "",
-    locale: settings.market.locale ?? "",
-    marketCode:
-      settings.market.market?.code ?? settings.market.marketProfile?.code ?? "",
-    taxLabel: settings.market.taxLabel ?? "",
-    timezone: settings.market.timezone ?? "",
+    baseCurrency: settings.market?.baseCurrency ?? "",
+    countryCode: settings.market?.countryCode ?? "",
+    enabledPaymentProviders: (settings.market?.enabledPaymentProviders ?? []).filter((provider) =>
+      profile?.paymentProviders.includes(provider),
+    ),
+    locale: settings.market?.locale ?? "",
+    marketCode,
+    taxLabel: settings.market?.taxLabel ?? "",
+    timezone: settings.market?.timezone ?? "",
   };
 }
 
@@ -5098,13 +5663,6 @@ function FormSelect({
       </select>
     </label>
   );
-}
-
-function splitCodes(value: string) {
-  return value
-    .split(",")
-    .map((item) => item.trim().toUpperCase())
-    .filter(Boolean);
 }
 
 function groupPermissions(permissions: string[]) {

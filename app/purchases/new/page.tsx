@@ -67,7 +67,7 @@ export default function NewPurchaseOrderPage() {
     currencyCode: "",
     expectedDate: "",
     orderDate: today,
-    reference: suggestedReference(),
+    reference: "",
     supplierId: "",
     warehouseId: "",
   });
@@ -226,7 +226,6 @@ export default function NewPurchaseOrderPage() {
           unitCostMinor: line.unitCostMinor,
         })),
         orderDate: form.orderDate || undefined,
-        reference: form.reference.trim(),
         supplierId: form.supplierId,
         warehouseId: form.warehouseId,
       };
@@ -332,13 +331,8 @@ export default function NewPurchaseOrderPage() {
             <Field label="Reference" icon={ReceiptText}>
               <input
                 className={inputClasses}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    reference: event.target.value,
-                  }))
-                }
-                value={form.reference}
+                readOnly
+                value={editingOrderId ? form.reference : "Assigned when created"}
               />
             </Field>
             <Field label="Supplier" icon={UserRound}>
@@ -690,15 +684,6 @@ function buildPurchaseFormView(
     warehouses:
       data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ?? [],
   };
-}
-
-function suggestedReference() {
-  const stamp = new Date();
-  const date = stamp.toISOString().slice(2, 10).replaceAll("-", "");
-  const time =
-    String(stamp.getHours()).padStart(2, "0") +
-    String(stamp.getMinutes()).padStart(2, "0");
-  return `PO-${date}-${time}`;
 }
 
 function minorToMajor(value: number) {

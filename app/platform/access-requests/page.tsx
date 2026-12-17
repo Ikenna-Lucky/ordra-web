@@ -15,6 +15,7 @@ import { API_BASE_URL } from "@/lib/api";
 type AccessRequest = {
   id: string;
   company: string;
+  ownerName: string | null;
   email: string;
   market: string;
   locations: string;
@@ -350,6 +351,7 @@ export default function AccessRequestReviewPage() {
                         <input
                           className={s.input}
                           name="ownerName"
+                          defaultValue={row.ownerName ?? ""}
                           required
                           minLength={2}
                           maxLength={120}

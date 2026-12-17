@@ -8,6 +8,7 @@ import {
   MapPinned,
   PackageCheck,
   Route,
+  UserRound,
 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api";
 const fieldClass =
@@ -28,6 +29,7 @@ export function RequestAccessForm() {
     const body = Object.fromEntries(
       [
         "company",
+        "ownerName",
         "email",
         "market",
         "locations",
@@ -81,6 +83,28 @@ export function RequestAccessForm() {
       aria-busy={sending}
       className="grid gap-4 max-[560px]:gap-3"
     >
+      <label className="grid gap-2">
+        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+          Owner’s full name
+        </span>
+        <div className="relative">
+          <UserRound
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+            size={18}
+            aria-hidden="true"
+          />
+          <input
+            className={`${fieldClass} pl-11`}
+            name="ownerName"
+            autoComplete="name"
+            required
+            minLength={2}
+            maxLength={120}
+            placeholder="Your full name"
+            type="text"
+          />
+        </div>
+      </label>
       <label className="grid gap-2">
         <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
           Company

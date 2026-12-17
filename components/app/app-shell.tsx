@@ -342,14 +342,14 @@ export function AppShell({ active, children }: AppShellProps) {
 
           {authState === "signed-out" ? (
             <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
-              Sign in to load live workspace data from the backend.
+              Sign in to see your workspace and pick up where you left off.
             </div>
           ) : null}
 
           {authState === "error" ? (
             <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
-              Workspace data could not be loaded. The screen is showing cached
-              layout labels only.
+              We couldn’t connect to your workspace. Please refresh to try
+              again.
             </div>
           ) : null}
 

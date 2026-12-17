@@ -88,40 +88,42 @@ export default function DashboardPage() {
       ordraApi.supplierBills(session.accessToken),
       ordraApi.supplierPayments(session.accessToken),
     ])
-      .then(([
-        me,
-        health,
-        marketSettings,
-        usage,
-        availability,
-        sales,
-        salesOrders,
-        invoices,
-        salesPayments,
-        purchaseOrders,
-        supplierBills,
-        supplierPayments,
-      ]) => {
-        if (!isMounted) {
-          return;
-        }
-
-        setData({
-          availability,
-          health,
-          invoices,
-          marketSettings,
+      .then(
+        ([
           me,
-          purchaseOrders,
+          health,
+          marketSettings,
+          usage,
+          availability,
           sales,
           salesOrders,
+          invoices,
           salesPayments,
+          purchaseOrders,
           supplierBills,
           supplierPayments,
-          usage,
-        });
-        setLoadState("ready");
-      })
+        ]) => {
+          if (!isMounted) {
+            return;
+          }
+
+          setData({
+            availability,
+            health,
+            invoices,
+            marketSettings,
+            me,
+            purchaseOrders,
+            sales,
+            salesOrders,
+            salesPayments,
+            supplierBills,
+            supplierPayments,
+            usage,
+          });
+          setLoadState("ready");
+        },
+      )
       .catch(() => {
         if (isMounted) {
           setLoadState("error");
@@ -147,17 +149,11 @@ export default function DashboardPage() {
     <AppShell active="dashboard">
       {loadState === "error" ? (
         <section className="rounded-[14px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] p-4 text-sm font-semibold text-[var(--amber)]">
-          Dashboard data could not be loaded from the backend.
+          We couldn’t load your workspace. Please refresh the page to try again.
         </section>
       ) : null}
 
-      {loadState === "signed-out" ? (
-        <section className="rounded-[14px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] p-4 text-sm font-semibold text-[var(--amber)]">
-          Sign in to load workspace setup, metrics, and operating context.
-        </section>
-      ) : null}
-
-      <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.48fr)] gap-5 max-[1120px]:grid-cols-1">
+      <section className="grid items-start grid-cols-[minmax(0,1fr)_minmax(340px,0.48fr)] gap-5 max-[1120px]:grid-cols-1">
         <div className="px-2 py-4">
           <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
             Welcome to Ordra
@@ -165,16 +161,25 @@ export default function DashboardPage() {
           <h1
             className={`${displayFont} mt-3 mb-0 text-[3rem] font-[620] leading-[1.02] tracking-0 text-[var(--ink)] max-[760px]:text-[2.35rem]`}
           >
-            Workspace ready
+            {data
+              ? view.setupComplete
+                ? "Workspace ready"
+                : "Let’s get your workspace ready"
+              : "Your workspace"}
           </h1>
           <p className="mt-2 mb-0 max-w-[640px] text-[1.32rem] leading-[1.35] text-[var(--muted)] max-[760px]:text-[1.08rem]">
             {view.subtitle}
           </p>
         </div>
 
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <details
+          open={!view.setupComplete}
+          className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]"
+        >
+          <summary className="cursor-pointer text-lg font-semibold">
+            Workspace details
+          </summary>
           <div className="mb-5 flex items-center justify-between gap-4">
-            <h2 className="m-0 text-lg font-semibold">Workspace details</h2>
             <Link
               href="/settings"
               className="text-sm font-semibold text-[var(--muted)] underline underline-offset-2"
@@ -217,14 +222,50 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
-        </article>
+        </details>
       </section>
 
+      <Panel
+        title="Needs your attention"
+        meta={data ? `${view.attention.length} tasks` : "Not loaded"}
+      >
+        {data ? (
+          view.attention.length ? (
+            <ul className="grid gap-2">
+              {view.attention.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className="flex min-h-12 items-center justify-between gap-4 rounded-lg border border-black/10 px-4 py-3 text-sm hover:bg-black/5"
+                  >
+                    <span>
+                      <strong className="block">{item.title}</strong>
+                      <span className="text-[var(--muted)]">{item.detail}</span>
+                    </span>
+                    <ArrowRight size={17} aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--muted)]">
+              You’re all caught up. No approvals need your attention.
+            </p>
+          )
+        ) : (
+          <p className="text-sm text-[var(--muted)]">
+            Your tasks will appear here when you sign in.
+          </p>
+        )}
+      </Panel>
+
       <section className="grid grid-cols-[minmax(280px,0.95fr)_minmax(320px,1fr)_minmax(280px,0.95fr)] gap-4 max-[1220px]:grid-cols-2 max-[820px]:grid-cols-1">
-        <Panel title="Setup checklist" meta={view.checklistMeta}>
+        <article className="rounded-[14px] border border-black/10 bg-[#fffaf1] p-5">
+          <h2 className="m-0 text-lg font-semibold">Setup checklist</h2>
           <div className="grid">
-            {view.checklist.map(({ detail, done, title }) => (
-              <div
+            {view.checklist.map(({ detail, done, title, href }) => (
+              <Link
+                href={href}
                 className="grid min-h-[67px] grid-cols-[36px_1fr_auto] items-center gap-4 border-t border-[rgb(16_20_15_/_8%)] first:border-t-0"
                 key={title}
               >
@@ -250,10 +291,10 @@ export default function DashboardPage() {
                   className="text-[var(--muted)]"
                   aria-hidden="true"
                 />
-              </div>
+              </Link>
             ))}
           </div>
-        </Panel>
+        </article>
 
         <Panel title="Live workflow" meta={view.workflowMeta}>
           <div className="grid grid-cols-[52px_1fr] gap-4">
@@ -265,7 +306,8 @@ export default function DashboardPage() {
                 Stock promise to cash
               </h2>
               <p className="mt-1 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-                Counts from stock, order, dispatch, invoice, and payment records.
+                Counts from stock, order, dispatch, invoice, and payment
+                records.
               </p>
             </div>
           </div>
@@ -292,9 +334,7 @@ export default function DashboardPage() {
                 </span>
                 <span
                   className={`inline-flex size-8 items-center justify-center rounded-full ${
-                    active
-                      ? "bg-[rgb(216_255_82_/_35%)]"
-                      : "bg-transparent"
+                    active ? "bg-[rgb(216_255_82_/_35%)]" : "bg-transparent"
                   }`}
                 >
                   <Icon size={19} aria-hidden="true" />
@@ -362,11 +402,11 @@ export default function DashboardPage() {
             className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_32px_rgb(37_32_20_/_5%)]"
             key={label}
           >
-            <p className="m-0 text-sm font-medium text-[var(--ink)]">
-              {label}
-            </p>
-            <div className="mt-2 flex items-end justify-between gap-4">
-              <strong className="text-[2rem] leading-none">{value}</strong>
+            <p className="m-0 text-sm font-medium text-[var(--ink)]">{label}</p>
+            <div className="mt-2 flex min-w-0 flex-wrap items-end justify-between gap-3">
+              <strong className="block min-w-0 max-w-full break-all text-[2rem] leading-tight tabular-nums">
+                {value}
+              </strong>
               <SparkBars muted={muted} />
             </div>
             <p
@@ -401,17 +441,22 @@ function buildDashboardView(data: DashboardData | null) {
     data?.me.membership.roles[0]?.name ??
     "Role";
   const inventoryOnHand = sumQuantity(data?.availability, "onHandQty");
-  const paymentRouteCount = data?.marketSettings.enabledPaymentProviders?.length ?? 0;
+  const paymentRouteCount =
+    data?.marketSettings.enabledPaymentProviders?.length ?? 0;
   const checklist = [
     {
       detail: data?.marketSettings.market?.name ?? marketName,
-      done: Boolean(data?.marketSettings.market || data?.marketSettings.countryCode),
+      done: Boolean(
+        data?.marketSettings.market || data?.marketSettings.countryCode,
+      ),
       title: "Market profile",
+      href: "/settings#market",
     },
     {
       detail: currency,
       done: Boolean(data?.marketSettings.baseCurrency),
       title: "Currency policy",
+      href: "/settings#market",
     },
     {
       detail:
@@ -420,14 +465,14 @@ function buildDashboardView(data: DashboardData | null) {
           : "Create a warehouse",
       done: warehouseCount > 0,
       title: "First warehouse",
+      href: "/settings#structure",
     },
     {
       detail:
-        teamCount > 1
-          ? `${teamCount} active team members`
-          : "Invite your team",
+        teamCount > 1 ? `${teamCount} active team members` : "Invite your team",
       done: teamCount > 1,
       title: "Owner invite",
+      href: "/settings#access",
     },
     {
       detail:
@@ -436,11 +481,15 @@ function buildDashboardView(data: DashboardData | null) {
           : "Connect a payment method",
       done: paymentRouteCount > 0,
       title: "Payment route",
+      href: "/settings#market",
     },
   ];
   const completedChecklistItems = checklist.filter((item) => item.done).length;
 
   return {
+    setupComplete:
+      data !== null && completedChecklistItems === checklist.length,
+    attention: pendingWork(data),
     activity: recentActivity(data),
     checklist,
     checklistMeta: `${completedChecklistItems} / ${checklist.length}`,
@@ -476,8 +525,10 @@ function buildDashboardView(data: DashboardData | null) {
     roleLabel,
     subtitle:
       data === null
-        ? "Sign in to load setup progress and operating metrics."
-        : "Your workspace is set up. Here's what to do next.",
+        ? "Your business, your team and the work ahead — all in one place."
+        : completedChecklistItems === checklist.length
+          ? "Follow the work happening across your business."
+          : "Finish setting up your workspace and pick up the next task.",
     teamLabel: teamCount === 1 ? "1 team member" : `${teamCount} team members`,
     tenantName,
     workflow: [
@@ -580,7 +631,10 @@ function recentActivity(data: DashboardData | null) {
       title: `Supplier payment ${payment.reference}`,
     })),
   ]
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    )
     .slice(0, 5);
 }
 
@@ -608,4 +662,33 @@ function formatShortDate(value: string) {
     day: "2-digit",
     month: "short",
   }).format(new Date(value));
+}
+
+function pendingWork(data: DashboardData | null) {
+  if (!data) return [];
+  const permissions = data.me.permissions;
+  const tasks: Array<{ href: string; title: string; detail: string }> = [];
+  if (permissions.includes("sales.orders.approve")) {
+    for (const order of data.salesOrders.filter(
+      (order) => order.approvalStatus === "PENDING",
+    )) {
+      tasks.push({
+        href: `/orders/${order.id}`,
+        title: `Review sales order ${order.reference}`,
+        detail: `Awaiting approval · ${order.customer.name}`,
+      });
+    }
+  }
+  if (permissions.includes("purchasing.orders.approve")) {
+    for (const order of data.purchaseOrders.filter(
+      (order) => order.approvalStatus === "PENDING",
+    )) {
+      tasks.push({
+        href: `/purchases/${order.id}`,
+        title: `Review purchase order ${order.reference}`,
+        detail: `Awaiting approval · ${order.supplier.name}`,
+      });
+    }
+  }
+  return tasks.slice(0, 5);
 }

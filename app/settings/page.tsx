@@ -481,9 +481,11 @@ export default function SettingsPage() {
 
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
+    const requestedPanel = window.location.hash.slice(1);
+    const destination = settingsPanels.find(panel => panel.key === requestedPanel)?.key;
     setActivePanel((current) =>
-      isSettingsPanelAvailable(settings.context.permissions, current)
-        ? current
+      isSettingsPanelAvailable(settings.context.permissions, destination ?? current)
+        ? destination ?? current
         : "workspace",
     );
     setPostingSelections(Object.fromEntries(

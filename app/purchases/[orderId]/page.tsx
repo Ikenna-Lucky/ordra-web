@@ -58,33 +58,38 @@ export default function PurchaseOrderDetailPage() {
   const [message, setMessage] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
-  const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({});
+  const [receiptQuantities, setReceiptQuantities] = useState<
+    Record<string, string>
+  >({});
   const [receiptReference, setReceiptReference] = useState("");
   const [receiptNote, setReceiptNote] = useState("");
 
-  const loadOrder = useCallback(async (afterAction = false) => {
-    const session = readSession();
+  const loadOrder = useCallback(
+    async (afterAction = false) => {
+      const session = readSession();
 
-    if (!session) {
-      setLoadState("signed-out");
-      return false;
-    }
+      if (!session) {
+        setLoadState("signed-out");
+        return false;
+      }
 
-    try {
-      const [context, order, bills, payments] = await Promise.all([
-        ordraApi.me(session.accessToken),
-        ordraApi.purchaseOrder(session.accessToken, orderId),
-        ordraApi.supplierBills(session.accessToken),
-        ordraApi.supplierPayments(session.accessToken),
-      ]);
-      setData({ bills, context, order, payments });
-      setLoadState("ready");
-      return true;
-    } catch {
-      if (!afterAction) setLoadState("error");
-      return false;
-    }
-  }, [orderId]);
+      try {
+        const [context, order, bills, payments] = await Promise.all([
+          ordraApi.me(session.accessToken),
+          ordraApi.purchaseOrder(session.accessToken, orderId),
+          ordraApi.supplierBills(session.accessToken),
+          ordraApi.supplierPayments(session.accessToken),
+        ]);
+        setData({ bills, context, order, payments });
+        setLoadState("ready");
+        return true;
+      } catch {
+        if (!afterAction) setLoadState("error");
+        return false;
+      }
+    },
+    [orderId],
+  );
 
   useEffect(() => {
     void Promise.resolve().then(() => loadOrder());
@@ -98,29 +103,46 @@ export default function PurchaseOrderDetailPage() {
       purchaseOrderLineId: line.purchaseOrderLineId,
       receivedQty: Number(receiptQuantities[line.purchaseOrderLineId] || 0),
     }));
-    if (!receiptReference.trim() || lines.some((line, index) =>
-      !Number.isFinite(line.receivedQty) || line.receivedQty < 0 ||
-      (line.receivedQty > 0 && line.receivedQty < 0.000001) ||
-      line.receivedQty > Math.min(999999999, view.receiveLines[index].receivedQty)
-    ) || !lines.some((line) => line.receivedQty > 0)) {
-      setMessage("Enter a receipt reference and at least one quantity within the remaining amount. Leave undelivered lines blank or zero.");
+    if (
+      !receiptReference.trim() ||
+      lines.some(
+        (line, index) =>
+          !Number.isFinite(line.receivedQty) ||
+          line.receivedQty < 0 ||
+          (line.receivedQty > 0 && line.receivedQty < 0.000001) ||
+          line.receivedQty >
+            Math.min(999999999, view.receiveLines[index].receivedQty),
+      ) ||
+      !lines.some((line) => line.receivedQty > 0)
+    ) {
+      setMessage(
+        "Enter a receipt reference and at least one quantity within the remaining amount. Leave quantities blank or zero for products that have not arrived.",
+      );
       return;
     }
     const selectedLines = lines.filter((line) => line.receivedQty > 0);
-    const summary = selectedLines.map((line) => {
-      const product = data?.order.lines.find((item) => item.id === line.purchaseOrderLineId);
-      return `${product?.product.sku}: ${line.receivedQty} ${product?.unit.code}`;
-    }).join("; ");
-    await runAction("Receive", async (accessToken) => {
-      await ordraApi.receivePurchaseOrder(accessToken, orderId, {
-        reference: receiptReference.trim(),
-        note: receiptNote.trim() || undefined,
-        lines: selectedLines,
-      });
-      setReceiptOpen(false);
-      setReceiptQuantities({});
-      setReceiptNote("");
-    }, `Receive ${receiptReference.trim()} for ${view.reference}? ${summary}. Inventory will increase by these quantities.`);
+    const summary = selectedLines
+      .map((line) => {
+        const product = data?.order.lines.find(
+          (item) => item.id === line.purchaseOrderLineId,
+        );
+        return `${product?.product.sku}: ${line.receivedQty} ${product?.unit.code}`;
+      })
+      .join("; ");
+    await runAction(
+      "Receive",
+      async (accessToken) => {
+        await ordraApi.receivePurchaseOrder(accessToken, orderId, {
+          reference: receiptReference.trim(),
+          note: receiptNote.trim() || undefined,
+          lines: selectedLines,
+        });
+        setReceiptOpen(false);
+        setReceiptQuantities({});
+        setReceiptNote("");
+      },
+      `Receive ${receiptReference.trim()} for ${view.reference}? ${summary}. Inventory will increase by these quantities.`,
+    );
   }
 
   async function runAction(
@@ -142,10 +164,15 @@ export default function PurchaseOrderDetailPage() {
       !(await confirm({
         confirmLabel: label,
         description: confirmation,
-        decisionNote: ["Approve", "Return", "Reject"].includes(label) ? {
-          initialValue: decisionNote,
-          onChange: (value) => { submittedNote = value; setDecisionNote(value); },
-        } : undefined,
+        decisionNote: ["Approve", "Return", "Reject"].includes(label)
+          ? {
+              initialValue: decisionNote,
+              onChange: (value) => {
+                submittedNote = value;
+                setDecisionNote(value);
+              },
+            }
+          : undefined,
         title: `${label} purchase order`,
         tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
       }))
@@ -188,11 +215,7 @@ export default function PurchaseOrderDetailPage() {
     <AppShell active="purchases">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="This purchase order could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to view and work this purchase order." />
+        <Notice message="We couldn’t load this purchase order. Please refresh to try again." />
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
@@ -249,8 +272,10 @@ export default function PurchaseOrderDetailPage() {
               label="Cancel"
               tone="warning"
               onClick={() =>
-                runAction("Cancel", (accessToken) =>
-                  ordraApi.cancelPurchaseOrder(accessToken, orderId),
+                runAction(
+                  "Cancel",
+                  (accessToken) =>
+                    ordraApi.cancelPurchaseOrder(accessToken, orderId),
                   `Cancel ${view.reference}? This stops the purchase workflow.`,
                 )
               }
@@ -262,11 +287,13 @@ export default function PurchaseOrderDetailPage() {
               icon={ShieldCheck}
               label="Approve"
               onClick={() =>
-                runAction("Approve", (accessToken, note) =>
-                  ordraApi.approvePurchaseOrder(accessToken, orderId, {
-                    decisionNote: note,
-                  }),
-                  `Approve ${view.reference}? Warehouse receiving can follow after this.`,
+                runAction(
+                  "Approve",
+                  (accessToken, note) =>
+                    ordraApi.approvePurchaseOrder(accessToken, orderId, {
+                      decisionNote: note,
+                    }),
+                  `Approve ${view.reference}? The warehouse team can then record goods received.`,
                 )
               }
             />
@@ -275,13 +302,15 @@ export default function PurchaseOrderDetailPage() {
             <ActionButton
               disabled={workflow.blocked || actionState === "running"}
               icon={RotateCcw}
-              label="Return"
+              label="Send back for changes"
               tone="secondary"
               onClick={() =>
-                runAction("Return", (accessToken, note) =>
-                  ordraApi.returnPurchaseOrder(accessToken, orderId, {
-                    decisionNote: note,
-                  }),
+                runAction(
+                  "Return",
+                  (accessToken, note) =>
+                    ordraApi.returnPurchaseOrder(accessToken, orderId, {
+                      decisionNote: note,
+                    }),
                   `Return ${view.reference} for changes? The buyer will need to revise it.`,
                 )
               }
@@ -294,11 +323,13 @@ export default function PurchaseOrderDetailPage() {
               label="Reject"
               tone="warning"
               onClick={() =>
-                runAction("Reject", (accessToken, note) =>
-                  ordraApi.rejectPurchaseOrder(accessToken, orderId, {
-                    decisionNote: note,
-                  }),
-                  `Reject ${view.reference}? This records a negative approval decision.`,
+                runAction(
+                  "Reject",
+                  (accessToken, note) =>
+                    ordraApi.rejectPurchaseOrder(accessToken, orderId, {
+                      decisionNote: note,
+                    }),
+                  `Reject ${view.reference}? The order will be marked as rejected.`,
                 )
               }
             />
@@ -307,9 +338,12 @@ export default function PurchaseOrderDetailPage() {
             <ActionButton
               disabled={workflow.blocked || actionState === "running"}
               icon={Truck}
-              label="Receive"
+              label="Receive goods"
               onClick={() => {
-                if (!receiptOpen) setReceiptReference(suggestedReceiptReference(view.reference));
+                if (!receiptOpen)
+                  setReceiptReference(
+                    suggestedReceiptReference(view.reference),
+                  );
                 setReceiptOpen(true);
               }}
             />
@@ -318,15 +352,17 @@ export default function PurchaseOrderDetailPage() {
             <ActionButton
               disabled={workflow.blocked || actionState === "running"}
               icon={ReceiptText}
-              label="Generate bill"
+              label="Create supplier bill"
               onClick={() =>
-                runAction("Generate bill", (accessToken) =>
-                  ordraApi.generateSupplierBillFromReceipt(
-                    accessToken,
-                    view.receiptToBillId,
-                    {},
-                  ),
-                  `Generate a supplier bill for ${view.reference}? Finance will own posting and payment after this.`,
+                runAction(
+                  "Generate bill",
+                  (accessToken) =>
+                    ordraApi.generateSupplierBillFromReceipt(
+                      accessToken,
+                      view.receiptToBillId,
+                      {},
+                    ),
+                  `Generate a supplier bill for ${view.reference}? The finance team can then post the bill and record payment.`,
                 )
               }
             />
@@ -335,27 +371,87 @@ export default function PurchaseOrderDetailPage() {
       </section>
 
       {receiptOpen && view.canReceive ? (
-        <section aria-label="Receive purchase order" className="rounded-[14px] border border-[var(--line)] bg-[#fffaf1] p-6">
+        <section
+          aria-label="Receive purchase order"
+          className="rounded-[14px] border border-[var(--line)] bg-[#fffaf1] p-6"
+        >
           <h2 className="text-xl font-bold">Receive delivered stock</h2>
-          <p>Enter the quantities delivered. Leave undelivered lines blank or zero.</p>
-          <form onSubmit={(event) => { event.preventDefault(); void receiveSelectedStock(); }}>
-            <fieldset disabled={workflow.blocked || actionState === "running"} className="grid gap-4 disabled:opacity-60">
-              <label className="grid gap-2">Receipt reference
-                <input required maxLength={80} value={receiptReference} onChange={(event) => setReceiptReference(event.target.value)} className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3" />
+          <p>
+            Enter the quantities delivered. Leave quantities blank or zero for
+            products that have not arrived.
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void receiveSelectedStock();
+            }}
+          >
+            <fieldset
+              disabled={workflow.blocked || actionState === "running"}
+              className="grid gap-4 disabled:opacity-60"
+            >
+              <label className="grid gap-2">
+                Receipt reference
+                <input
+                  required
+                  maxLength={80}
+                  value={receiptReference}
+                  onChange={(event) => setReceiptReference(event.target.value)}
+                  className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3"
+                />
               </label>
               {view.receiveLines.map((line) => {
-                const product = data?.order.lines.find((item) => item.id === line.purchaseOrderLineId);
-                return <label key={line.purchaseOrderLineId} className="grid gap-2">
-                  <span>{product?.product.sku} — {product?.product.name} · {formatQuantity(line.receivedQty)} {product?.unit.code} remaining</span>
-                  <input aria-label={`Receive quantity for ${product?.product.sku}`} type="number" min="0" max={Math.min(999999999, line.receivedQty)} step="0.000001" value={receiptQuantities[line.purchaseOrderLineId] ?? ""} onChange={(event) => setReceiptQuantities((current) => ({ ...current, [line.purchaseOrderLineId]: event.target.value }))} className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3" />
-                </label>;
+                const product = data?.order.lines.find(
+                  (item) => item.id === line.purchaseOrderLineId,
+                );
+                return (
+                  <label key={line.purchaseOrderLineId} className="grid gap-2">
+                    <span>
+                      {product?.product.sku} — {product?.product.name} ·{" "}
+                      {formatQuantity(line.receivedQty)} {product?.unit.code}{" "}
+                      remaining
+                    </span>
+                    <input
+                      aria-label={`Receive quantity for ${product?.product.sku}`}
+                      type="number"
+                      min="0"
+                      max={Math.min(999999999, line.receivedQty)}
+                      step="0.000001"
+                      value={receiptQuantities[line.purchaseOrderLineId] ?? ""}
+                      onChange={(event) =>
+                        setReceiptQuantities((current) => ({
+                          ...current,
+                          [line.purchaseOrderLineId]: event.target.value,
+                        }))
+                      }
+                      className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3"
+                    />
+                  </label>
+                );
               })}
-              <label className="grid gap-2">Receipt note (optional)
-                <textarea maxLength={500} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} className="rounded-md border border-[var(--line)] bg-white p-3" />
+              <label className="grid gap-2">
+                Receipt note (optional)
+                <textarea
+                  maxLength={500}
+                  value={receiptNote}
+                  onChange={(event) => setReceiptNote(event.target.value)}
+                  className="rounded-md border border-[var(--line)] bg-white p-3"
+                />
               </label>
               <div className="flex flex-wrap gap-3">
-                <button type="submit" className="min-h-11 rounded-md bg-[var(--green-dark)] px-4 py-2 font-bold text-white">Review receipt</button>
-                <button type="button" onClick={() => setReceiptOpen(false)} className="min-h-11 rounded-md border border-[var(--line)] px-4 py-2 font-bold">Close</button>
+                <button
+                  type="submit"
+                  className="min-h-11 rounded-md bg-[var(--green-dark)] px-4 py-2 font-bold text-white"
+                >
+                  Review receipt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptOpen(false)}
+                  className="min-h-11 rounded-md border border-[var(--line)] px-4 py-2 font-bold"
+                >
+                  Close
+                </button>
               </div>
             </fieldset>
           </form>
@@ -375,7 +471,7 @@ export default function PurchaseOrderDetailPage() {
             <p className="m-0 text-sm font-semibold text-[var(--muted)]">
               {label}
             </p>
-            <strong className="mt-2 block text-[2rem] leading-none">
+            <strong className="mt-2 block min-w-0 max-w-full break-all text-[2rem] leading-tight tabular-nums">
               {value}
             </strong>
           </article>
@@ -383,7 +479,7 @@ export default function PurchaseOrderDetailPage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(340px,0.42fr)] gap-4 max-[1100px]:grid-cols-1">
-        <Panel title="Supplier commitment" meta={view.statusMeta}>
+        <Panel title="Order summary" meta={view.statusMeta}>
           <div className="grid gap-4">
             {view.workflow.map(({ Icon, active, detail, label }) => (
               <div
@@ -406,7 +502,7 @@ export default function PurchaseOrderDetailPage() {
           </div>
         </Panel>
 
-        <Panel title="Workspace facts" meta={view.currency}>
+        <Panel title="Order details" meta={view.currency}>
           <div className="grid gap-3">
             {view.facts.map(({ Icon, label, value }) => (
               <div className="grid grid-cols-[36px_1fr] gap-3" key={label}>
@@ -424,7 +520,7 @@ export default function PurchaseOrderDetailPage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.42fr)] gap-4 pb-4 max-[1180px]:grid-cols-1">
-        <Panel title="Order lines" meta={`${view.lines.length} lines`}>
+        <Panel title="Order lines" meta={`${view.lines.length} products`}>
           {view.lines.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] border-collapse text-left text-sm">
@@ -457,7 +553,7 @@ export default function PurchaseOrderDetailPage() {
               </table>
             </div>
           ) : (
-            <EmptyState message="No purchase order lines are available." />
+            <EmptyState message="This order has no products yet." />
           )}
         </Panel>
 
@@ -466,7 +562,7 @@ export default function PurchaseOrderDetailPage() {
             {view.receipts.length > 0 ? (
               <Timeline items={view.receipts} />
             ) : (
-              <EmptyState message="Posted purchase receipts will appear here." />
+              <EmptyState message="Goods received against this order will appear here." />
             )}
           </Panel>
 
@@ -559,10 +655,16 @@ function EmptyState({ message }: { message: string }) {
 function buildPurchaseOrderView(data: DetailData | null) {
   const order = data?.order;
   const permissions = data?.context.permissions ?? [];
-  const canApproveOrders = hasPermission(permissions, "purchasing.orders.approve");
+  const canApproveOrders = hasPermission(
+    permissions,
+    "purchasing.orders.approve",
+  );
   const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
   const canManageInventory = hasPermission(permissions, "inventory.manage");
-  const canManageOrders = hasPermission(permissions, "purchasing.orders.manage");
+  const canManageOrders = hasPermission(
+    permissions,
+    "purchasing.orders.manage",
+  );
   const bills = (data?.bills ?? []).filter(
     (bill) => bill.purchaseOrder.id === order?.id,
   );
@@ -664,7 +766,7 @@ function buildPurchaseOrderView(data: DetailData | null) {
         value: formatMoney(order?.grandTotalMinor, currency),
       },
       {
-        label: "Lines",
+        label: "Products",
         tone: "good" as const,
         value: formatCount(order?.lines.length),
       },
@@ -697,7 +799,7 @@ function buildPurchaseOrderView(data: DetailData | null) {
     receiptMeta: receipts.length > 0 ? `${receipts.length} posted` : "None",
     receiptToBillId: receiptToBill?.id ?? "",
     receipts: receipts.map((receipt) => ({
-      detail: `${receipt.warehouse?.name ?? "Warehouse details unavailable"} - ${receipt.lines?.length ?? 0} lines`,
+      detail: `${receipt.warehouse?.name ?? "Warehouse details unavailable"} - ${receipt.lines?.length ?? 0} products`,
       id: receipt.id,
       meta: humanize(receipt.status),
       title: receipt.reference,
@@ -707,11 +809,11 @@ function buildPurchaseOrderView(data: DetailData | null) {
     statusMeta: order ? humanize(order.status) : "Loading",
     subtitle: order
       ? `${order.supplier.name} into ${order.warehouse.name}.`
-      : "Loading supplier commitment from the backend.",
+      : "Purchase order details are not available yet.",
     workflow: [
       {
         active: Boolean(order && order.status !== "DRAFT"),
-        detail: "Supplier commitment submitted for approval.",
+        detail: "Order summary submitted for approval.",
         Icon: ArrowRight,
         label: "Submit",
       },

@@ -88,7 +88,7 @@ export default function PurchasesPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="purchases">
-        <WorkspaceLoadingState label="Loading supplier desk" />
+        <WorkspaceLoadingState label="Loading your purchases" />
       </AppShell>
     );
   }
@@ -96,25 +96,23 @@ export default function PurchasesPage() {
   return (
     <AppShell active="purchases">
       {loadState === "error" ? (
-        <Notice message="Purchasing data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load purchase orders, receipts, supplier bills, and payments." />
+        <Notice message="We couldn’t load your purchases. Please refresh the page to try again." />
       ) : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Supplier desk
+              Purchasing
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[900px] text-[2.7rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
             >
-              See every supplier commitment before it turns into stock or a
-              payable.
+              Purchase orders
             </h1>
+            <p className="mt-3 text-sm text-[var(--muted)]">
+              Track supplier orders, deliveries, bills and payments.
+            </p>
           </div>
           <Link
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_16%)]"
@@ -141,15 +139,19 @@ export default function PurchasesPage() {
                 </p>
                 <MetricSymbol danger={danger} Icon={Icon} />
               </div>
-              <strong className="mt-2 block text-[1.85rem] leading-none">
-                {value}
+              <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                {data ? value : "—"}
               </strong>
               <p
                 className={`mt-2 mb-0 text-sm font-semibold ${
-                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                  !data
+                    ? "text-[var(--muted)]"
+                    : danger
+                      ? "text-[var(--amber)]"
+                      : "text-[#15934a]"
                 }`}
               >
-                {note}
+                {data ? note : "Available when your workspace is connected"}
               </p>
             </article>
           ))}
@@ -192,14 +194,23 @@ export default function PurchasesPage() {
                     <span>{order.statusLabel}</span>
                   </div>
                   <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
-                    <StatusPill state={order.tone}>{order.stateLabel}</StatusPill>
+                    <StatusPill state={order.tone}>
+                      {order.stateLabel}
+                    </StatusPill>
                     <strong>{order.total}</strong>
                   </div>
                 </Link>
               ))}
             </div>
           ) : (
-            <EmptyState message="No purchase orders have been created yet." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No purchase orders yet. Create an order to start buying from a supplier."
+                  : "Your records will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
 
@@ -233,7 +244,14 @@ export default function PurchasesPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Supplier bills and recent payments will appear here." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "Supplier bills and recent payments will appear here."
+                  : "Your records will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
       </section>
@@ -302,10 +320,6 @@ function Lane({ lane }: { lane: LaneView }) {
 
 function Notice({ message }: { message: string }) {
   return <AppNotice message={message} />;
-}
-
-function EmptyState({ message }: { message: string }) {
-  return <AppEmptyState message={message} />;
 }
 
 function StatusPill({
@@ -408,7 +422,7 @@ function buildPurchasesView(data: PurchasesData | null) {
         empty: "No overdue supplier balances right now.",
         Icon: AlertTriangle,
         items: riskItems,
-        title: "Payables risk",
+        title: "Supplier bills needing attention",
       },
     ] satisfies LaneView[],
     metrics: [
@@ -436,7 +450,7 @@ function buildPurchasesView(data: PurchasesData | null) {
       {
         danger: (summary?.overdueBillCount ?? 0) > 0,
         Icon: AlertTriangle,
-        label: "Open payables",
+        label: "Unpaid supplier billss",
         note: `${summary?.overdueBillCount ?? 0} overdue bills`,
         value: formatMoney(summary?.billOutstandingMinor, currency),
       },

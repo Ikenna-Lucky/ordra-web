@@ -100,7 +100,9 @@ export default function NewPurchaseOrderPage() {
       return;
     }
 
-    const orderIdToEdit = new URLSearchParams(window.location.search).get("edit");
+    const orderIdToEdit = new URLSearchParams(window.location.search).get(
+      "edit",
+    );
 
     Promise.all([
       ordraApi.masterDataSuppliers(session.accessToken),
@@ -117,7 +119,9 @@ export default function NewPurchaseOrderPage() {
           return;
         }
 
-        const firstBranch = structure.branches.find((branch) => branch.isActive);
+        const firstBranch = structure.branches.find(
+          (branch) => branch.isActive,
+        );
         const firstWarehouse = structure.warehouses.find(
           (warehouse) => warehouse.isActive,
         );
@@ -131,7 +135,8 @@ export default function NewPurchaseOrderPage() {
           branchId: orderToEdit?.branchId ?? firstBranch?.id ?? "",
           currencyCode: orderToEdit?.currencyCode ?? me.tenant.baseCurrency,
           expectedDate: dateInputValue(orderToEdit?.expectedDate),
-          orderDate: dateInputValue(orderToEdit?.orderDate) || current.orderDate,
+          orderDate:
+            dateInputValue(orderToEdit?.orderDate) || current.orderDate,
           reference: orderToEdit?.reference ?? current.reference,
           supplierId: orderToEdit?.supplierId ?? activeSupplier?.id ?? "",
           warehouseId: orderToEdit?.warehouseId ?? firstWarehouse?.id ?? "",
@@ -203,11 +208,13 @@ export default function NewPurchaseOrderPage() {
       return;
     }
 
-    const validLines = lines.filter((line) => line.productId && line.quantity > 0);
+    const validLines = lines.filter(
+      (line) => line.productId && line.quantity > 0,
+    );
 
     if (validLines.length === 0) {
       setSubmitState("error");
-      setMessage("Add at least one product line.");
+      setMessage("Add at least one product to the order.");
       return;
     }
 
@@ -230,7 +237,11 @@ export default function NewPurchaseOrderPage() {
         warehouseId: form.warehouseId,
       };
       const order = editingOrderId
-        ? await ordraApi.updatePurchaseOrder(session.accessToken, editingOrderId, body)
+        ? await ordraApi.updatePurchaseOrder(
+            session.accessToken,
+            editingOrderId,
+            body,
+          )
         : await ordraApi.createPurchaseOrder(session.accessToken, body);
 
       setSubmitState("created");
@@ -266,11 +277,7 @@ export default function NewPurchaseOrderPage() {
   return (
     <AppShell active="purchases">
       {loadState === "error" ? (
-        <Notice message="Purchase setup data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to create a purchase order." />
+        <Notice message="We couldn’t load the details needed for this order. Please refresh to try again." />
       ) : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
@@ -288,9 +295,7 @@ export default function NewPurchaseOrderPage() {
           <h1
             className={`${displayFont} mt-3 mb-0 max-w-[820px] text-[2.85rem] font-[390] leading-[1.05] tracking-0 max-[760px]:text-[2.2rem]`}
           >
-            {editingOrderId
-              ? "Adjust the draft before approval and receiving begin."
-              : "Capture the supplier promise before approval and receiving begin."}
+            {editingOrderId ? "Edit purchase order" : "New purchase order"}
           </h1>
         </div>
         <button
@@ -328,11 +333,13 @@ export default function NewPurchaseOrderPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-4 max-[760px]:grid-cols-1">
-            <Field label="Reference" icon={ReceiptText}>
+            <Field label="Order reference" icon={ReceiptText}>
               <input
                 className={inputClasses}
                 readOnly
-                value={editingOrderId ? form.reference : "Assigned when created"}
+                value={
+                  editingOrderId ? form.reference : "Assigned when created"
+                }
               />
             </Field>
             <Field label="Supplier" icon={UserRound}>
@@ -363,7 +370,8 @@ export default function NewPurchaseOrderPage() {
                     branchId: event.target.value,
                     warehouseId:
                       view.warehouses.find(
-                        (warehouse) => warehouse.branchId === event.target.value,
+                        (warehouse) =>
+                          warehouse.branchId === event.target.value,
                       )?.id ?? "",
                   }))
                 }
@@ -377,7 +385,7 @@ export default function NewPurchaseOrderPage() {
                 ))}
               </select>
             </Field>
-            <Field label="Warehouse" icon={Warehouse}>
+            <Field label="Receiving warehouse" icon={Warehouse}>
               <select
                 className={inputClasses}
                 onChange={(event) =>
@@ -414,7 +422,7 @@ export default function NewPurchaseOrderPage() {
                 value={form.orderDate}
               />
             </Field>
-            <Field label="Expected date" icon={Truck}>
+            <Field label="Expected delivery date" icon={Truck}>
               <input
                 className={inputClasses}
                 onChange={(event) =>
@@ -435,20 +443,26 @@ export default function NewPurchaseOrderPage() {
             Purchase total
           </h2>
           <div className="mt-5 grid gap-3">
-            <SummaryRow label="Lines" value={String(view.lineCount)} />
-            <SummaryRow label="Subtotal" value={formatMoney(view.subtotalMinor, view.currency)} />
-            <SummaryRow label="Tax-ready lines" value={String(view.taxedLineCount)} />
+            <SummaryRow label="Products" value={String(view.lineCount)} />
+            <SummaryRow
+              label="Subtotal"
+              value={formatMoney(view.subtotalMinor, view.currency)}
+            />
+            <SummaryRow
+              label="Products with tax selected"
+              value={String(view.taxedLineCount)}
+            />
             <div className="border-t border-[rgb(16_20_15_/_10%)] pt-3">
               <SummaryRow
-                label="Draft total"
+                label="Order total"
                 strong
                 value={formatMoney(view.grandTotalMinor, view.currency)}
               />
             </div>
           </div>
           <p className="mt-5 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-            Unit cost is editable here. Supplier-specific cost lists can replace
-            the default later without changing the purchase workflow.
+            Enter the agreed cost for one unit of each product. Check
+            quantities, prices and tax before saving the draft.
           </p>
         </aside>
       </section>
@@ -456,7 +470,7 @@ export default function NewPurchaseOrderPage() {
       <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-            Purchase lines
+            Products to order
           </h2>
           <button
             className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--ink)]"
@@ -473,12 +487,12 @@ export default function NewPurchaseOrderPage() {
             }
           >
             <Plus size={16} aria-hidden="true" />
-            Add line
+            Add product
           </button>
         </div>
 
         {view.products.length === 0 ? (
-          <EmptyState message="Create at least one active product before raising purchase orders." />
+          <EmptyState message="Add an active product before creating a purchase order." />
         ) : (
           <div className="grid gap-3">
             {lines.map((line, index) => (
@@ -515,7 +529,7 @@ export default function NewPurchaseOrderPage() {
                     ))}
                   </select>
                 </Field>
-                <MiniField label="Qty">
+                <MiniField label="Quantity">
                   <input
                     className={inputClasses}
                     min="0.000001"
@@ -560,7 +574,7 @@ export default function NewPurchaseOrderPage() {
                   </select>
                 </MiniField>
                 <button
-                  aria-label="Remove line"
+                  aria-label="Remove product from order"
                   className="inline-flex size-10 items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf1] text-[var(--muted)] disabled:opacity-40"
                   disabled={lines.length === 1}
                   onClick={() =>
@@ -672,17 +686,20 @@ function buildPurchaseFormView(
   );
 
   return {
-    branches: data?.structure.branches.filter((branch) => branch.isActive) ?? [],
+    branches:
+      data?.structure.branches.filter((branch) => branch.isActive) ?? [],
     currency: form.currencyCode || "USD",
     grandTotalMinor: Math.max(0, subtotalMinor),
-    lineCount: lines.filter((line) => line.productId && line.quantity > 0).length,
+    lineCount: lines.filter((line) => line.productId && line.quantity > 0)
+      .length,
     products,
     subtotalMinor: Math.max(0, subtotalMinor),
     suppliers: data?.suppliers.filter((supplier) => supplier.isActive) ?? [],
     taxedLineCount: lines.filter((line) => line.taxCodeId).length,
     taxCodes: data?.taxCodes.filter((taxCode) => taxCode.isActive) ?? [],
     warehouses:
-      data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ?? [],
+      data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ??
+      [],
   };
 }
 

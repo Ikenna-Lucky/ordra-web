@@ -253,7 +253,7 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to open accounting periods.",
+        "Your role doesn’t allow you to open accounting periods. Ask your workspace administrator for access.",
       );
       return;
     }
@@ -289,7 +289,7 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to lock accounting periods.",
+        "Your role doesn’t allow you to lock accounting periods. Ask your workspace administrator for access.",
       );
       return;
     }
@@ -298,7 +298,7 @@ export default function FinancePage() {
       !(await confirm({
         confirmLabel: "Lock period",
         description:
-          "Posting into this accounting window will be blocked after it is locked.",
+          "After you lock this period, transactions can no longer be posted to dates within it.",
         title: "Lock accounting period",
       }))
     ) {
@@ -331,7 +331,7 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to create manual journals.",
+        "Your role doesn’t allow you to create manual journals. Ask your workspace administrator for access.",
       );
       return;
     }
@@ -389,7 +389,7 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to post or reverse journals.",
+        "Your role doesn’t allow you to post or reverse journals. Ask your workspace administrator for access.",
       );
       return;
     }
@@ -410,8 +410,8 @@ export default function FinancePage() {
         confirmLabel: action === "post" ? "Post journal" : "Reverse journal",
         description:
           action === "post"
-            ? "This journal will affect ledger reporting."
-            : "A reversal entry will be recorded in the ledger.",
+            ? "Posting this journal updates your accounts and financial reports."
+            : "A new journal will offset the original entry. The original journal remains in your records.",
         title: action === "post" ? "Post journal" : "Reverse journal",
       }))
     ) {
@@ -466,7 +466,7 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to work this finance queue.",
+        "Your role doesn’t allow you to work this finance queue. Ask your workspace administrator for access.",
       );
       return;
     }
@@ -493,8 +493,8 @@ export default function FinancePage() {
     if (
       !(await confirm({
         confirmLabel: item.actionLabel,
-        description: `This updates the finance ledger trail for ${item.reference}.`,
-        title: `${item.actionLabel} finance item`,
+        description: `This applies ${item.reference} to your accounts and updates the related balances.`,
+        title: `${item.actionLabel} ${item.reference}`,
       }))
     ) {
       return;
@@ -534,17 +534,21 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to record payments.");
+      setMessage(
+        "Your role doesn’t allow you to record payments. Ask your workspace administrator for access.",
+      );
       return;
     }
 
     if (!selectedPaymentItem) {
-      setMessage("Choose a payment from the finance queue first.");
+      setMessage(
+        "Choose an invoice or supplier bill before recording a payment.",
+      );
       return;
     }
 
     if (!paymentForm.reference.trim()) {
-      setMessage("Payment reference is required.");
+      setMessage("Enter a reference to identify this payment.");
       return;
     }
 
@@ -624,7 +628,7 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to import bank statements.",
+        "Your role doesn’t allow you to import bank statements. Ask your workspace administrator for access.",
       );
       return;
     }
@@ -703,7 +707,12 @@ export default function FinancePage() {
       );
     } catch (error) {
       setSuggestions(null);
-      setMessage(errorMessage(error, "Match suggestions could not be loaded."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t find matching payments. Please try again.",
+        ),
+      );
     }
   }
 
@@ -721,16 +730,16 @@ export default function FinancePage() {
 
     if (!canManageFinance(data)) {
       setMessage(
-        "You need finance ledger permission to match bank statement lines.",
+        "Your role doesn’t allow you to match bank statement lines. Ask your workspace administrator for access.",
       );
       return;
     }
 
     if (
       !(await confirm({
-        confirmLabel: "Match line",
-        description: `This will mark money against ${suggestion.reference}.`,
-        title: "Match bank line",
+        confirmLabel: "Match transaction",
+        description: `This links the bank transaction to payment ${suggestion.reference}.`,
+        title: "Match bank transaction",
       }))
     ) {
       return;
@@ -755,7 +764,7 @@ export default function FinancePage() {
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setSuggestions(null);
       setSuggestionLineKey("");
-      setMessage("Bank statement line matched.");
+      setMessage("Bank transaction matched to the payment.");
     } catch (error) {
       setMessage(
         errorMessage(error, "Bank statement line could not be matched."),
@@ -779,14 +788,17 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to reverse bank matches.");
+      setMessage(
+        "Your role doesn’t allow you to reverse bank matches. Ask your workspace administrator for access.",
+      );
       return;
     }
 
     if (
       !(await confirm({
         confirmLabel: "Reverse match",
-        description: "This bank reconciliation match will be reversed.",
+        description:
+          "This removes the link between the bank transaction and the recorded payment. It does not delete the payment.",
         title: "Reverse bank match",
         tone: "danger",
       }))
@@ -809,7 +821,9 @@ export default function FinancePage() {
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage("Bank reconciliation match reversed.");
     } catch (error) {
-      setMessage(errorMessage(error, "Bank match could not be reversed."));
+      setMessage(
+        errorMessage(error, "We couldn’t undo this match. Please try again."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -820,7 +834,7 @@ export default function FinancePage() {
     return (
       <AppShell active="finance">
         {confirmationDialog}
-        <WorkspaceLoadingState label="Loading finance close desk" />
+        <WorkspaceLoadingState label="Loading your finances" />
       </AppShell>
     );
   }
@@ -829,11 +843,7 @@ export default function FinancePage() {
     <AppShell active="finance">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="Finance data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load ledger periods, journals, receivables, payables, and bank statements." />
+        <Notice message="We couldn’t load your finances. Please refresh the page to try again." />
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
@@ -844,63 +854,66 @@ export default function FinancePage() {
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
               {financeSection === "overview"
-                ? "Finance close desk"
+                ? "Finance overview"
                 : `Finance / ${financeSection === "accounting" ? "Accounting" : financeSection === "payments" ? "Payments & reconciliation" : "Ledger activity"}`}
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[940px] text-[2.7rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
             >
               {financeSection === "overview"
-                ? "Reconcile the money trail before the month becomes a report."
+                ? "Finance overview"
                 : financeSection === "accounting"
                   ? "Accounting periods and journals"
                   : financeSection === "payments"
                     ? "Payments and bank reconciliation"
-                    : "Ledger and cash activity"}
+                    : "Accounting and payment activity"}
             </h1>
           </div>
           <div className="grid min-w-[250px] gap-2 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm max-[860px]:min-w-0">
             <span className="font-bold text-[var(--muted)]">
               Ledger balance
             </span>
-            <strong className="text-[1.7rem] leading-none">
-              {view.trialBalanceState}
+            <strong className="min-w-0 max-w-full break-all text-[1.7rem] leading-tight tabular-nums">
+              {data ? view.trialBalanceState : "—"}
             </strong>
             <span className="text-[var(--muted)]">
-              Debits {view.totalDebits} / Credits {view.totalCredits}
+              Debits {data ? view.totalDebits : "—"} / Credits{" "}
+              {data ? view.totalCredits : "—"}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
-          {view.metrics.map(({ danger, Icon, label, note, value }) => (
-            <article
-              className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
-                danger
-                  ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
-                  : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
-              }`}
-              key={label}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-                  {label}
-                </p>
-                <MetricSymbol danger={danger} Icon={Icon} />
-              </div>
-              <strong className="mt-2 block text-[1.85rem] leading-none">
-                {value}
-              </strong>
-              <p
-                className={`mt-2 mb-0 text-sm font-semibold ${
-                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+        {financeSection === "overview" && (
+          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+            {view.metrics.map(({ danger, Icon, label, note, value }) => (
+              <article
+                className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
+                  danger
+                    ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
                 }`}
+                key={label}
               >
-                {note}
-              </p>
-            </article>
-          ))}
-        </div>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+                    {label}
+                  </p>
+                  <MetricSymbol danger={danger} Icon={Icon} />
+                </div>
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
+                </strong>
+                <p
+                  className={`mt-2 mb-0 text-sm font-semibold ${
+                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                  }`}
+                >
+                  {data ? note : "Available when your finances are loaded"}
+                </p>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       {(financeSection === "overview" || financeSection === "accounting") && (
@@ -912,7 +925,9 @@ export default function FinancePage() {
                   Accounting period
                 </h2>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Open the ledger window, then lock it when posting is complete.
+                  An accounting period is the date range for recording
+                  transactions. Lock it after completing your checks to prevent
+                  further posting.
                 </p>
               </div>
               <button
@@ -940,7 +955,7 @@ export default function FinancePage() {
                 value={periodForm.name}
               />
               <FormField
-                label="Start"
+                label="Start date"
                 onChange={(value) =>
                   setPeriodForm((current) => ({
                     ...current,
@@ -951,7 +966,7 @@ export default function FinancePage() {
                 value={periodForm.periodStart}
               />
               <FormField
-                label="End"
+                label="End date"
                 onChange={(value) =>
                   setPeriodForm((current) => ({ ...current, periodEnd: value }))
                 }
@@ -987,7 +1002,14 @@ export default function FinancePage() {
                   </div>
                 ))
               ) : (
-                <EmptyState message="No open period is available for posting." />
+                <AppEmptyState
+                  title={data ? "No records yet" : "Not available yet"}
+                  message={
+                    data
+                      ? "No accounting period is open. Open a period before posting transactions."
+                      : "Your financial records will appear when your workspace is connected."
+                  }
+                />
               )}
             </div>
           </article>
@@ -999,7 +1021,8 @@ export default function FinancePage() {
                   Manual journal
                 </h2>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Record a balanced debit and credit adjustment before posting.
+                  Use a journal to record an accounting adjustment. The debit
+                  and credit must balance. Posting applies it to your accounts.
                 </p>
               </div>
               <button
@@ -1077,7 +1100,7 @@ export default function FinancePage() {
               />
               <div className="col-span-3 max-[980px]:col-span-1">
                 <FormField
-                  label="Memo"
+                  label="Journal description"
                   onChange={(value) =>
                     setJournalForm((current) => ({ ...current, memo: value }))
                   }
@@ -1094,14 +1117,17 @@ export default function FinancePage() {
           <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Close controls
+                Period-end checks
               </h2>
               <RiskPill severity={view.closeSeverity} state={view.closeMeta} />
             </div>
 
             <div className="mb-4 grid grid-cols-3 gap-2">
-              <MiniStat label="Blockers" value={String(view.closeBlockers)} />
-              <MiniStat label="Review" value={String(view.closeReviews)} />
+              <MiniStat
+                label="Must resolve"
+                value={String(view.closeBlockers)}
+              />
+              <MiniStat label="To review" value={String(view.closeReviews)} />
               <MiniStat label="Periods" value={view.closePeriodMeta} />
             </div>
 
@@ -1142,11 +1168,11 @@ export default function FinancePage() {
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
                 <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                  Money exposure
+                  Customer and supplier balances
                 </h2>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Customer money due and supplier money owed, from posted
-                  documents.
+                  Amounts customers owe you and amounts you owe suppliers, based
+                  on posted invoices and bills.
                 </p>
               </div>
             </div>
@@ -1154,12 +1180,12 @@ export default function FinancePage() {
             <div className="grid grid-cols-2 gap-4 max-[760px]:grid-cols-1">
               <AgingPanel
                 buckets={view.receivableBuckets}
-                label="Receivables"
+                label="Customer amounts due"
                 total={view.totalReceivables}
               />
               <AgingPanel
                 buckets={view.payableBuckets}
-                label="Payables"
+                label="Supplier amounts owed"
                 total={view.totalPayables}
               />
             </div>
@@ -1172,7 +1198,7 @@ export default function FinancePage() {
           <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Posting queue
+                Invoices, bills and payments to review
               </h2>
               <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
                 {view.queue.length} items
@@ -1279,7 +1305,7 @@ export default function FinancePage() {
                         value={paymentForm.paymentDate}
                       />
                       <FormSelect
-                        label="Method"
+                        label="Payment method"
                         onChange={(value) =>
                           setPaymentForm((current) => ({
                             ...current,
@@ -1340,18 +1366,33 @@ export default function FinancePage() {
                 ) : null}
               </div>
             ) : (
-              <EmptyState message="No invoices, bills, or open payments are waiting for finance." />
+              <AppEmptyState
+                title={data ? "No records yet" : "Not available yet"}
+                message={
+                  data
+                    ? "No invoices, bills or payments need review right now."
+                    : "Your financial records will appear when your workspace is connected."
+                }
+              />
             )}
           </article>
 
           <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Bank reconciliation
-              </h2>
-              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-                {view.bankMeta}
-              </span>
+            <div className="mb-5 grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2
+                  className={`${displayFont} m-0 min-w-0 text-[1.14rem] font-[520]`}
+                >
+                  Bank reconciliation
+                </h2>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                  {view.bankMeta}
+                </span>
+              </div>
+              <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">
+                Match bank statement transactions to payments recorded in Ordra.
+                Enter statement details and a transaction below to start.
+              </p>
             </div>
 
             <div className="mb-4 grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
@@ -1430,7 +1471,7 @@ export default function FinancePage() {
 
               <div className="grid grid-cols-1 gap-3 max-[860px]:grid-cols-1">
                 <FormField
-                  label="Line date"
+                  label="Transaction date"
                   onChange={(value) =>
                     setBankStatementForm((current) => ({
                       ...current,
@@ -1441,7 +1482,7 @@ export default function FinancePage() {
                   value={bankStatementForm.transactionDate}
                 />
                 <FormSelect
-                  label="Direction"
+                  label="Money in or out"
                   onChange={(value) =>
                     setBankStatementForm((current) => ({
                       ...current,
@@ -1455,7 +1496,7 @@ export default function FinancePage() {
                   value={bankStatementForm.direction}
                 />
                 <FormField
-                  label="Line amount"
+                  label="Transaction amount"
                   onChange={(value) =>
                     setBankStatementForm((current) => ({
                       ...current,
@@ -1479,7 +1520,7 @@ export default function FinancePage() {
                   value={bankStatementForm.description}
                 />
                 <FormField
-                  label="External reference"
+                  label="Bank transaction reference (optional)"
                   onChange={(value) =>
                     setBankStatementForm((current) => ({
                       ...current,
@@ -1507,8 +1548,8 @@ export default function FinancePage() {
                 type="button"
               >
                 {formState === "importing-bank-statement"
-                  ? "Importing"
-                  : "Import statement"}
+                  ? "Adding statement…"
+                  : "Add bank statement"}
               </button>
             </div>
 
@@ -1536,9 +1577,15 @@ export default function FinancePage() {
                       <StatusPill state={statement.status} />
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-sm">
-                      <MiniStat label="Lines" value={statement.lines} />
-                      <MiniStat label="Unmatched" value={statement.unmatched} />
-                      <MiniStat label="Closing" value={statement.closing} />
+                      <MiniStat label="Transactions" value={statement.lines} />
+                      <MiniStat
+                        label="Not yet matched"
+                        value={statement.unmatched}
+                      />
+                      <MiniStat
+                        label="Closing balance"
+                        value={statement.closing}
+                      />
                     </div>
                     {statement.workLines.length > 0 ? (
                       <div className="mt-3 grid gap-2">
@@ -1656,7 +1703,9 @@ export default function FinancePage() {
                                     )
                                   ) : (
                                     <span className="rounded-[9px] bg-[rgb(16_20_15_/_4%)] px-3 py-2 text-[var(--muted)]">
-                                      No exact payment suggestions found.
+                                      No matching payments found. Check that the
+                                      payment has been recorded and the amount
+                                      and currency agree.
                                     </span>
                                   )}
                                 </div>
@@ -1670,7 +1719,14 @@ export default function FinancePage() {
                 ))}
               </div>
             ) : (
-              <EmptyState message="Bank statements will appear after finance imports a statement." />
+              <AppEmptyState
+                title={data ? "No records yet" : "Not available yet"}
+                message={
+                  data
+                    ? "No bank statements yet. Add statement details above to begin matching transactions."
+                    : "Your financial records will appear when your workspace is connected."
+                }
+              />
             )}
           </article>
         </section>
@@ -1686,7 +1742,7 @@ export default function FinancePage() {
             }
             title="Recent ledger activity"
           />
-          <ActivityPanel title="Recent cash movement" rows={view.cashRows} />
+          <ActivityPanel title="Recent payments" rows={view.cashRows} />
         </section>
       )}
     </AppShell>
@@ -1722,9 +1778,9 @@ function buildFinanceView(data: FinanceData | null) {
     {
       detail:
         unpostedJournals === 0
-          ? "All journals are posted for the open ledger."
-          : `${unpostedJournals} draft or pending journals block period lock.`,
-      label: "Journal lock gate",
+          ? "All journals in the open accounting period are posted."
+          : `${unpostedJournals} draft or pending journals must be posted before the period can be locked.`,
+      label: "Journals to post before locking",
       severity: unpostedJournals === 0 ? "clear" : "blocked",
       state: unpostedJournals === 0 ? "Clear" : "Blocked",
     },
@@ -1900,14 +1956,14 @@ function buildFinanceView(data: FinanceData | null) {
       {
         Icon: CircleDollarSign,
         danger: totalReceivables > 0,
-        label: "Receivables",
+        label: "Customer amounts due",
         note: `${data?.receivables.invoices.length ?? 0} open invoices`,
         value: formatCompactMoney(totalReceivables, currency),
       },
       {
         Icon: Banknote,
         danger: totalPayables > 0,
-        label: "Payables",
+        label: "Supplier amounts owed",
         note: `${data?.payables.bills.length ?? 0} open bills`,
         value: formatCompactMoney(totalPayables, currency),
       },
@@ -2021,7 +2077,9 @@ function AgingPanel({
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <strong className="block">{label}</strong>
-          <span className="text-sm text-[var(--muted)]">Aging position</span>
+          <span className="text-sm text-[var(--muted)]">
+            Balances by due date
+          </span>
         </div>
         <strong className="text-lg">{total}</strong>
       </div>
@@ -2114,7 +2172,7 @@ function ActivityPanel({
           ))}
         </div>
       ) : (
-        <EmptyState message="Ledger and cash activity will appear after posting starts." />
+        <EmptyState message="Accounting and payment activity will appear after posting starts." />
       )}
     </article>
   );
@@ -2131,6 +2189,25 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   );
 }
 
+const financeFieldHelp: Record<string, string> = {
+  "Period name":
+    "A name such as January 2027, used to identify this accounting period.",
+  "Debit account":
+    "The account to debit for this adjustment. Choose accounts according to your accounting policy.",
+  "Credit account": "The account to credit for the same amount.",
+  "Journal description": "Explain why this adjustment is needed.",
+  "Bank account":
+    "The business bank account this payment or statement belongs to.",
+  "Opening balance": "The balance shown at the start of the bank statement.",
+  "Closing balance": "The balance shown at the end of the bank statement.",
+  "Transaction amount":
+    "Enter a positive amount and choose whether it is money in or money out.",
+  "Bank transaction reference (optional)":
+    "The identifier shown by your bank for this transaction.",
+  "Period start": "The first date covered by this bank statement.",
+  "Period end": "The last date covered by this bank statement.",
+};
+
 function FormField({
   label,
   onChange,
@@ -2145,6 +2222,11 @@ function FormField({
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {financeFieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {financeFieldHelp[label]}
+        </span>
+      )}
       <input
         className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
@@ -2170,6 +2252,11 @@ function FormSelect({
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {financeFieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {financeFieldHelp[label]}
+        </span>
+      )}
       <select
         className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}

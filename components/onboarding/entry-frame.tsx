@@ -1,7 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Check, ArrowRight } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
 import s from "./onboarding.module.css";
+
 export function EntryFrame({
   kind,
   children,
@@ -11,88 +13,51 @@ export function EntryFrame({
 }) {
   const platform = kind === "platform";
   return (
-    <main className={s.entry}>
-      <aside className={s.brandPanel}>
-        <Link href="/" aria-label="Ordra home" className={s.logo}>
-          <OrdraLogo tone="ivory" priority />
-        </Link>
-        <div className={s.brandStory}>
-          <p className={s.eyebrow}>
-            {platform ? "Ordra · Platform operations" : "Your Ordra workspace"}
-          </p>
-          <h1>
-            {platform ? (
-              <>
-                A considered start. <br />
-                <em>For every business.</em>
-              </>
-            ) : (
-              <>
-                The next chapter <br />
-                of your business, <br />
-                <em>in one workspace.</em>
-              </>
-            )}
-          </h1>
-          <p>
-            {platform
-              ? "Review the business behind each request. Prepare its workspace. Give the right people a place to begin."
-              : "Stock, sales and finance, connected. Your invitation is the first step towards working together."}
-          </p>
-        </div>
-        <ol
-          className={s.entrySteps}
-          aria-label={
-            platform ? "Workspace admission process" : "Invitation progress"
-          }
-        >
-          {(platform
-            ? [
-                "Review the request",
-                "Prepare the workspace",
-                "Invite the owner",
-              ]
-            : [
-                "Invitation received",
-                "Choose your password",
-                "Enter your workspace",
-              ]
-          ).map((step, index) => (
-            <li key={step}>
-              <span>
-                {!platform && index === 0 ? (
-                  <Check size={13} aria-hidden="true" />
-                ) : (
-                  String(index + 1).padStart(2, "0")
-                )}
-              </span>
-              {step}
-              {index < 2 && <ArrowRight size={14} aria-hidden="true" />}
-            </li>
-          ))}
-        </ol>
-        <div className={s.brandFoot}>
-          <span>Stock. Sales. Purchasing. Finance.</span>
-          <span>Ordra</span>
-        </div>
-      </aside>
-      <section className={s.entryBody}>
-        <header className={s.entryTop}>
-          <span>{platform ? "Platform access" : "Workspace invitation"}</span>
-          <Link href={platform ? "/login" : "/"}>
-            {platform ? "Looking for your workspace?" : "Visit Ordra"}
-            <ArrowUpRight size={14} aria-hidden="true" />
+    <main className={`${s.entry} ${s.workspaceEntry}`}>
+      <section className={s.workspaceBrand}>
+        <Image
+          src="/landing/ordra-first-day-workspace.webp"
+          alt="Ordra workspace overview"
+          fill
+          priority
+          sizes="(max-width: 1024px) 100vw, 58vw"
+          className={s.workspaceImage}
+        />
+        <div className={s.workspaceShade} />
+        <header className={s.workspaceHeader}>
+          <Link href="/" aria-label="Ordra home">
+            <OrdraLogo
+              tone="ivory"
+              priority
+              className="h-20 w-auto max-[560px]:h-16"
+            />
+          </Link>
+          <Link href="/" className={s.homeLink}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            Home
           </Link>
         </header>
-        <div className={s.formArea}>{children}</div>
-        <footer className={s.entryFoot}>
-          © {new Date().getFullYear()} Ordra
-          <span>
+        <div className={s.workspaceStory}>
+          <p>
+            <ShieldCheck size={16} aria-hidden="true" />
             {platform
-              ? "For authorised platform administrators"
-              : "Your workspace starts here"}
-          </span>
-        </footer>
+              ? "Ordra platform administration"
+              : "Your workspace invitation"}
+          </p>
+          <h1>
+            {platform
+              ? "A warm welcome starts with you."
+              : "Your team’s next chapter starts here."}
+          </h1>
+          <div>
+            {platform
+              ? "Review access requests, prepare business workspaces and invite owners to get started."
+              : "Set your password to accept your invitation and start working with your team in Ordra."}
+          </div>
+        </div>
+      </section>
+      <section className={s.workspaceFormPanel}>
+        <div className={s.formArea}>{children}</div>
       </section>
     </main>
   );

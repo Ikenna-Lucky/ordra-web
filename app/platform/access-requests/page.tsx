@@ -32,6 +32,8 @@ type Delivery = {
   attempts: number;
 };
 export default function AccessRequestReviewPage() {
+  const [filter, setFilter] = useState("PENDING");
+  const [search, setSearch] = useState("");
   const [token, setToken] = useState("");
   const [rows, setRows] = useState<AccessRequest[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
@@ -251,8 +253,8 @@ export default function AccessRequestReviewPage() {
       <div className={s.reviewContent}>
         <div className={s.reviewTitle}>
           <div>
-            <p className={s.eyebrow}>Workspace admissions</p>
-            <h1>Every business starts here.</h1>
+            <p className={s.eyebrow}>Ordra administration</p>
+            <h1>Access requests</h1>
             <p>
               Review requests, confirm the workspace details and invite the
               owner.
@@ -284,132 +286,186 @@ export default function AccessRequestReviewPage() {
         )}
         <div className={s.reviewGrid}>
           <section aria-label="Access requests" className={s.requestList}>
+            <div className={s.reviewToolbar}>
+              <label className={s.fieldLabel}>
+                Find a business or owner
+                <input
+                  className={s.input}
+                  type="search"
+                  placeholder="Search name or email"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <label className={s.fieldLabel}>
+                Request status
+                <select
+                  className={s.input}
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                >
+                  <option value="PENDING">Awaiting review</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="REJECTED">Declined</option>
+                  <option value="ALL">All requests</option>
+                </select>
+              </label>
+            </div>
+            {rows.length > 0 &&
+              !rows.some(
+                (row) =>
+                  (filter === "ALL" || row.status === filter) &&
+                  `${row.company} ${row.ownerName ?? ""} ${row.email}`
+                    .toLowerCase()
+                    .includes(search.trim().toLowerCase()),
+              ) && (
+                <div className={s.empty}>
+                  <strong>No matching requests.</strong>Try a different name or
+                  choose another status.
+                </div>
+              )}
             {rows.length === 0 && (
               <div className={s.empty}>
                 <strong>No requests to review yet.</strong>New business requests
                 will appear here after someone submits the access form.
               </div>
             )}
-            {rows.map((row) => (
-              <article key={row.id} className={s.requestCard}>
-                <div className={s.requestCardHead}>
-                  <div>
-                    <h2>{row.company}</h2>
-                    <p className={s.email}>{row.email}</p>
+            {rows
+              .filter(
+                (row) =>
+                  (filter === "ALL" || row.status === filter) &&
+                  `${row.company} ${row.ownerName ?? ""} ${row.email}`
+                    .toLowerCase()
+                    .includes(search.trim().toLowerCase()),
+              )
+              .map((row) => (
+                <article key={row.id} className={s.requestCard}>
+                  <div className={s.requestCardHead}>
+                    <div>
+                      <h2>{row.company}</h2>
+                      <p className={s.email}>{row.email}</p>
+                    </div>
+                    <span className={s.badge} data-state={row.status}>
+                      {row.acceptedAt
+                        ? "Owner has joined"
+                        : (labels[row.status] ?? row.status)}
+                    </span>
                   </div>
-                  <span className={s.badge} data-state={row.status}>
-                    {row.acceptedAt
-                      ? "Owner has joined"
-                      : (labels[row.status] ?? row.status)}
-                  </span>
-                </div>
-                <dl className={s.requestFacts}>
-                  {[
-                    ["Requested market", row.market],
-                    ["Locations", row.locations],
-                    ["Stock setup", row.stockSetup],
-                    ["First workflow", row.firstWorkflow],
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{labels[value] ?? value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {row.status === "PENDING" && (
-                  <form
-                    className={s.approvalForm}
-                    aria-busy={busy}
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const form = new FormData(event.currentTarget);
-                      void act(row.id, "approve", {
-                        tenantSlug: form.get("tenantSlug"),
-                        ownerName: form.get("ownerName"),
-                        countryCode: form.get("countryCode"),
-                      });
-                    }}
-                  >
-                    <div className={s.approvalFields}>
-                      <label className={s.fieldLabel}>
-                        Workspace identifier
-                        <input
-                          className={s.input}
-                          name="tenantSlug"
-                          required
-                          pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                          maxLength={80}
-                          placeholder="atlas-trading"
-                        />
-                        <small>
-                          Used when the owner signs in. Lowercase letters,
-                          numbers and hyphens.
-                        </small>
-                      </label>
-                      <label className={s.fieldLabel}>
-                        Owner’s full name
-                        <input
-                          className={s.input}
-                          name="ownerName"
-                          defaultValue={row.ownerName ?? ""}
-                          required
-                          minLength={2}
-                          maxLength={120}
-                          placeholder="Full name"
-                        />
-                      </label>
-                      <label className={s.fieldLabel}>
-                        Operating country
-                        <select
-                          className={s.input}
-                          name="countryCode"
-                          defaultValue={row.market === "US" ? "US" : ""}
-                          required
-                        >
-                          <option value="" disabled>
-                            Select a supported country
-                          </option>
-                          <option value="US">United States · USD</option>
-                        </select>
-                        <small>
-                          Other markets are not yet available. Keep those
-                          requests pending.
-                        </small>
-                      </label>
-                    </div>
-                    <div className={s.cardActions}>
-                      <button disabled={busy} className={s.primary}>
-                        Approve and invite owner
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className={s.danger}
-                        onClick={() => {
-                          if (window.confirm("Reject this access request?"))
-                            void act(row.id, "reject");
-                        }}
-                      >
-                        Decline request
-                      </button>
-                    </div>
-                  </form>
-                )}
-                {row.status === "APPROVED" && !row.acceptedAt && (
-                  <div className={s.resend}>
-                    <button
-                      disabled={busy}
-                      className={s.secondary}
-                      onClick={() => void act(row.id, "resend-invitation")}
+                  <dl className={s.requestFacts}>
+                    {[
+                      ["Owner", row.ownerName ?? "Not provided"],
+                      ["Requested market", row.market],
+                      ["Locations", row.locations],
+                      ["Stock setup", row.stockSetup],
+                      ["First workflow", row.firstWorkflow],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{labels[value] ?? value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {row.status === "PENDING" && (
+                    <form
+                      className={s.approvalForm}
+                      aria-busy={busy}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        void act(row.id, "approve", {
+                          tenantSlug: form.get("tenantSlug"),
+                          ownerName: form.get("ownerName"),
+                          countryCode: form.get("countryCode"),
+                        });
+                      }}
                     >
-                      Send a new invitation
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-              </article>
-            ))}
+                      <div className={s.approvalIntro}>
+                        <h3>Prepare their workspace</h3>
+                        <p>
+                          Confirm these details before sending the owner an
+                          invitation to set their password.
+                        </p>
+                      </div>
+                      <div className={s.approvalFields}>
+                        <label className={s.fieldLabel}>
+                          Workspace identifier
+                          <input
+                            className={s.input}
+                            name="tenantSlug"
+                            required
+                            pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                            maxLength={80}
+                            placeholder="atlas-trading"
+                          />
+                          <small>
+                            Used when the owner signs in. Lowercase letters,
+                            numbers and hyphens.
+                          </small>
+                        </label>
+                        <label className={s.fieldLabel}>
+                          Owner’s full name
+                          <input
+                            className={s.input}
+                            name="ownerName"
+                            defaultValue={row.ownerName ?? ""}
+                            required
+                            minLength={2}
+                            maxLength={120}
+                            placeholder="Full name"
+                          />
+                        </label>
+                        <label className={s.fieldLabel}>
+                          Operating country
+                          <select
+                            className={s.input}
+                            name="countryCode"
+                            defaultValue={row.market === "US" ? "US" : ""}
+                            required
+                          >
+                            <option value="" disabled>
+                              Select a supported country
+                            </option>
+                            <option value="US">United States · USD</option>
+                          </select>
+                          <small>
+                            Other markets are not yet available. Keep those
+                            requests pending.
+                          </small>
+                        </label>
+                      </div>
+                      <div className={s.cardActions}>
+                        <button disabled={busy} className={s.primary}>
+                          Approve and invite owner
+                          <ArrowRight size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={s.danger}
+                          onClick={() => {
+                            if (window.confirm("Reject this access request?"))
+                              void act(row.id, "reject");
+                          }}
+                        >
+                          Decline request
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                  {row.status === "APPROVED" && !row.acceptedAt && (
+                    <div className={s.resend}>
+                      <button
+                        disabled={busy}
+                        className={s.secondary}
+                        onClick={() => void act(row.id, "resend-invitation")}
+                      >
+                        Send a new invitation
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
           </section>
           <aside className={s.deliveryPanel}>
             <p className={s.eyebrow}>Communication log</p>

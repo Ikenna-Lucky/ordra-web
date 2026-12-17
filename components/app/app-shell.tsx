@@ -1,24 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import styles from "./app-shell.module.css";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   ChartColumn,
-  ChartNoAxesColumn,
   Building2,
   ChevronDown,
   CreditCard,
-  FileSpreadsheet,
   Globe2,
   Home,
+  Menu,
+  X,
   Package,
-  RotateCcw,
-  Tags,
   Settings,
   ShoppingCart,
   Truck,
   UserRound,
-  UsersRound,
   Warehouse,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -43,26 +42,97 @@ type AppShellProps = {
   children: React.ReactNode;
 };
 
-const navItems: Array<{
-  key: string;
-  label: string;
-  href: string;
-  icon: LucideIcon;
-}> = [
-  { key: "dashboard", label: "Home", href: "/dashboard", icon: Home },
-  { key: "orders", label: "Orders", href: "/orders", icon: ShoppingCart },
-  { key: "inventory", label: "Inventory", href: "/inventory", icon: Package },
-  { key: "purchases", label: "Purchases", href: "/purchases", icon: FileSpreadsheet },
-  { key: "sales", label: "Sales", href: "/sales", icon: ChartNoAxesColumn },
-  { key: "returns", label: "Returns", href: "/returns", icon: RotateCcw },
-  { key: "finance", label: "Finance", href: "/finance", icon: CreditCard },
-  { key: "products", label: "Products", href: "/products", icon: Tags },
-  { key: "customers", label: "Customers", href: "/customers", icon: UsersRound },
-  { key: "suppliers", label: "Suppliers", href: "/suppliers", icon: Truck },
-  { key: "reports", label: "Reports", href: "/reports", icon: ChartColumn },
-];
+type NavItem = { label: string; href: string; permission?: string };
+const navGroups: Array<{ label: string; icon: LucideIcon; items: NavItem[] }> =
+  [
+    {
+      label: "Sales",
+      icon: ShoppingCart,
+      items: [
+        {
+          label: "Sales overview",
+          href: "/sales",
+          permission: "sales.orders.read",
+        },
+        {
+          label: "Sales orders",
+          href: "/orders",
+          permission: "sales.orders.read",
+        },
+        {
+          label: "Customers",
+          href: "/customers",
+          permission: "master_data.read",
+        },
+        { label: "Returns", href: "/returns", permission: "sales.orders.read" },
+      ],
+    },
+    {
+      label: "Inventory",
+      icon: Package,
+      items: [
+        {
+          label: "Stock & movements",
+          href: "/inventory",
+          permission: "inventory.read",
+        },
+        {
+          label: "Products",
+          href: "/products",
+          permission: "master_data.read",
+        },
+      ],
+    },
+    {
+      label: "Purchasing",
+      icon: Truck,
+      items: [
+        {
+          label: "Purchase orders",
+          href: "/purchases",
+          permission: "purchasing.orders.read",
+        },
+        {
+          label: "Suppliers",
+          href: "/suppliers",
+          permission: "master_data.read",
+        },
+      ],
+    },
+    {
+      label: "Finance",
+      icon: CreditCard,
+      items: [
+        {
+          label: "Overview",
+          href: "/finance",
+          permission: "finance.ledger.read",
+        },
+        {
+          label: "Accounting",
+          href: "/finance/accounting",
+          permission: "finance.ledger.read",
+        },
+        {
+          label: "Payments & reconciliation",
+          href: "/finance/payments",
+          permission: "finance.ledger.read",
+        },
+        {
+          label: "Ledger activity",
+          href: "/finance/activity",
+          permission: "finance.ledger.read",
+        },
+      ],
+    },
+  ];
 
 export function AppShell({ active, children }: AppShellProps) {
+  const pathname = usePathname();
+  const [mobileNavigation, setMobileNavigation] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
   const [workspace, setWorkspace] = useState<CurrentUserContext | null>(null);
   const [authState, setAuthState] = useState<
     "loading" | "ready" | "signed-out" | "error"
@@ -115,30 +185,101 @@ export function AppShell({ active, children }: AppShellProps) {
   return (
     <main className="min-h-screen bg-[#fbf7ed] text-[var(--ink)]">
       <div className="grid min-h-screen grid-cols-[250px_minmax(0,1fr)] max-[980px]:grid-cols-1">
-        <aside className="sticky top-0 flex h-screen flex-col bg-[linear-gradient(180deg,#071d15_0%,#0d2a20_58%,#071712_100%)] px-7 py-7 text-[var(--ivory)] max-[980px]:hidden">
+        <aside
+          id="workspace-sidebar"
+          className={`sticky top-0 flex h-screen flex-col bg-[linear-gradient(180deg,#071d15_0%,#0d2a20_58%,#071712_100%)] px-7 py-7 text-[var(--ivory)] max-[980px]:fixed max-[980px]:inset-y-0 max-[980px]:left-0 max-[980px]:z-50 max-[980px]:w-[280px] ${mobileNavigation ? "max-[980px]:flex" : "max-[980px]:hidden"}`}
+        >
+          <button
+            type="button"
+            onClick={() => setMobileNavigation(false)}
+            className="mb-3 self-end min-h-11 min-w-11 min-[981px]:hidden"
+            aria-label="Close workspace navigation"
+          >
+            <X size={22} />
+          </button>
           <Link href="/" aria-label="Ordra home" className="mb-9 inline-flex">
             <OrdraLogo tone="ivory" priority className="h-13 w-auto" />
           </Link>
 
-          <nav className="grid gap-2" aria-label="Workspace navigation">
-            {navItems.map(({ key, label, href, icon: Icon }) => {
-              const isActive = key === active;
-
+          <nav className={styles.navigation} aria-label="Workspace navigation">
+            <Link
+              href="/dashboard"
+              aria-current={pathname === "/dashboard" ? "page" : undefined}
+              className={`flex min-h-10 items-center gap-3 rounded-lg px-3 ${active === "dashboard" ? "bg-white/15" : "hover:bg-white/10"}`}
+            >
+              <Home size={23} />
+              Home
+            </Link>
+            {navGroups.map(({ label, icon: Icon, items }) => {
+              const visibleItems = items.filter(
+                (item) =>
+                  !workspace ||
+                  !item.permission ||
+                  workspace.permissions.includes(item.permission),
+              );
+              if (!visibleItems.length) return null;
+              const containsCurrent = visibleItems.some(
+                (item) =>
+                  pathname === item.href ||
+                  (item.href !== "/finance" &&
+                    pathname.startsWith(item.href + "/")),
+              );
+              const expanded =
+                containsCurrent || expandedGroups[label] === true;
               return (
-                <Link
-                  className={`grid min-h-[52px] grid-cols-[42px_1fr] items-center rounded-[9px] px-3 text-[0.98rem] font-medium no-underline transition ${
-                    isActive
-                      ? "bg-[rgb(255_246_223_/_15%)] text-[var(--ivory)] shadow-[inset_0_1px_0_rgb(255_255_255_/_10%)]"
-                      : "text-[rgb(255_246_223_/_82%)] hover:bg-[rgb(255_246_223_/_8%)] hover:text-[var(--ivory)]"
-                  }`}
-                  href={href}
-                  key={key}
-                >
-                  <Icon size={24} strokeWidth={2.1} aria-hidden="true" />
-                  {label}
-                </Link>
+                <div key={label}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls={`nav-${label}`}
+                    onClick={() =>
+                      setExpandedGroups((current) => ({
+                        ...current,
+                        [label]: !expanded,
+                      }))
+                    }
+                    className={`flex w-full min-h-10 items-center gap-3 rounded-lg px-3 text-left text-[0.9rem] ${containsCurrent ? "bg-white/10" : "hover:bg-white/10"}`}
+                  >
+                    <Icon size={20} aria-hidden="true" />
+                    <span className="flex-1">{label}</span>
+                    <ChevronDown
+                      size={15}
+                      aria-hidden="true"
+                      className={`transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  <ul
+                    id={`nav-${label}`}
+                    hidden={!expanded}
+                    className={styles.submenu}
+                  >
+                    {visibleItems.map((item) => (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          aria-current={
+                            pathname === item.href ? "page" : undefined
+                          }
+                          className={styles.submenuLink}
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               );
             })}
+            {(!workspace || workspace.permissions.includes("reports.read")) && (
+              <Link
+                href="/reports"
+                aria-current={active === "reports" ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-3 rounded-lg px-3 ${active === "reports" ? "bg-white/15" : "hover:bg-white/10"}`}
+              >
+                <ChartColumn size={23} />
+                Reports
+              </Link>
+            )}
           </nav>
 
           <div className="mt-auto border-t border-[rgb(255_246_223_/_14%)] pt-6">
@@ -159,6 +300,16 @@ export function AppShell({ active, children }: AppShellProps) {
         <section className="min-w-0 bg-[#fbf7ed]">
           <header className="sticky top-0 z-30 grid min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-[rgb(16_20_15_/_8%)] bg-[rgb(251_247_237_/_94%)] px-7 backdrop-blur-xl max-[760px]:grid-cols-1 max-[760px]:items-start max-[760px]:py-4">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <button
+                type="button"
+                aria-label="Open workspace navigation"
+                aria-expanded={mobileNavigation}
+                aria-controls="workspace-sidebar"
+                onClick={() => setMobileNavigation(true)}
+                className="min-h-11 min-w-11 min-[981px]:hidden"
+              >
+                <Menu size={22} />
+              </button>
               <button className="inline-flex min-h-11 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] px-4 text-sm font-semibold text-[var(--ink)] shadow-[0_8px_24px_rgb(37_32_20_/_4%)]">
                 <Building2 size={17} aria-hidden="true" />
                 {shellDisplay.tenantName}
@@ -202,7 +353,9 @@ export function AppShell({ active, children }: AppShellProps) {
             </div>
           ) : null}
 
-          <div className="grid gap-4 px-7 py-6 max-[760px]:px-4">{children}</div>
+          <div className="grid gap-4 px-7 py-6 max-[760px]:px-4">
+            {children}
+          </div>
         </section>
       </div>
     </main>

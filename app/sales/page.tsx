@@ -85,7 +85,7 @@ export default function SalesPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="sales">
-        <WorkspaceLoadingState label="Loading sales room" />
+        <WorkspaceLoadingState label="Loading your sales" />
       </AppShell>
     );
   }
@@ -93,11 +93,7 @@ export default function SalesPage() {
   return (
     <AppShell active="sales">
       {loadState === "error" ? (
-        <Notice message="Sales data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load revenue, customers, invoices, payments, and returns." />
+        <Notice message="We couldn’t load your sales. Please refresh the page to try again." />
       ) : null}
 
       <section className="grid grid-cols-[minmax(0,0.68fr)_minmax(300px,0.32fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -105,13 +101,16 @@ export default function SalesPage() {
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[820px]:grid-cols-1">
             <div>
               <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-                Sales room
+                Sales
               </p>
               <h1
                 className={`${displayFont} mt-3 mb-0 max-w-[880px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
               >
-                Follow revenue from customer commitment to collected cash.
+                Sales overview
               </h1>
+              <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+                Follow your orders, invoices and customer payments in one place.
+              </p>
             </div>
             <Link
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_16%)]"
@@ -138,15 +137,19 @@ export default function SalesPage() {
                   </p>
                   <MetricSymbol danger={danger} Icon={Icon} />
                 </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                    !data
+                      ? "text-[var(--muted)]"
+                      : danger
+                        ? "text-[var(--amber)]"
+                        : "text-[#15934a]"
                   }`}
                 >
-                  {note}
+                  {data ? note : "Available once your sales are loaded"}
                 </p>
               </article>
             ))}
@@ -157,29 +160,31 @@ export default function SalesPage() {
           <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
-                Cash conversion
+                Invoice payments
               </h2>
               <p className="mt-1 mb-0 text-sm text-[rgb(255_246_223_/_70%)]">
                 Invoice value compared with received payments.
               </p>
             </div>
             <span className="whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold leading-none">
-              {view.conversionRate}
+              {data ? view.conversionRate : "—"}
             </span>
           </div>
           <div className="grid gap-4">
             {view.cashBars.map((bar) => (
               <div className="grid gap-2" key={bar.label}>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-[rgb(255_246_223_/_72%)]">{bar.label}</span>
-                  <strong className="min-w-0 max-w-[150px] truncate text-right tabular-nums">
-                    {bar.value}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-[rgb(255_246_223_/_72%)]">
+                    {bar.label}
+                  </span>
+                  <strong className="min-w-0 max-w-full break-all text-right tabular-nums">
+                    {data ? bar.value : "—"}
                   </strong>
                 </div>
                 <span className="h-2 rounded-full bg-white/12">
                   <span
                     className="block h-2 rounded-full bg-[#8ee79d]"
-                    style={{ width: `${bar.weight}%` }}
+                    style={{ width: `${data ? bar.weight : 0}%` }}
                   />
                 </span>
               </div>
@@ -192,10 +197,10 @@ export default function SalesPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Customer concentration
+              Outstanding by customer
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              Top open value
+              Largest balances
             </span>
           </div>
 
@@ -225,7 +230,13 @@ export default function SalesPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Customer exposure appears after posted invoices have balances." />
+            <EmptyState
+              message={
+                data
+                  ? "No unpaid customer invoices right now. Balances will appear here when an invoice has an amount due."
+                  : "Customer balances will appear here when your sales are available."
+              }
+            />
           )}
         </article>
 
@@ -233,10 +244,10 @@ export default function SalesPage() {
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Invoice desk
+                Customer invoices
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Posted documents, open balances, and what needs payment follow-up.
+                Track issued invoices, unpaid balances and payment follow-up.
               </p>
             </div>
             <Link
@@ -266,26 +277,44 @@ export default function SalesPage() {
                     <strong className="block font-semibold">
                       {invoice.customer}
                     </strong>
-                    <span className="text-[var(--muted)]">{invoice.detail}</span>
+                    <span className="text-[var(--muted)]">
+                      {invoice.detail}
+                    </span>
                   </div>
                   <strong>{invoice.outstanding}</strong>
                 </Link>
               ))}
             </div>
           ) : (
-            <EmptyState message="Invoices will appear here once dispatches are billed." />
+            <EmptyState
+              message={
+                data
+                  ? "No invoices yet. Invoices appear here after you bill a customer’s dispatch."
+                  : "Your invoices will appear here when your sales are available."
+              }
+            />
           )}
         </article>
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[1120px]:grid-cols-1">
         <WorkPanel
-          empty="No fulfilment exceptions need sales attention."
+          available={data !== null}
+          empty={
+            data
+              ? "You’re all caught up. No sales tasks need your attention."
+              : "Your sales tasks aren’t available yet."
+          }
           rows={view.work}
-          title="Sales work to unblock"
+          title="Needs your attention"
         />
         <WorkPanel
-          empty="Returns and credit notes will appear after customer returns are recorded."
+          available={data !== null}
+          empty={
+            data
+              ? "No returns or credit notes yet. They’ll appear here when a customer return is recorded."
+              : "Returns and credits will appear when your sales are available."
+          }
           rows={view.returnRows}
           title="Returns and credits"
         />
@@ -307,20 +336,20 @@ function buildSalesView(data: SalesData | null) {
       {
         label: "Invoiced",
         value: formatCompactMoney(invoiced, currency),
-        weight: Math.max(6, Math.round((invoiced / maxCash) * 100)),
+        weight: Math.round((invoiced / maxCash) * 100),
       },
       {
-        label: "Collected",
+        label: "Payments received",
         value: formatCompactMoney(paid, currency),
-        weight: Math.max(6, Math.round((paid / maxCash) * 100)),
+        weight: Math.round((paid / maxCash) * 100),
       },
       {
         label: "Still open",
         value: formatCompactMoney(outstanding, currency),
-        weight: Math.max(6, Math.round((outstanding / maxCash) * 100)),
+        weight: Math.round((outstanding / maxCash) * 100),
       },
     ],
-    conversionRate: `${conversion}% collected`,
+    conversionRate: `${conversion}% paid`,
     customers: customerExposure(data?.aging.invoices ?? [], currency),
     invoices: (data?.invoices ?? []).slice(0, 7).map((invoice) => ({
       customer: invoice.customer.name,
@@ -342,7 +371,7 @@ function buildSalesView(data: SalesData | null) {
       {
         Icon: ReceiptText,
         danger: false,
-        label: "Collected",
+        label: "Payments received",
         note: `${data?.payments.length ?? 0} payments`,
         value: formatCompactMoney(paid, currency),
       },
@@ -417,10 +446,12 @@ function buildSalesView(data: SalesData | null) {
 }
 
 function WorkPanel({
+  available,
   empty,
   rows,
   title,
 }: {
+  available: boolean;
   empty: string;
   rows: Array<{
     amount: string;
@@ -438,7 +469,7 @@ function WorkPanel({
           {title}
         </h2>
         <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-          {rows.length} items
+          {available ? `${rows.length} items` : "—"}
         </span>
       </div>
       {rows.length > 0 ? (
@@ -479,30 +510,26 @@ function WorkPanel({
           })}
         </div>
       ) : (
-        <EmptyState message={empty} />
+        <AppEmptyState
+          title={available ? "No records yet" : "Not available yet"}
+          message={empty}
+        />
       )}
     </article>
   );
 }
 
 async function loadSalesData(accessToken: string): Promise<SalesData> {
-  const [
-    summary,
-    exceptions,
-    aging,
-    invoices,
-    payments,
-    returns,
-    creditNotes,
-  ] = await Promise.all([
-    ordraApi.salesControlSummary(accessToken),
-    ordraApi.salesFulfilmentExceptions(accessToken),
-    ordraApi.salesReceivablesAging(accessToken),
-    ordraApi.salesInvoices(accessToken),
-    ordraApi.salesPayments(accessToken),
-    ordraApi.salesReturns(accessToken),
-    ordraApi.salesCreditNotes(accessToken),
-  ]);
+  const [summary, exceptions, aging, invoices, payments, returns, creditNotes] =
+    await Promise.all([
+      ordraApi.salesControlSummary(accessToken),
+      ordraApi.salesFulfilmentExceptions(accessToken),
+      ordraApi.salesReceivablesAging(accessToken),
+      ordraApi.salesInvoices(accessToken),
+      ordraApi.salesPayments(accessToken),
+      ordraApi.salesReturns(accessToken),
+      ordraApi.salesCreditNotes(accessToken),
+    ]);
 
   return {
     aging,

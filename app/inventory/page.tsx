@@ -252,16 +252,23 @@ export default function InventoryPage() {
   );
 
   async function refreshInventory(accessToken: string) {
-    const [context, availability, reservations, transfers, counts, products, structure] =
-      await Promise.all([
-        ordraApi.me(accessToken),
-        ordraApi.inventoryAvailability(accessToken),
-        ordraApi.inventoryReservations(accessToken),
-        ordraApi.inventoryTransfers(accessToken),
-        ordraApi.inventoryCounts(accessToken),
-        ordraApi.masterDataProducts(accessToken),
-        ordraApi.tenantStructure(accessToken),
-      ]);
+    const [
+      context,
+      availability,
+      reservations,
+      transfers,
+      counts,
+      products,
+      structure,
+    ] = await Promise.all([
+      ordraApi.me(accessToken),
+      ordraApi.inventoryAvailability(accessToken),
+      ordraApi.inventoryReservations(accessToken),
+      ordraApi.inventoryTransfers(accessToken),
+      ordraApi.inventoryCounts(accessToken),
+      ordraApi.masterDataProducts(accessToken),
+      ordraApi.tenantStructure(accessToken),
+    ]);
 
     setData({
       availability,
@@ -284,7 +291,9 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to post stock adjustments.");
+      setMessage(
+        "Your role doesn’t allow you to post stock adjustments. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -336,7 +345,9 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to create stock transfers.");
+      setMessage(
+        "Your role doesn’t allow you to create stock transfers. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -385,7 +396,9 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to dispatch or receive transfers.");
+      setMessage(
+        "Your role doesn’t allow you to dispatch or receive transfers. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -394,10 +407,12 @@ export default function InventoryPage() {
         confirmLabel: action === "dispatch" ? "Dispatch" : "Receive",
         description:
           action === "dispatch"
-            ? "Stock will leave the source warehouse and wait for receiving."
-            : "Stock will enter the destination warehouse and update availability.",
+            ? "Stock will leave the source warehouse. It becomes available at the destination after the receiving team confirms receipt."
+            : "Confirming receipt adds the stock to the destination warehouse.",
         title:
-          action === "dispatch" ? "Dispatch stock transfer" : "Receive stock transfer",
+          action === "dispatch"
+            ? "Dispatch stock transfer"
+            : "Receive stock transfer",
       }))
     ) {
       return;
@@ -438,7 +453,9 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to open stock counts.");
+      setMessage(
+        "Your role doesn’t allow you to open stock counts. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -481,12 +498,16 @@ export default function InventoryPage() {
     }
 
     if (!selectedLine || !("countId" in selectedLine)) {
-      setMessage("Choose an open count line before recording quantity.");
+      setMessage(
+        "Choose a product from an open stock count before entering the quantity.",
+      );
       return;
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to record count lines.");
+      setMessage(
+        "Your role doesn’t allow you to record count lines. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -511,9 +532,14 @@ export default function InventoryPage() {
         physicalQty: "",
         reason: "",
       }));
-      setMessage("Physical quantity recorded.");
+      setMessage("Counted quantity saved.");
     } catch (error) {
-      setMessage(errorMessage(error, "Count line could not be recorded."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t save the counted quantity. Please try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -529,7 +555,9 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to submit or post stock counts.");
+      setMessage(
+        "Your role doesn’t allow you to submit or post stock counts. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -538,8 +566,8 @@ export default function InventoryPage() {
         confirmLabel: action === "submit" ? "Submit count" : "Post count",
         description:
           action === "submit"
-            ? "The count will move to review before final posting."
-            : "Count variances will update inventory balances.",
+            ? "The count will be sent for review. Stock quantities will not change until it is posted."
+            : "Recorded stock will be updated to match the quantities counted.",
         title: action === "submit" ? "Submit stock count" : "Post stock count",
       }))
     ) {
@@ -579,21 +607,23 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to manage quarantine stock.");
+      setMessage(
+        "Your role doesn’t allow you to manage quarantine stock. Ask your workspace administrator for access.",
+      );
       return;
     }
 
     if (
       !(await confirm({
-        confirmLabel: action === "quarantine" ? "Quarantine" : "Release",
+        confirmLabel: action === "quarantine" ? "Put on hold" : "Release stock",
         description:
           action === "quarantine"
             ? "This quantity will no longer be available to sell."
             : "This quantity will return to available stock.",
         title:
           action === "quarantine"
-            ? "Move stock into quarantine"
-            : "Release quarantined stock",
+            ? "Put stock on hold"
+            : "Release stock from hold",
       }))
     ) {
       return;
@@ -644,7 +674,7 @@ export default function InventoryPage() {
     return (
       <AppShell active="inventory">
         {confirmationDialog}
-        <WorkspaceLoadingState label="Loading inventory controls" />
+        <WorkspaceLoadingState label="Loading your inventory" />
       </AppShell>
     );
   }
@@ -653,11 +683,7 @@ export default function InventoryPage() {
     <AppShell active="inventory">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="Inventory data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load warehouse availability and stock controls." />
+        <Notice message="We couldn’t load your inventory. Please refresh the page to try again." />
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
@@ -667,17 +693,20 @@ export default function InventoryPage() {
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Warehouse desk
+              Inventory
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[2.75rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
             >
-              Know what is free, promised, counted, and moving across every
-              location.
+              Inventory overview
             </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+              Track available stock, reservations and movements across your
+              warehouses.
+            </p>
           </div>
           <span className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--muted)]">
-            Live warehouse data
+            {data ? "Warehouse overview" : "Inventory unavailable"}
           </span>
         </div>
 
@@ -691,23 +720,27 @@ export default function InventoryPage() {
               }`}
               key={label}
             >
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="m-0 text-sm font-semibold text-[var(--muted)]">
                     {label}
                   </p>
-                  <strong className="mt-2 block text-[1.85rem] leading-none">
-                    {value}
+                  <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                    {data ? value : "—"}
                   </strong>
                 </div>
                 <MetricSymbol danger={danger} Icon={Icon} />
               </div>
               <p
                 className={`mt-3 mb-0 text-sm font-semibold ${
-                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                  !data
+                    ? "text-[var(--muted)]"
+                    : danger
+                      ? "text-[var(--amber)]"
+                      : "text-[#15934a]"
                 }`}
               >
-                {note}
+                {data ? note : "Available when your inventory is loaded"}
               </p>
             </article>
           ))}
@@ -728,13 +761,15 @@ export default function InventoryPage() {
                 Stock adjustment
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Post found stock, write-offs, and correction movements.
+                Correct recorded stock when items are found, damaged or counted
+                differently. Posting applies the change immediately.
               </p>
             </div>
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageInventory ||
                 !adjustmentForm.productId ||
                 !adjustmentForm.warehouseId ||
@@ -774,7 +809,7 @@ export default function InventoryPage() {
               value={adjustmentForm.warehouseId}
             />
             <FormField
-              label="Qty delta"
+              label="Quantity change"
               onChange={(value) =>
                 setAdjustmentForm((current) => ({
                   ...current,
@@ -810,7 +845,8 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageInventory ||
                 !transferForm.reference.trim() ||
                 !transferForm.productId ||
@@ -846,7 +882,7 @@ export default function InventoryPage() {
               value={transferForm.productId}
             />
             <FormField
-              label="Qty"
+              label="Quantity"
               onChange={(value) =>
                 setTransferForm((current) => ({ ...current, quantity: value }))
               }
@@ -854,7 +890,7 @@ export default function InventoryPage() {
               value={transferForm.quantity}
             />
             <FormSelect
-              label="From"
+              label="Source warehouse"
               onChange={(value) =>
                 setTransferForm((current) => ({
                   ...current,
@@ -865,7 +901,7 @@ export default function InventoryPage() {
               value={transferForm.sourceWarehouseId}
             />
             <FormSelect
-              label="To"
+              label="Destination warehouse"
               onChange={(value) =>
                 setTransferForm((current) => ({
                   ...current,
@@ -894,13 +930,15 @@ export default function InventoryPage() {
                 Stock count
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Open a count, record physical quantity, then submit for posting.
+                Start a stock count, enter what you counted and submit it for
+                review. Posting updates recorded stock to match the count.
               </p>
             </div>
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageInventory ||
                 !stockCountForm.reference.trim() ||
                 !stockCountForm.productId ||
@@ -910,7 +948,9 @@ export default function InventoryPage() {
               type="button"
             >
               <ClipboardList size={16} aria-hidden="true" />
-              {formState === "starting-count" ? "Opening" : "Open count"}
+              {formState === "starting-count"
+                ? "Starting…"
+                : "Start stock count"}
             </button>
           </div>
           <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
@@ -950,7 +990,7 @@ export default function InventoryPage() {
 
           <div className="mt-4 grid grid-cols-2 gap-3 max-[980px]:grid-cols-1">
             <FormSelect
-              label="Open count line"
+              label="Product being counted"
               onChange={(value) =>
                 setStockCountForm((current) => ({
                   ...current,
@@ -961,7 +1001,7 @@ export default function InventoryPage() {
               value={stockCountForm.lineId}
             />
             <FormField
-              label="Physical qty"
+              label="Quantity counted"
               onChange={(value) =>
                 setStockCountForm((current) => ({
                   ...current,
@@ -984,7 +1024,8 @@ export default function InventoryPage() {
             <button
               className="mt-[1.4rem] inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60 max-[980px]:mt-0"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageInventory ||
                 !stockCountForm.lineId ||
                 stockCountForm.physicalQty === "" ||
@@ -993,7 +1034,9 @@ export default function InventoryPage() {
               onClick={recordCountLine}
               type="button"
             >
-              {formState === "recording-count" ? "Recording" : "Record"}
+              {formState === "recording-count"
+                ? "Saving…"
+                : "Save counted quantity"}
             </button>
           </div>
         </article>
@@ -1001,10 +1044,11 @@ export default function InventoryPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Quarantine control
+              Stock on hold
             </h2>
             <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-              Hold damaged, disputed, or inspection stock outside availability.
+              Put damaged items or stock awaiting inspection on hold so it
+              cannot be sold. Release it when it is ready to sell.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-3 max-[640px]:grid-cols-1">
@@ -1031,7 +1075,7 @@ export default function InventoryPage() {
               value={quarantineForm.warehouseId}
             />
             <FormField
-              label="Qty"
+              label="Quantity"
               onChange={(value) =>
                 setQuarantineForm((current) => ({
                   ...current,
@@ -1056,7 +1100,8 @@ export default function InventoryPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageInventory ||
                 !quarantineForm.productId ||
                 !quarantineForm.warehouseId ||
@@ -1065,12 +1110,15 @@ export default function InventoryPage() {
               onClick={() => runQuarantineAction("quarantine")}
               type="button"
             >
-              {formState === "posting-quarantine" ? "Holding" : "Quarantine"}
+              {formState === "posting-quarantine"
+                ? "Putting on hold…"
+                : "Put stock on hold"}
             </button>
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-4 text-sm font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageInventory ||
                 !quarantineForm.productId ||
                 !quarantineForm.warehouseId ||
@@ -1079,7 +1127,9 @@ export default function InventoryPage() {
               onClick={() => runQuarantineAction("release")}
               type="button"
             >
-              {formState === "releasing-quarantine" ? "Releasing" : "Release"}
+              {formState === "releasing-quarantine"
+                ? "Releasing…"
+                : "Release stock"}
             </button>
           </div>
         </article>
@@ -1089,7 +1139,7 @@ export default function InventoryPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Warehouse signal
+              Stock by warehouse
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.warehouseMeta}
@@ -1116,14 +1166,27 @@ export default function InventoryPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-sm">
                     <MiniStat label="On hand" value={warehouse.onHand} />
-                    <MiniStat label="Reserved" value={warehouse.reserved} />
-                    <MiniStat label="Low rows" value={warehouse.lowRows} />
+                    <MiniStat
+                      label="Set aside for orders"
+                      value={warehouse.reserved}
+                    />
+                    <MiniStat
+                      label="Low-stock alerts"
+                      value={warehouse.lowRows}
+                    />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <EmptyState message="Warehouse balances will appear after stock is posted." />
+            <AppEmptyState
+              title={data ? "No stock records yet" : "Not available yet"}
+              message={
+                data
+                  ? "Stock by warehouse will appear after you record a receipt or stock adjustment."
+                  : "Your stock balances will appear here when your inventory is available."
+              }
+            />
           )}
         </article>
 
@@ -1131,7 +1194,7 @@ export default function InventoryPage() {
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Stock ledger
+                Stock balances
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
                 {view.stockMeta}
@@ -1143,7 +1206,7 @@ export default function InventoryPage() {
                 <input
                   className="w-[150px] border-0 bg-transparent p-0 text-sm font-bold text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
                   onChange={(event) => setStockSearch(event.target.value)}
-                  placeholder="Search SKU"
+                  placeholder="Search product code (SKU)"
                   value={stockSearch}
                 />
               </label>
@@ -1182,34 +1245,53 @@ export default function InventoryPage() {
                   </div>
                   <span className="text-[var(--muted)]">{row.location}</span>
                   <MiniStat label="On hand" value={row.onHand} />
-                  <MiniStat label="Reserved" value={row.reserved} />
+                  <MiniStat label="Set aside for orders" value={row.reserved} />
                   <MiniStat label="Available" value={row.available} />
                   <StatusPill state={row.state} />
                 </div>
               ))}
             </div>
           ) : (
-            <EmptyState message="No stock balances have been posted yet." />
+            <AppEmptyState
+              title={data ? "No stock records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No stock quantities have been recorded yet."
+                  : "Your stock balances will appear here when your inventory is available."
+              }
+            />
           )}
         </article>
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.58fr)_minmax(320px,0.42fr)] gap-4 pb-4 max-[1080px]:grid-cols-1">
         <MovementPanel
-          empty="Reservations, transfers, and stock counts will appear here."
+          empty={
+            data
+              ? "Stock set aside for orders, transfers and counts will appear here."
+              : "Your stock activity will appear when your inventory is available."
+          }
           items={view.movements}
-          meta="Backend lists"
+          meta={data ? "Stock activity" : "Not available yet"}
           onTransferAction={runTransferAction}
-          running={(workflow.blocked || formState !== "idle") || !view.canManageInventory}
+          running={
+            workflow.blocked || formState !== "idle" || !view.canManageInventory
+          }
           title="Movement records"
         />
         <MovementPanel
-          empty="Open counts will appear when warehouse teams start counting."
+          empty={
+            data
+              ? "No stock counts to review yet. Start a count to record what is in your warehouse."
+              : "Your stock counts will appear when your inventory is available."
+          }
           items={view.countItems}
           meta={view.countMeta}
           onCountAction={runCountAction}
-          running={(workflow.blocked || formState !== "idle") || !view.canManageInventory}
-          title="Count control"
+          running={
+            workflow.blocked || formState !== "idle" || !view.canManageInventory
+          }
+          title="Stock counts to review"
           warm
         />
       </section>
@@ -1325,7 +1407,12 @@ function MovementPanel({
       </div>
 
       {items.length > 0 ? (
-        <div tabIndex={0} role="region" aria-label={title} className="grid max-h-[640px] gap-4 overflow-y-auto p-1 focus-visible:outline-2">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={title}
+          className="grid max-h-[640px] gap-4 overflow-y-auto p-1 focus-visible:outline-2"
+        >
           {items.map(
             ({
               action,
@@ -1402,6 +1489,15 @@ function EmptyState({ message }: { message: string }) {
   return <AppEmptyState message={message} />;
 }
 
+const fieldHelp: Record<string, string> = {
+  "Quantity change":
+    "Use a positive number to add stock or a negative number to remove it.",
+  "Quantity counted":
+    "Enter the quantity physically counted, including zero if none was found.",
+  Reference: "A code used to identify this transfer or stock count.",
+  Quantity: "Enter the number of units in the product’s stock unit.",
+};
+
 function FormField({
   label,
   onChange,
@@ -1416,6 +1512,11 @@ function FormField({
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {fieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {fieldHelp[label]}
+        </span>
+      )}
       <input
         className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
@@ -1441,6 +1542,11 @@ function FormSelect({
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {fieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {fieldHelp[label]}
+        </span>
+      )}
       <select
         className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
@@ -1509,7 +1615,7 @@ function buildInventoryView(
   return {
     canManageInventory,
     countLineOptions: [
-      { label: "Choose count line", value: "" },
+      { label: "Choose a product to count", value: "" },
       ...activeCounts
         .filter((count) => ["DRAFT", "COUNTING"].includes(count.status))
         .flatMap((count) =>
@@ -1526,11 +1632,14 @@ function buildInventoryView(
           ? ("post" as const)
           : ["DRAFT", "COUNTING"].includes(count.status) &&
               count.lines.length > 0 &&
-              count.lines.every((line) => line.physicalQty !== null && line.physicalQty !== undefined)
+              count.lines.every(
+                (line) =>
+                  line.physicalQty !== null && line.physicalQty !== undefined,
+              )
             ? ("submit" as const)
             : undefined,
       countId: count.id,
-      detail: `${count.warehouse.code} - ${count.lines.length} lines`,
+      detail: `${count.warehouse.code} - ${count.lines.length} products`,
       id: `count-${count.id}`,
       meta: count.reference,
       title: `Count ${humanize(count.status)}`,
@@ -1540,7 +1649,7 @@ function buildInventoryView(
     lanes: [
       {
         count: formatCount(lowRows.length),
-        empty: "No products are below reorder level.",
+        empty: "No products need restocking based on your reorder levels.",
         Icon: ShieldAlert,
         items: lowRows.slice(0, 4).map((row) => ({
           detail: `${row.warehouse.name} - available ${formatQuantity(row.availableQty)}`,
@@ -1553,7 +1662,7 @@ function buildInventoryView(
       },
       {
         count: formatCount(activeReservations.length),
-        empty: "No active reservations are holding stock.",
+        empty: "No stock is currently set aside for orders.",
         Icon: PackageCheck,
         items: activeReservations.slice(0, 4).map((reservation) => ({
           detail: `${reservation.product.sku} at ${reservation.warehouse.code}`,
@@ -1562,11 +1671,11 @@ function buildInventoryView(
           title: humanize(reservation.status),
           tone: "neutral" as const,
         })),
-        title: "Reserved",
+        title: "Stock reserved for orders",
       },
       {
         count: formatCount(openTransfers.length),
-        empty: "No transfers are currently moving.",
+        empty: "No stock transfers are in progress.",
         Icon: Truck,
         items: openTransfers.slice(0, 4).map((transfer) => ({
           detail: `${transfer.sourceWarehouse.code} to ${transfer.destinationWarehouse.code}`,
@@ -1579,10 +1688,10 @@ function buildInventoryView(
       },
       {
         count: formatCount(activeCounts.length),
-        empty: "No counts are waiting for completion.",
+        empty: "No stock counts need completing.",
         Icon: ClipboardList,
         items: activeCounts.slice(0, 4).map((count) => ({
-          detail: `${count.warehouse.code} - ${count.lines.length} counted lines`,
+          detail: `${count.warehouse.code} - ${count.lines.length} products counted`,
           id: `count-lane-${count.id}`,
           meta: count.reference,
           title: humanize(count.status),
@@ -1595,21 +1704,21 @@ function buildInventoryView(
       {
         danger: false,
         Icon: Boxes,
-        label: "Balance rows",
-        note: `${stockProductCount} stocked products`,
+        label: "Stock records",
+        note: `${stockProductCount} products, counted separately by warehouse`,
         value: formatCount(availability.length),
       },
       {
         danger: false,
         Icon: Warehouse,
         label: "Warehouse locations",
-        note: "With posted stock balances",
+        note: "Warehouses with recorded stock",
         value: formatCount(warehouseCount(availability)),
       },
       {
         danger: lowRows.length > 0,
         Icon: ShieldAlert,
-        label: "Low-stock rows",
+        label: "Low-stock alerts",
         note:
           lowRows.length > 0
             ? "Needs replenishment review"
@@ -1619,7 +1728,7 @@ function buildInventoryView(
       {
         danger: false,
         Icon: PackageCheck,
-        label: "Reserved units",
+        label: "Units set aside for orders",
         note: `${activeReservations.length} active reservations`,
         value: formatCount(reservedUnits),
       },
@@ -1651,7 +1760,7 @@ function buildInventoryView(
     warehouseMeta:
       availability.length > 0
         ? `${warehouseCount(availability)} locations`
-        : "No balances",
+        : "No stock records",
     warehouseOptions: [
       { label: "Choose warehouse", value: "" },
       ...(data?.structure.warehouses ?? [])
@@ -1780,11 +1889,14 @@ function buildMovements(
         ? ("post" as const)
         : ["DRAFT", "COUNTING"].includes(count.status) &&
             count.lines.length > 0 &&
-            count.lines.every((line) => line.physicalQty !== null && line.physicalQty !== undefined)
+            count.lines.every(
+              (line) =>
+                line.physicalQty !== null && line.physicalQty !== undefined,
+            )
           ? ("submit" as const)
           : undefined,
     countId: count.id,
-    detail: `${count.warehouse.code} - ${count.lines.length} lines`,
+    detail: `${count.warehouse.code} - ${count.lines.length} products`,
     id: `count-${count.id}`,
     meta: count.reference,
     title: `Count ${humanize(count.status)}`,

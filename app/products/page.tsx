@@ -82,20 +82,25 @@ type PriceListItemForm = {
   unitPrice: string;
 };
 
-type ProductFilter = "all" | "stocked" | "service" | "missing-price" | "inactive";
+type ProductFilter =
+  | "all"
+  | "stocked"
+  | "service"
+  | "missing-price"
+  | "inactive";
 
 const productFilters: Array<{ label: string; value: ProductFilter }> = [
   { label: "All", value: "all" },
-  { label: "Stocked", value: "stocked" },
+  { label: "Stock-tracked", value: "stocked" },
   { label: "Service", value: "service" },
   { label: "Missing price", value: "missing-price" },
   { label: "Inactive", value: "inactive" },
 ];
 
 const productTypeOptions = [
-  { label: "Stocked", value: "STOCKED" },
+  { label: "Stock-tracked", value: "STOCKED" },
   { label: "Service", value: "SERVICE" },
-  { label: "Non-stock", value: "NON_STOCK" },
+  { label: "Not stock-tracked", value: "NON_STOCK" },
 ];
 
 export default function ProductsPage() {
@@ -115,7 +120,9 @@ export default function ProductsPage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">(
+    "warning",
+  );
   const [categoryForm, setCategoryForm] = useState<CategoryForm>({
     code: "",
     name: "",
@@ -126,14 +133,15 @@ export default function ProductsPage() {
     isDefault: false,
     name: "",
   });
-  const [priceListItemForm, setPriceListItemForm] =
-    useState<PriceListItemForm>({
+  const [priceListItemForm, setPriceListItemForm] = useState<PriceListItemForm>(
+    {
       effectiveFrom: new Date().toISOString().slice(0, 10),
       effectiveTo: "",
       priceListId: "",
       productId: "",
       unitPrice: "",
-    });
+    },
+  );
   const [productForm, setProductForm] = useState<ProductForm>({
     baseUnitId: "",
     categoryId: "",
@@ -217,7 +225,7 @@ export default function ProductsPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="products">
-        <WorkspaceLoadingState label="Loading product controls" />
+        <WorkspaceLoadingState label="Loading your products" />
       </AppShell>
     );
   }
@@ -238,7 +246,8 @@ export default function ProductsPage() {
       productType: product.productType as ProductForm["productType"],
       reorderLevel: String(product.reorderLevel ?? 0),
       sellingPrice:
-        product.sellingPriceMinor === null || product.sellingPriceMinor === undefined
+        product.sellingPriceMinor === null ||
+        product.sellingPriceMinor === undefined
           ? ""
           : String(product.sellingPriceMinor / 100),
       sku: product.sku,
@@ -275,7 +284,8 @@ export default function ProductsPage() {
       const body = {
         baseUnitId: productForm.baseUnitId,
         categoryId: productForm.categoryId || undefined,
-        currencyCode: productForm.currencyCode.trim().toUpperCase() || undefined,
+        currencyCode:
+          productForm.currencyCode.trim().toUpperCase() || undefined,
         name: productForm.name.trim(),
         productType: productForm.productType,
         reorderLevel: Number(productForm.reorderLevel || 0),
@@ -308,7 +318,12 @@ export default function ProductsPage() {
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Product could not be saved."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t save this product. Check the details and try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -329,7 +344,10 @@ export default function ProductsPage() {
     setMessageTone("warning");
 
     try {
-      await ordraApi.deactivateMasterDataProduct(session.accessToken, productId);
+      await ordraApi.deactivateMasterDataProduct(
+        session.accessToken,
+        productId,
+      );
       await workflow.refresh(() => refreshProducts(session.accessToken));
       if (editingProductId === productId) {
         cancelEditProduct();
@@ -338,7 +356,12 @@ export default function ProductsPage() {
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Product could not be deactivated."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t deactivate this product. Please try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -366,11 +389,16 @@ export default function ProductsPage() {
       });
       await workflow.refresh(() => refreshProducts(session.accessToken));
       setUnitForm({ baseDimension: "quantity", code: "", name: "" });
-      setMessage("Unit created.");
+      setMessage("Unit of measure added.");
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Unit could not be created."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t add this unit of measure. Please check the details and try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -401,7 +429,12 @@ export default function ProductsPage() {
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Product category could not be created."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t add this category. Check its name and code, then try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -426,7 +459,8 @@ export default function ProductsPage() {
         session.accessToken,
         {
           code: priceListForm.code.trim().toUpperCase(),
-          currencyCode: priceListForm.currencyCode.trim().toUpperCase() || undefined,
+          currencyCode:
+            priceListForm.currencyCode.trim().toUpperCase() || undefined,
           isDefault: priceListForm.isDefault,
           name: priceListForm.name.trim(),
         },
@@ -446,7 +480,12 @@ export default function ProductsPage() {
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Price list could not be created."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t create this price list. Check the details and try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -483,11 +522,16 @@ export default function ProductsPage() {
         effectiveTo: "",
         unitPrice: "",
       }));
-      setMessage("Price list item added.");
+      setMessage("Product price added to the price list.");
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Price list item could not be added."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t add this product price. Please check the details and try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -497,11 +541,7 @@ export default function ProductsPage() {
   return (
     <AppShell active="products">
       {loadState === "error" ? (
-        <Notice message="Product master data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load products, stock availability, tax codes, and product readiness." />
+        <Notice message="We couldn’t load your products. Please refresh the page to try again." />
       ) : null}
 
       {message ? <AppNotice message={message} tone={messageTone} /> : null}
@@ -512,10 +552,10 @@ export default function ProductsPage() {
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Readiness register
+                Product setup checks
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                What needs cleanup before products are trusted in operations.
+                Check for missing details before using products in orders.
               </p>
             </div>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
@@ -547,13 +587,16 @@ export default function ProductsPage() {
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Product master
+              Products
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[850px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
             >
-              Keep every SKU ready for stock, pricing, tax, and fulfilment.
+              Products
             </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+              Manage your product list, selling prices and stock settings.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
@@ -572,15 +615,15 @@ export default function ProductsPage() {
                   </p>
                   <MetricSymbol danger={danger} Icon={Icon} />
                 </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
                     danger ? "text-[var(--amber)]" : "text-[#15934a]"
                   }`}
                 >
-                  {note}
+                  {data ? note : "Available when your products are loaded"}
                 </p>
               </article>
             ))}
@@ -592,7 +635,7 @@ export default function ProductsPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Category spread
+              Products by category
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.categoryRows.length} groups
@@ -613,7 +656,9 @@ export default function ProductsPage() {
                         {category.active} active / {category.total} total
                       </span>
                     </div>
-                    <strong className="text-sm">{category.stocked} stocked</strong>
+                    <strong className="text-sm">
+                      {category.stocked} stocked
+                    </strong>
                   </div>
                   <span className="block h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
                     <span
@@ -625,7 +670,14 @@ export default function ProductsPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Product categories will appear once products are created." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "Product categories will appear once products are created."
+                  : "Your products will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
 
@@ -636,7 +688,8 @@ export default function ProductsPage() {
                 {editingProductId ? "Edit product" : "Create product"}
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Keep SKU details aligned with inventory, sales, and purchasing.
+                Add the product details your sales, purchasing and warehouse
+                teams use.
               </p>
             </div>
             <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
@@ -652,7 +705,8 @@ export default function ProductsPage() {
               <button
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  workflow.blocked || formState !== "idle" ||
+                  workflow.blocked ||
+                  formState !== "idle" ||
                   !productForm.sku.trim() ||
                   !productForm.name.trim() ||
                   !productForm.baseUnitId
@@ -665,14 +719,14 @@ export default function ProductsPage() {
                   ? "Saving"
                   : editingProductId
                     ? "Save changes"
-                    : "Create SKU"}
+                    : "Create product"}
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 max-[980px]:grid-cols-2 max-[620px]:grid-cols-1">
             <FormField
-              label="SKU"
+              label="Product code (SKU)"
               onChange={(value) =>
                 setProductForm((current) => ({ ...current, sku: value }))
               }
@@ -697,7 +751,7 @@ export default function ProductsPage() {
               value={productForm.productType}
             />
             <FormSelect
-              label="Base unit"
+              label="Stock unit"
               onChange={(value) =>
                 setProductForm((current) => ({ ...current, baseUnitId: value }))
               }
@@ -726,7 +780,10 @@ export default function ProductsPage() {
             <FormField
               label="Currency"
               onChange={(value) =>
-                setProductForm((current) => ({ ...current, currencyCode: value }))
+                setProductForm((current) => ({
+                  ...current,
+                  currencyCode: value,
+                }))
               }
               value={productForm.currencyCode}
             />
@@ -756,10 +813,10 @@ export default function ProductsPage() {
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Product register
+                Product list
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                SKU, unit, category, price, and operating status from the backend.
+                Find products by code, category, price and availability.
               </p>
             </div>
             <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
@@ -773,7 +830,7 @@ export default function ProductsPage() {
               <input
                 className="min-w-0 bg-transparent text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
                 onChange={(event) => setProductQuery(event.target.value)}
-                placeholder="Search SKU, product, category, or unit"
+                placeholder="Search product code, name, category or unit"
                 type="search"
                 value={productQuery}
               />
@@ -808,8 +865,12 @@ export default function ProductsPage() {
                     <span className="text-[var(--muted)]">{product.type}</span>
                   </div>
                   <div>
-                    <strong className="block font-semibold">{product.name}</strong>
-                    <span className="text-[var(--muted)]">{product.category}</span>
+                    <strong className="block font-semibold">
+                      {product.name}
+                    </strong>
+                    <span className="text-[var(--muted)]">
+                      {product.category}
+                    </span>
                   </div>
                   <span className="font-semibold">{product.unit}</span>
                   <span className="font-semibold">{product.price}</span>
@@ -838,7 +899,14 @@ export default function ProductsPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Products will appear after the product master is configured." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No products yet. Add your first product to start managing stock and sales."
+                  : "Your products will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
       </section>
@@ -848,10 +916,10 @@ export default function ProductsPage() {
           <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Product controls
+                Product settings
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Set up the vocabulary and pricing rules products depend on.
+                Manage units of measure, product categories and price lists.
               </p>
             </div>
             <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
@@ -867,7 +935,7 @@ export default function ProductsPage() {
           <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.15fr)] gap-4 max-[1180px]:grid-cols-1">
             <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
               <div>
-                <strong className="block">Foundation</strong>
+                <strong className="block">Units and categories</strong>
                 <span className="text-sm text-[var(--muted)]">
                   Units and categories used by product records.
                 </span>
@@ -890,7 +958,7 @@ export default function ProductsPage() {
                     value={unitForm.name}
                   />
                   <FormField
-                    label="Dimension"
+                    label="Measurement type (optional)"
                     onChange={(value) =>
                       setUnitForm((current) => ({
                         ...current,
@@ -902,7 +970,8 @@ export default function ProductsPage() {
                   <button
                     className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={
-                      workflow.blocked || formState !== "idle" ||
+                      workflow.blocked ||
+                      formState !== "idle" ||
                       !unitForm.code.trim() ||
                       !unitForm.name.trim()
                     }
@@ -936,11 +1005,17 @@ export default function ProductsPage() {
                   />
                   <button
                     className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={workflow.blocked || formState !== "idle" || !categoryForm.name.trim()}
+                    disabled={
+                      workflow.blocked ||
+                      formState !== "idle" ||
+                      !categoryForm.name.trim()
+                    }
                     onClick={createCategory}
                     type="button"
                   >
-                    {formState === "creating-category" ? "Adding" : "Add category"}
+                    {formState === "creating-category"
+                      ? "Adding"
+                      : "Add category"}
                   </button>
                 </div>
               </div>
@@ -950,7 +1025,8 @@ export default function ProductsPage() {
               <div>
                 <strong className="block">Price list</strong>
                 <span className="text-sm text-[var(--muted)]">
-                  Create the pricing book a team sells from.
+                  Create a named price list for the prices your team uses when
+                  selling.
                 </span>
               </div>
 
@@ -1000,13 +1076,14 @@ export default function ProductsPage() {
                       }
                       type="checkbox"
                     />
-                    Default list
+                    Use as the default price list
                   </label>
                 </div>
                 <button
                   className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={
-                    workflow.blocked || formState !== "idle" ||
+                    workflow.blocked ||
+                    formState !== "idle" ||
                     !priceListForm.code.trim() ||
                     !priceListForm.name.trim()
                   }
@@ -1022,9 +1099,10 @@ export default function ProductsPage() {
 
             <div className="grid min-w-0 content-start gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
               <div>
-                <strong className="block">Price assignment</strong>
+                <strong className="block">Add a product price</strong>
                 <span className="text-sm text-[var(--muted)]">
-                  Add the product price that applies from a date.
+                  Choose a product and price list, then set its price and the
+                  dates it applies.
                 </span>
               </div>
 
@@ -1066,7 +1144,7 @@ export default function ProductsPage() {
                     value={priceListItemForm.unitPrice}
                   />
                   <FormField
-                    label="Effective from"
+                    label="Start date"
                     onChange={(value) =>
                       setPriceListItemForm((current) => ({
                         ...current,
@@ -1077,7 +1155,7 @@ export default function ProductsPage() {
                     value={priceListItemForm.effectiveFrom}
                   />
                   <FormField
-                    label="Effective to"
+                    label="End date (optional)"
                     onChange={(value) =>
                       setPriceListItemForm((current) => ({
                         ...current,
@@ -1091,7 +1169,8 @@ export default function ProductsPage() {
                 <button
                   className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={
-                    workflow.blocked || formState !== "idle" ||
+                    workflow.blocked ||
+                    formState !== "idle" ||
                     !priceListItemForm.priceListId ||
                     !priceListItemForm.productId ||
                     Number(priceListItemForm.unitPrice) < 0 ||
@@ -1127,10 +1206,12 @@ export default function ProductsPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Stock-sensitive SKUs
+              Products running low
             </h2>
             <span className="rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber)]">
-              {view.lowStockRows.length} watch
+              {data
+                ? `${view.lowStockRows.length} low-stock alerts`
+                : "Not available yet"}
             </span>
           </div>
 
@@ -1147,13 +1228,20 @@ export default function ProductsPage() {
                   </div>
                   <span className="text-[var(--muted)]">{row.warehouse}</span>
                   <MiniStat label="Available" value={row.available} />
-                  <MiniStat label="Reserved" value={row.reserved} />
-                  <MiniStat label="Reorder" value={row.reorder} />
+                  <MiniStat label="Set aside for orders" value={row.reserved} />
+                  <MiniStat label="Reorder level" value={row.reorder} />
                 </div>
               ))}
             </div>
           ) : (
-            <EmptyState message="Low stock signals will appear when availability falls below reorder level." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "Products appear here when available stock falls below the reorder level you set."
+                  : "Your products will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
       </section>
@@ -1169,22 +1257,29 @@ function buildProductsView(
   const products = data?.products ?? [];
   const availability = data?.availability ?? [];
   const activeProducts = products.filter((product) => product.isActive);
-  const stockedProducts = products.filter((product) => product.productType === "STOCKED");
+  const stockedProducts = products.filter(
+    (product) => product.productType === "STOCKED",
+  );
   const productsWithoutPrice = products.filter(
     (product) => (product.sellingPriceMinor ?? 0) <= 0,
   );
-  const productsWithoutCategory = products.filter((product) => !product.category);
+  const productsWithoutCategory = products.filter(
+    (product) => !product.category,
+  );
   const productsWithUnit = products.filter((product) => product.baseUnit);
   const currency = products[0]?.currencyCode ?? "USD";
   const readyCount = products.filter(
     (product) =>
       product.isActive &&
       product.baseUnit &&
-      (product.productType !== "STOCKED" || Number(product.reorderLevel) >= 0) &&
+      (product.productType !== "STOCKED" ||
+        Number(product.reorderLevel) >= 0) &&
       (product.sellingPriceMinor ?? 0) > 0,
   ).length;
   const readyPercent =
-    products.length > 0 ? `${Math.round((readyCount / products.length) * 100)}% ready` : "No SKUs";
+    products.length > 0
+      ? `${Math.round((readyCount / products.length) * 100)}% ready`
+      : "No products";
   const stockStateByProduct = stockStates(availability);
   const filteredProducts = filterProducts(
     products,
@@ -1194,7 +1289,9 @@ function buildProductsView(
   );
 
   return {
-    activeTaxCodes: String((data?.taxCodes ?? []).filter((tax) => tax.isActive).length),
+    activeTaxCodes: String(
+      (data?.taxCodes ?? []).filter((tax) => tax.isActive).length,
+    ),
     categoryOptions: [
       { label: "No category", value: "" },
       ...(data?.categories ?? [])
@@ -1212,16 +1309,18 @@ function buildProductsView(
       {
         Icon: Tags,
         danger: products.length === 0,
-        label: "Product master",
+        label: "Products",
         note: `${activeProducts.length} active`,
         value: String(products.length),
       },
       {
         Icon: Boxes,
         danger: false,
-        label: "Stocked SKUs",
+        label: "Stock-tracked products",
         note: `${data?.usage.masterData.serviceProducts ?? 0} services`,
-        value: String(data?.usage.masterData.stockedProducts ?? stockedProducts.length),
+        value: String(
+          data?.usage.masterData.stockedProducts ?? stockedProducts.length,
+        ),
       },
       {
         Icon: BadgeDollarSign,
@@ -1234,7 +1333,7 @@ function buildProductsView(
         Icon: Layers3,
         danger: productsWithoutCategory.length > 0,
         label: "Uncategorized",
-        note: "Weak reporting signal",
+        note: "Add a category to group products in reports",
         value: String(productsWithoutCategory.length),
       },
     ] satisfies Array<{
@@ -1249,7 +1348,8 @@ function buildProductsView(
       id: product.id,
       name: product.name,
       price:
-        product.sellingPriceMinor === null || product.sellingPriceMinor === undefined
+        product.sellingPriceMinor === null ||
+        product.sellingPriceMinor === undefined
           ? "-"
           : formatMoney(product.sellingPriceMinor, product.currencyCode),
       raw: product,
@@ -1279,9 +1379,12 @@ function buildProductsView(
     readiness: [
       {
         Icon: CheckCircle2,
-        detail: `${readyCount} of ${products.length} products pass base checks`,
-        label: "Ready for operations",
-        state: readyCount === products.length && products.length > 0 ? "Clear" : "Review",
+        detail: `${readyCount} of ${products.length} products have the required details`,
+        label: "Complete product details",
+        state:
+          readyCount === products.length && products.length > 0
+            ? "Clear"
+            : "Review",
       },
       {
         Icon: BadgeDollarSign,
@@ -1291,14 +1394,17 @@ function buildProductsView(
       },
       {
         Icon: Ruler,
-        detail: `${productsWithUnit.length} products have a base unit`,
-        label: "Unit control",
-        state: productsWithUnit.length === products.length && products.length > 0 ? "Clear" : "Review",
+        detail: `${productsWithUnit.length} products have a stock unit`,
+        label: "Units of measure",
+        state:
+          productsWithUnit.length === products.length && products.length > 0
+            ? "Clear"
+            : "Review",
       },
       {
         Icon: PackageSearch,
-        detail: `${availability.length} warehouse balance rows available`,
-        label: "Inventory signal",
+        detail: `${availability.length} stock records across warehouses`,
+        label: "Stock availability",
         state: availability.length > 0 ? "Live" : "Waiting",
       },
     ],
@@ -1314,16 +1420,23 @@ function buildProductsView(
 }
 
 async function loadProductsData(accessToken: string): Promise<ProductsData> {
-  const [products, availability, taxCodes, usage, units, categories, priceLists] =
-    await Promise.all([
-      ordraApi.masterDataProducts(accessToken),
-      ordraApi.inventoryAvailability(accessToken),
-      ordraApi.masterDataTaxCodes(accessToken),
-      ordraApi.usageSummary(accessToken),
-      ordraApi.masterDataUnits(accessToken),
-      ordraApi.masterDataProductCategories(accessToken),
-      ordraApi.masterDataPriceLists(accessToken),
-    ]);
+  const [
+    products,
+    availability,
+    taxCodes,
+    usage,
+    units,
+    categories,
+    priceLists,
+  ] = await Promise.all([
+    ordraApi.masterDataProducts(accessToken),
+    ordraApi.inventoryAvailability(accessToken),
+    ordraApi.masterDataTaxCodes(accessToken),
+    ordraApi.usageSummary(accessToken),
+    ordraApi.masterDataUnits(accessToken),
+    ordraApi.masterDataProductCategories(accessToken),
+    ordraApi.masterDataPriceLists(accessToken),
+  ]);
 
   return {
     availability,
@@ -1415,7 +1528,7 @@ function productState(
     return "Service";
   }
 
-  return stockStateByProduct.get(product.id) ?? "No balance";
+  return stockStateByProduct.get(product.id) ?? "No stock recorded";
 }
 
 function categoryRows(products: MasterDataProduct[]) {
@@ -1475,36 +1588,56 @@ function unitRows(
     unitCounts.set(unit, (unitCounts.get(unit) ?? 0) + 1);
   });
 
-  const topUnit = Array.from(unitCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+  const topUnit = Array.from(unitCounts.entries()).sort(
+    (a, b) => b[1] - a[1],
+  )[0];
   const averagePrice =
     products.length > 0
-      ? products.reduce((total, product) => total + (product.sellingPriceMinor ?? 0), 0) /
-        products.length
+      ? products.reduce(
+          (total, product) => total + (product.sellingPriceMinor ?? 0),
+          0,
+        ) / products.length
       : 0;
 
   return [
     {
-      detail: "Most common base unit",
+      detail: "Most-used stock unit",
       label: topUnit?.[0] ?? "No unit",
       value: topUnit ? String(topUnit[1]) : "0",
     },
     {
       detail: "Average selling price across products",
-      label: "Price baseline",
+      label: "Average selling price",
       value: formatMoney(averagePrice, currency),
     },
     {
       detail: "Products marked inactive stay out of workflows",
-      label: "Inactive SKUs",
+      label: "Inactive products",
       value: String(products.filter((product) => !product.isActive).length),
     },
     {
-      detail: "Active tenant tax codes available for sales and finance",
+      detail: "Active tax codes for sales and accounting",
       label: "Tax codes",
       value: String(taxCodes.filter((tax) => tax.isActive).length),
     },
   ];
 }
+
+const fieldHelp: Record<string, string> = {
+  "Product code (SKU)":
+    "A unique code your team uses to identify this product.",
+  "Stock unit":
+    "The unit used to record stock, such as pieces, cartons or kilograms.",
+  "Reorder level":
+    "Show a low-stock alert when available stock reaches or falls below this quantity.",
+  "Measurement type (optional)": "For example, count, weight or length.",
+  "Unit code": "A short identifier, such as PCS or KG.",
+  "Unit name": "The full name, such as Pieces or Kilograms.",
+  "Selling price": "The price for one product unit in the selected currency.",
+  "Start date": "The date this product price starts to apply.",
+  "End date (optional)":
+    "The last date this price applies. Leave blank if there is no end date.",
+};
 
 function FormField({
   label,
@@ -1520,6 +1653,11 @@ function FormField({
   return (
     <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {fieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {fieldHelp[label]}
+        </span>
+      )}
       <input
         className="min-h-10 w-full min-w-0 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         min={type === "number" ? 0 : undefined}
@@ -1545,6 +1683,11 @@ function FormSelect({
   return (
     <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {fieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {fieldHelp[label]}
+        </span>
+      )}
       <select
         className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
@@ -1563,7 +1706,9 @@ function FormSelect({
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[10px] bg-[rgb(16_20_15_/_4%)] p-3">
-      <span className="block text-xs font-bold text-[var(--muted)]">{label}</span>
+      <span className="block text-xs font-bold text-[var(--muted)]">
+        {label}
+      </span>
       <strong className="mt-1 block">{value}</strong>
     </div>
   );
@@ -1579,10 +1724,6 @@ function errorMessage(error: unknown, fallback: string) {
 
 function Notice({ message }: { message: string }) {
   return <AppNotice message={message} />;
-}
-
-function EmptyState({ message }: { message: string }) {
-  return <AppEmptyState message={message} />;
 }
 
 function StatusPill({ state }: { state: string }) {

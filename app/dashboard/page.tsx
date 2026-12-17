@@ -164,7 +164,7 @@ export default function DashboardPage() {
             {data
               ? view.setupComplete
                 ? "Workspace ready"
-                : "Let’s get your workspace ready"
+                : "Your business at a glance"
               : "Your workspace"}
           </h1>
           <p className="mt-2 mb-0 max-w-[640px] text-[1.32rem] leading-[1.35] text-[var(--muted)] max-[760px]:text-[1.08rem]">
@@ -528,7 +528,7 @@ function buildDashboardView(data: DashboardData | null) {
         ? "Your business, your team and the work ahead — all in one place."
         : completedChecklistItems === checklist.length
           ? "Follow the work happening across your business."
-          : "Finish setting up your workspace and pick up the next task.",
+          : "Keep track of sales, stock, payments and tasks that need your attention.",
     teamLabel: teamCount === 1 ? "1 team member" : `${teamCount} team members`,
     tenantName,
     workflow: [

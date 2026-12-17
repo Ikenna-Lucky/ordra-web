@@ -238,7 +238,7 @@ function ProductWindow({ view = 0, title }: { view?: number; title?: string }) {
 function DashboardImage() {
   return (
     <Image
-      src="/landing/ordra-dashboard-capture.jpg"
+      src="/landing/ordra-workspace-dashboard.png"
       alt="Actual Ordra dashboard showing workspace setup, stock-to-cash workflow and operating metrics in its current empty state"
       width={1440}
       height={1050}

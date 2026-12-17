@@ -16,7 +16,7 @@ export function EntryFrame({
     <main className={`${s.entry} ${s.workspaceEntry}`}>
       <section className={s.workspaceBrand}>
         <Image
-          src="/landing/ordra-first-day-workspace.webp"
+          src="/landing/ordra-workspace-dashboard.png"
           alt="Ordra workspace overview"
           fill
           priority

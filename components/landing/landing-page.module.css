@@ -2126,5 +2126,32 @@
   color: var(--body);
   font: inherit;
   font-size: 14px;
-  cursor: not-allowed;
+  cursor: pointer;
+  text-decoration: none;
+}
+.demoButton:hover {
+  color: var(--green);
+}
+.demoButton:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.productTour { max-width: 1200px; margin: 0 auto; padding: 96px 32px; text-align: center; scroll-margin-top: 40px; }
+.productTour .walkthroughLabel { justify-content: center; color: var(--green); }
+.productTour h2 { font-size: clamp(30px,4vw,48px); font-weight: 450; margin: 20px 0 16px; }
+.productTour > p { line-height: 1.7; }
+.tourFrame {
+  margin-top: 40px;
+  padding: 8px;
+  border: 1px solid rgb(8 30 22 / 14%);
+  border-radius: 22px;
+  background: #f5f5ed;
+  box-shadow: 0 20px 56px rgb(8 30 22 / 9%), inset 0 1px 0 #fff;
+}
+.tourVideo { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 14px; background: #081e16; }
+@media(max-width:600px) {
+  .productTour { padding: 64px 20px; }
+  .tourFrame { padding: 4px; border-radius: 13px; }
+  .tourVideo { border-radius: 8px; }
 }

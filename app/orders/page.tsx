@@ -41,7 +41,13 @@ type OrdersData = {
   summary: SalesControlSummary;
 };
 
-type RailFilter = "all" | "approve" | "reserve" | "dispatch" | "invoice" | "payment";
+type RailFilter =
+  | "all"
+  | "approve"
+  | "reserve"
+  | "dispatch"
+  | "invoice"
+  | "payment";
 
 export default function OrdersPage() {
   const [data, setData] = useState<OrdersData | null>(null);
@@ -106,24 +112,23 @@ export default function OrdersPage() {
   return (
     <AppShell active="orders">
       {loadState === "error" ? (
-        <Notice message="Sales order data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load order, invoice, and payment data." />
+        <Notice message="We couldn’t load your sales orders. Please refresh the page to try again." />
       ) : null}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Order control tower
+              Sales
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[2.75rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
             >
-              Watch every customer promise move from approval to cash.
+              Sales orders
             </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+              Track orders from approval through dispatch and payment.
+            </p>
           </div>
           <Link
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white no-underline shadow-[0_14px_35px_rgb(0_87_67_/_16%)]"
@@ -144,23 +149,27 @@ export default function OrdersPage() {
               }`}
               key={label}
             >
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="m-0 text-sm font-semibold text-[var(--muted)]">
                     {label}
                   </p>
-                  <strong className="mt-2 block text-[1.85rem] leading-none">
-                    {value}
+                  <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                    {data ? value : "—"}
                   </strong>
                 </div>
                 <MetricSymbol danger={danger} Icon={Icon} />
               </div>
               <p
                 className={`mt-3 mb-0 text-sm font-semibold ${
-                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                  !data
+                    ? "text-[var(--muted)]"
+                    : danger
+                      ? "text-[var(--amber)]"
+                      : "text-[#15934a]"
                 }`}
               >
-                {note}
+                {data ? note : "Available when your workspace is connected"}
               </p>
             </article>
           ))}
@@ -179,42 +188,44 @@ export default function OrdersPage() {
           </div>
 
           <div className="grid gap-2">
-            {view.queueTabs.map(({ count, detail, filter, Icon, title, tone }) => {
-              const isActive = filter === selectedFilter;
+            {view.queueTabs.map(
+              ({ count, detail, filter, Icon, title, tone }) => {
+                const isActive = filter === selectedFilter;
 
-              return (
-              <button
-                aria-pressed={isActive}
-                className={`grid min-h-[74px] grid-cols-[42px_1fr_auto] items-center gap-3 rounded-[12px] border px-3 py-3 text-left transition ${
-                  isActive
-                    ? "border-[rgb(0_123_95_/_22%)] bg-[rgb(0_123_95_/_8%)]"
-                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] hover:border-[rgb(0_123_95_/_20%)] hover:bg-[rgb(0_123_95_/_4%)]"
-                }`}
-                key={title}
-                onClick={() => setSelectedFilter(filter)}
-                type="button"
-              >
-                <span
-                  className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
-                    tone === "warning"
-                      ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
-                      : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-                  }`}
-                >
-                  <Icon size={19} aria-hidden="true" />
-                </span>
-                <div>
-                  <strong className="text-sm">{title}</strong>
-                  <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
-                    {detail}
-                  </p>
-                </div>
-                <span className="rounded-full bg-[rgb(16_20_15_/_6%)] px-3 py-1 text-sm font-black text-[var(--ink)]">
-                  {count}
-                </span>
-              </button>
-            );
-            })}
+                return (
+                  <button
+                    aria-pressed={isActive}
+                    className={`grid min-h-[74px] grid-cols-[42px_1fr_auto] items-center gap-3 rounded-[12px] border px-3 py-3 text-left transition ${
+                      isActive
+                        ? "border-[rgb(0_123_95_/_22%)] bg-[rgb(0_123_95_/_8%)]"
+                        : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] hover:border-[rgb(0_123_95_/_20%)] hover:bg-[rgb(0_123_95_/_4%)]"
+                    }`}
+                    key={title}
+                    onClick={() => setSelectedFilter(filter)}
+                    type="button"
+                  >
+                    <span
+                      className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
+                        tone === "warning"
+                          ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                          : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
+                      }`}
+                    >
+                      <Icon size={19} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <strong className="text-sm">{title}</strong>
+                      <p className="mt-1 mb-0 text-sm leading-[1.45] text-[var(--muted)]">
+                        {detail}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[rgb(16_20_15_/_6%)] px-3 py-1 text-sm font-black text-[var(--ink)]">
+                      {count}
+                    </span>
+                  </button>
+                );
+              },
+            )}
           </div>
         </article>
 
@@ -273,7 +284,14 @@ export default function OrdersPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="No sales orders have been created yet." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No sales orders yet. Create an order to start tracking a sale."
+                  : "Your records will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
       </section>
@@ -336,29 +354,31 @@ function ActionPanel({
 
       {items.length > 0 ? (
         <div className="grid gap-3">
-          {items.map(({ detail, Icon, id, meta: itemMeta, title: itemTitle, tone }) => (
-            <div
-              className="grid grid-cols-[42px_1fr_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
-              key={id}
-            >
-              <span
-                className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
-                  tone === "warning"
-                    ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
-                    : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
-                }`}
+          {items.map(
+            ({ detail, Icon, id, meta: itemMeta, title: itemTitle, tone }) => (
+              <div
+                className="grid grid-cols-[42px_1fr_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
+                key={id}
               >
-                <Icon size={19} aria-hidden="true" />
-              </span>
-              <div>
-                <strong className="block text-sm">{itemTitle}</strong>
-                <span className="text-sm text-[var(--muted)]">{detail}</span>
+                <span
+                  className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
+                    tone === "warning"
+                      ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                      : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
+                  }`}
+                >
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <div>
+                  <strong className="block text-sm">{itemTitle}</strong>
+                  <span className="text-sm text-[var(--muted)]">{detail}</span>
+                </div>
+                <span className="text-xs font-black text-[var(--green)]">
+                  {itemMeta}
+                </span>
               </div>
-              <span className="text-xs font-black text-[var(--green)]">
-                {itemMeta}
-              </span>
-            </div>
-          ))}
+            ),
+          )}
         </div>
       ) : (
         <EmptyState message={empty} />
@@ -520,7 +540,8 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
 
   return {
     actionEmpty: emptyForFilter(filter),
-    actionTitle: filter === "all" ? "Action queue" : `${filterLabel(filter)} queue`,
+    actionTitle:
+      filter === "all" ? "Action queue" : `${filterLabel(filter)} queue`,
     cashEmpty:
       filter === "invoice" || filter === "payment"
         ? "Open invoices and customer payments for this step will appear here."
@@ -530,9 +551,12 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
       filter !== "all" && filter !== "invoice" && filter !== "payment"
         ? "Hidden"
         : (aging?.totalOutstandingMinor ?? 0) > 0
-        ? formatMoney(aging?.totalOutstandingMinor, currency)
-        : "Clear",
-    cashTitle: filter === "invoice" || filter === "payment" ? "Cash follow-up" : "Cash trail",
+          ? formatMoney(aging?.totalOutstandingMinor, currency)
+          : "Clear",
+    cashTitle:
+      filter === "invoice" || filter === "payment"
+        ? "Cash follow-up"
+        : "Cash trail",
     exceptionItems,
     exceptionMeta:
       filter === "all"
@@ -555,7 +579,7 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
         danger: (summary?.approvedAwaitingReservationCount ?? 0) > 0,
         Icon: PackageCheck,
         label: "Awaiting stock",
-        note: "Approved orders needing reservation",
+        note: "Approved orders needing stock set aside",
         value: formatCount(summary?.approvedAwaitingReservationCount),
       },
       {
@@ -613,10 +637,7 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
         filter: "reserve" as const,
         Icon: PackageCheck,
         title: "Stock",
-        tone:
-          queueCounts.reserve > 0
-            ? "warning"
-            : "good",
+        tone: queueCounts.reserve > 0 ? "warning" : "good",
       },
       {
         count: formatCount(queueCounts.dispatch),
@@ -740,7 +761,7 @@ function emptyForFilter(filter: RailFilter) {
   return {
     all: "Order exceptions will appear here as the team creates and fulfils orders.",
     approve: "No orders are waiting for approval.",
-    reserve: "No approved orders are waiting for stock reservation.",
+    reserve: "No approved orders are waiting for stock to be set aside.",
     dispatch: "No dispatches are waiting for invoice follow-up.",
     invoice: "No invoice or credit follow-up is waiting here.",
     payment: "No payment follow-up is waiting here.",

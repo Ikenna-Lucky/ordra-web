@@ -1,0 +1,90 @@
+.navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.navigation > * {
+  flex-shrink: 0;
+}
+.navigation:hover,
+.navigation:focus-within {
+  scrollbar-color: #547366 transparent;
+}
+.navigation::-webkit-scrollbar {
+  width: 5px;
+}
+.navigation::-webkit-scrollbar-track {
+  background: transparent;
+}
+.navigation::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 10px;
+}
+.navigation:hover::-webkit-scrollbar-thumb,
+.navigation:focus-within::-webkit-scrollbar-thumb {
+  background: #547366;
+}
+.navigation::-webkit-scrollbar-thumb:hover {
+  background: #789789;
+}
+.submenu {
+  margin: 4px 0 6px 21px;
+  padding: 0 0 0 16px;
+  border-left: 1px solid #ffffff18;
+  list-style: none;
+}
+.submenu[hidden] {
+  display: none;
+}
+.submenuLink {
+  display: block;
+  position: relative;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #fff6dfac;
+  text-decoration: none;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.submenuLink:hover {
+  background: #ffffff08;
+  color: #fff6df;
+}
+.submenuLink[aria-current="page"] {
+  background: #b6dbc412;
+  color: #e0f3d9;
+  font-weight: 600;
+}
+.submenuLink[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 3px;
+  background: #c9e9ae;
+}
+.submenuLink:focus-visible {
+  outline: 2px solid #c9e9ae;
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .submenuLink {
+    min-height: 44px;
+    padding-block: 12px;
+  }
+  .navigation {
+    scrollbar-color: #547366 transparent;
+  }
+}

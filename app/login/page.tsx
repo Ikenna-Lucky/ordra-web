@@ -1,10 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  LockKeyhole,
-  ShieldCheck,
-} from "lucide-react";
+import { ArrowLeft, LockKeyhole, ShieldCheck } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
 import { LoginForm } from "./login-form";
 
@@ -22,7 +18,7 @@ export default function LoginPage() {
     <main className="grid min-h-screen bg-[var(--deep)] text-[var(--ivory)] lg:grid-cols-[minmax(0,0.78fr)_minmax(440px,0.56fr)]">
       <section className="relative isolate flex min-h-[52vh] flex-col justify-between overflow-hidden px-[clamp(1.5rem,5vw,6rem)] py-8 max-lg:min-h-0 max-[560px]:py-6 lg:min-h-screen">
         <Image
-          src="/landing/ordra-first-day-workspace.webp"
+          src="/landing/ordra-workspace-dashboard.png"
           alt="Ordra workspace screen with setup checklist and operating activity"
           fill
           priority
@@ -65,26 +61,6 @@ export default function LoginPage() {
             tenant, market, role, branch, warehouse, and subscription context
             attached to your account.
           </p>
-        </div>
-
-        <div className="grid max-w-[760px] grid-cols-3 gap-3 pb-2 max-lg:hidden">
-          {[
-            ["Market", "Currency and payment route ready"],
-            ["Access", "Role and branch scope enforced"],
-            ["Trail", "Every action tied to an owner"],
-          ].map(([label, value]) => (
-            <div
-              className="rounded-2xl border border-[rgb(255_246_223_/_14%)] bg-[rgb(255_246_223_/_7%)] p-4 backdrop-blur-md"
-              key={label}
-            >
-              <span className="text-[0.68rem] font-black uppercase tracking-[0.1em] text-[var(--acid)]">
-                {label}
-              </span>
-              <strong className="mt-1 block text-sm font-semibold text-[var(--ivory)]">
-                {value}
-              </strong>
-            </div>
-          ))}
         </div>
       </section>
 

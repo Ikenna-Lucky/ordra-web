@@ -61,12 +61,17 @@ type SupplierForm = {
   taxIdentifier: string;
 };
 
-type SupplierFilter = "all" | "open-payable" | "procurement-work" | "missing-contact" | "inactive";
+type SupplierFilter =
+  | "all"
+  | "open-payable"
+  | "procurement-work"
+  | "missing-contact"
+  | "inactive";
 
 const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
   { label: "All", value: "all" },
-  { label: "Open payable", value: "open-payable" },
-  { label: "Procurement work", value: "procurement-work" },
+  { label: "Unpaid supplier bills", value: "open-payable" },
+  { label: "Pending purchases", value: "procurement-work" },
   { label: "Missing contact", value: "missing-contact" },
   { label: "Inactive", value: "inactive" },
 ];
@@ -74,7 +79,9 @@ const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
 export default function SuppliersPage() {
   const workflow = useWorkflowRefresh();
   const [data, setData] = useState<SuppliersData | null>(null);
-  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(
+    null,
+  );
   const [formState, setFormState] = useState<
     "deactivating-supplier" | "idle" | "saving-supplier"
   >("idle");
@@ -96,7 +103,9 @@ export default function SuppliersPage() {
   });
   const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>("all");
   const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">(
+    "warning",
+  );
   const [supplierQuery, setSupplierQuery] = useState("");
 
   function applySuppliersData(loadedData: SuppliersData) {
@@ -151,7 +160,7 @@ export default function SuppliersPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="suppliers">
-        <WorkspaceLoadingState label="Loading supplier control" />
+        <WorkspaceLoadingState label="Loading your suppliers" />
       </AppShell>
     );
   }
@@ -216,7 +225,8 @@ export default function SuppliersPage() {
         city: supplierForm.city.trim() || undefined,
         code: supplierForm.code.trim().toUpperCase() || undefined,
         countryCode: supplierForm.countryCode.trim().toUpperCase() || undefined,
-        currencyCode: supplierForm.currencyCode.trim().toUpperCase() || undefined,
+        currencyCode:
+          supplierForm.currencyCode.trim().toUpperCase() || undefined,
         email: supplierForm.email.trim().toLowerCase() || undefined,
         name: supplierForm.name.trim(),
         paymentTermsDays: Number(supplierForm.paymentTermsDays || 0),
@@ -253,7 +263,12 @@ export default function SuppliersPage() {
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Supplier could not be saved."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t save this supplier. Check the details and try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -274,7 +289,10 @@ export default function SuppliersPage() {
     setMessageTone("warning");
 
     try {
-      await ordraApi.deactivateMasterDataSupplier(session.accessToken, supplierId);
+      await ordraApi.deactivateMasterDataSupplier(
+        session.accessToken,
+        supplierId,
+      );
       await workflow.refresh(() => refreshSuppliers(session.accessToken));
       if (editingSupplierId === supplierId) {
         cancelEditSupplier();
@@ -283,7 +301,12 @@ export default function SuppliersPage() {
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
-      setMessage(errorMessage(error, "Supplier could not be deactivated."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t deactivate this supplier. Please try again.",
+        ),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -293,11 +316,7 @@ export default function SuppliersPage() {
   return (
     <AppShell active="suppliers">
       {loadState === "error" ? (
-        <Notice message="Supplier data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load suppliers, payables, purchase orders, bills, and payments." />
+        <Notice message="We couldn’t load your suppliers. Please refresh to try again." />
       ) : null}
 
       {message ? <AppNotice message={message} tone={messageTone} /> : null}
@@ -308,12 +327,12 @@ export default function SuppliersPage() {
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
             <div>
               <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-                Supplier control
+                Purchasing
               </p>
               <h1
                 className={`${displayFont} mt-3 mb-0 max-w-[870px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
               >
-                Know who supplies stock, who is owed money, and what could stall buying.
+                Suppliers
               </h1>
             </div>
             <Link
@@ -341,15 +360,19 @@ export default function SuppliersPage() {
                   </p>
                   <MetricSymbol danger={danger} Icon={Icon} />
                 </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                    !data
+                      ? "text-[var(--muted)]"
+                      : danger
+                        ? "text-[var(--amber)]"
+                        : "text-[#15934a]"
                   }`}
                 >
-                  {note}
+                  {data ? note : "Available when your workspace is connected"}
                 </p>
               </article>
             ))}
@@ -359,7 +382,7 @@ export default function SuppliersPage() {
         <WorkPanel
           empty="No supplier work needs attention yet."
           rows={view.procurementWork}
-          title="Procurement work to unblock"
+          title="Purchases needing attention"
         />
       </section>
 
@@ -370,7 +393,7 @@ export default function SuppliersPage() {
               {editingSupplierId ? "Edit supplier" : "Create supplier"}
             </h2>
             <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-              Keep vendor details ready for purchase orders, supplier bills, and payment runs.
+              Keep supplier details ready for orders, bills and payments.
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
@@ -385,7 +408,11 @@ export default function SuppliersPage() {
             ) : null}
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={workflow.blocked || formState !== "idle" || !supplierForm.name.trim()}
+              disabled={
+                workflow.blocked ||
+                formState !== "idle" ||
+                !supplierForm.name.trim()
+              }
               onClick={saveSupplier}
               type="button"
             >
@@ -408,7 +435,7 @@ export default function SuppliersPage() {
             value={supplierForm.name}
           />
           <FormField
-            label="Code"
+            label="Supplier code"
             onChange={(value) =>
               setSupplierForm((current) => ({ ...current, code: value }))
             }
@@ -438,12 +465,15 @@ export default function SuppliersPage() {
           <FormField
             label="Currency"
             onChange={(value) =>
-              setSupplierForm((current) => ({ ...current, currencyCode: value }))
+              setSupplierForm((current) => ({
+                ...current,
+                currencyCode: value,
+              }))
             }
             value={supplierForm.currencyCode}
           />
           <FormField
-            label="Payment terms"
+            label="Payment due in (days)"
             onChange={(value) =>
               setSupplierForm((current) => ({
                 ...current,
@@ -454,7 +484,7 @@ export default function SuppliersPage() {
             value={supplierForm.paymentTermsDays}
           />
           <FormField
-            label="Tax ID"
+            label="Tax identification number"
             onChange={(value) =>
               setSupplierForm((current) => ({
                 ...current,
@@ -497,10 +527,10 @@ export default function SuppliersPage() {
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Supplier register
+                Supplier list
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Master record, terms, currency, open bills, and account state.
+                Supplier details, payment terms, currency and unpaid bills.
               </p>
             </div>
             <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
@@ -549,8 +579,12 @@ export default function SuppliersPage() {
                     <span className="text-[var(--muted)]">{supplier.code}</span>
                   </div>
                   <div>
-                    <strong className="block font-semibold">{supplier.contact}</strong>
-                    <span className="text-[var(--muted)]">{supplier.currency}</span>
+                    <strong className="block font-semibold">
+                      {supplier.contact}
+                    </strong>
+                    <span className="text-[var(--muted)]">
+                      {supplier.currency}
+                    </span>
                   </div>
                   <span className="font-semibold">{supplier.terms}</span>
                   <span className="font-semibold">{supplier.open}</span>
@@ -579,14 +613,21 @@ export default function SuppliersPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Suppliers will appear after the supplier master is configured." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No suppliers yet. Add your first supplier to start creating purchase orders."
+                  : "Your records will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
 
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Supplier quality
+              Supplier details check
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.qualityScore}
@@ -634,8 +675,12 @@ function buildSuppliersView(
 ) {
   const suppliers = data?.suppliers ?? [];
   const activeSuppliers = suppliers.filter((supplier) => supplier.isActive);
-  const missingContact = suppliers.filter((supplier) => !supplier.email && !supplier.phone);
-  const noTerms = suppliers.filter((supplier) => supplier.paymentTermsDays <= 0);
+  const missingContact = suppliers.filter(
+    (supplier) => !supplier.email && !supplier.phone,
+  );
+  const noTerms = suppliers.filter(
+    (supplier) => supplier.paymentTermsDays <= 0,
+  );
   const currency = resolveCurrency(data);
   const exposure = supplierExposure(data?.aging.bills ?? [], currency);
   const exposureBySupplierId = new Map(
@@ -644,8 +689,12 @@ function buildSuppliersView(
   const procurementWorkSupplierNames = new Set([
     ...(data?.exceptions.approvalQueue ?? []).map((item) => item.supplierName),
     ...(data?.exceptions.receivingQueue ?? []).map((item) => item.supplierName),
-    ...(data?.exceptions.receivedNotBilled ?? []).map((item) => item.supplierName),
-    ...(data?.exceptions.overduePayables ?? []).map((item) => item.supplierName),
+    ...(data?.exceptions.receivedNotBilled ?? []).map(
+      (item) => item.supplierName,
+    ),
+    ...(data?.exceptions.overduePayables ?? []).map(
+      (item) => item.supplierName,
+    ),
   ]);
   const filteredSuppliers = filterSuppliers(
     suppliers,
@@ -669,7 +718,9 @@ function buildSuppliersView(
       supplier.paymentTermsDays > 0,
   ).length;
   const qualityScore =
-    suppliers.length > 0 ? `${Math.round((cleanCount / suppliers.length) * 100)}% clean` : "No records";
+    suppliers.length > 0
+      ? `${Math.round((cleanCount / suppliers.length) * 100)}% clean`
+      : "No records";
 
   return {
     agingBars: [
@@ -689,26 +740,31 @@ function buildSuppliersView(
         danger: suppliers.length === 0,
         label: "Suppliers",
         note: `${activeSuppliers.length} active`,
-        value: String(data?.usage.masterData.activeSuppliers ?? suppliers.length),
+        value: String(
+          data?.usage.masterData.activeSuppliers ?? suppliers.length,
+        ),
       },
       {
         Icon: CircleDollarSign,
         danger: (data?.aging.totalOutstandingMinor ?? 0) > 0,
-        label: "Open payable",
+        label: "Unpaid supplier bills",
         note: `${data?.aging.bills.length ?? 0} open bills`,
-        value: formatCompactMoney(data?.aging.totalOutstandingMinor ?? 0, currency),
+        value: formatCompactMoney(
+          data?.aging.totalOutstandingMinor ?? 0,
+          currency,
+        ),
       },
       {
         Icon: MailWarning,
         danger: missingContact.length > 0,
-        label: "No contact",
+        label: "Missing contact details",
         note: "Email or phone missing",
         value: String(missingContact.length),
       },
       {
         Icon: Clock3,
         danger: noTerms.length > 0,
-        label: "No terms",
+        label: "Due immediately",
         note: "Payment terms missing",
         value: String(noTerms.length),
       },
@@ -759,19 +815,22 @@ function buildSuppliersView(
     qualityRows: [
       {
         Icon: BadgeCheck,
-        detail: `${cleanCount} of ${suppliers.length} records pass base checks`,
-        label: "Usable suppliers",
-        state: cleanCount === suppliers.length && suppliers.length > 0 ? "Clear" : "Review",
+        detail: `${cleanCount} of ${suppliers.length} suppliers have the required details`,
+        label: "Complete supplier details",
+        state:
+          cleanCount === suppliers.length && suppliers.length > 0
+            ? "Clear"
+            : "Review",
       },
       {
         Icon: MailWarning,
         detail: `${missingContact.length} suppliers have no email or phone`,
-        label: "Contact coverage",
+        label: "Contact details",
         state: missingContact.length === 0 ? "Clear" : "Open",
       },
       {
         Icon: Clock3,
-        detail: `${noTerms.length} suppliers have immediate terms`,
+        detail: `${noTerms.length} suppliers require payment immediately`,
         label: "Payment terms",
         state: noTerms.length === 0 ? "Clear" : "Review",
       },
@@ -779,7 +838,10 @@ function buildSuppliersView(
         Icon: UserCheck,
         detail: `${activeSuppliers.length} active supplier accounts`,
         label: "Account status",
-        state: activeSuppliers.length === suppliers.length && suppliers.length > 0 ? "Clear" : "Open",
+        state:
+          activeSuppliers.length === suppliers.length && suppliers.length > 0
+            ? "Clear"
+            : "Open",
       },
     ],
     qualityScore,
@@ -788,7 +850,7 @@ function buildSuppliersView(
 
       return {
         code: supplier.code ?? "No code",
-        contact: supplier.email ?? supplier.phone ?? "No contact",
+        contact: supplier.email ?? supplier.phone ?? "Missing contact details",
         currency: `${supplier.countryCode} - ${supplier.currencyCode}`,
         id: supplier.id,
         name: supplier.name,
@@ -802,7 +864,10 @@ function buildSuppliersView(
       };
     }),
     supplierTotal: suppliers.length,
-    totalPayable: formatCompactMoney(data?.aging.totalOutstandingMinor ?? 0, currency),
+    totalPayable: formatCompactMoney(
+      data?.aging.totalOutstandingMinor ?? 0,
+      currency,
+    ),
   };
 }
 
@@ -912,10 +977,11 @@ function PayableAgePanel({
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
-            Payable age
+            Supplier balances by age
           </h2>
           <p className="mt-1 mb-0 text-sm text-[rgb(255_246_223_/_70%)]">
-            Supplier balances by due window.
+            See amounts not yet due and supplier bills overdue by 30, 60 or 90
+            days.
           </p>
         </div>
         <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">

@@ -57,20 +57,27 @@ type CustomerForm = {
   taxIdentifier: string;
 };
 
-type CustomerFilter = "all" | "open-balance" | "missing-contact" | "no-terms" | "inactive";
+type CustomerFilter =
+  | "all"
+  | "open-balance"
+  | "missing-contact"
+  | "no-terms"
+  | "inactive";
 
 const customerFilters: Array<{ label: string; value: CustomerFilter }> = [
   { label: "All", value: "all" },
   { label: "Open balance", value: "open-balance" },
   { label: "Missing contact", value: "missing-contact" },
-  { label: "No terms", value: "no-terms" },
+  { label: "Due immediately", value: "no-terms" },
   { label: "Inactive", value: "inactive" },
 ];
 
 export default function CustomersPage() {
   const workflow = useWorkflowRefresh();
   const [data, setData] = useState<CustomersData | null>(null);
-  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(
+    null,
+  );
   const [formState, setFormState] = useState<
     "deactivating-customer" | "idle" | "saving-customer"
   >("idle");
@@ -92,7 +99,9 @@ export default function CustomersPage() {
   });
   const [customerFilter, setCustomerFilter] = useState<CustomerFilter>("all");
   const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">(
+    "warning",
+  );
   const [customerQuery, setCustomerQuery] = useState("");
 
   function applyCustomersData(loadedData: CustomersData) {
@@ -212,7 +221,8 @@ export default function CustomersPage() {
         city: customerForm.city.trim() || undefined,
         code: customerForm.code.trim().toUpperCase() || undefined,
         countryCode: customerForm.countryCode.trim().toUpperCase() || undefined,
-        currencyCode: customerForm.currencyCode.trim().toUpperCase() || undefined,
+        currencyCode:
+          customerForm.currencyCode.trim().toUpperCase() || undefined,
         email: customerForm.email.trim().toLowerCase() || undefined,
         name: customerForm.name.trim(),
         paymentTermsDays: Number(customerForm.paymentTermsDays || 0),
@@ -270,7 +280,10 @@ export default function CustomersPage() {
     setMessageTone("warning");
 
     try {
-      await ordraApi.deactivateMasterDataCustomer(session.accessToken, customerId);
+      await ordraApi.deactivateMasterDataCustomer(
+        session.accessToken,
+        customerId,
+      );
       await workflow.refresh(() => refreshCustomers(session.accessToken));
       if (editingCustomerId === customerId) {
         cancelEditCustomer();
@@ -289,11 +302,7 @@ export default function CustomersPage() {
   return (
     <AppShell active="customers">
       {loadState === "error" ? (
-        <Notice message="Customer data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load customers, receivables, orders, invoices, and payments." />
+        <Notice message="We couldn’t load your customers. Please refresh the page to try again." />
       ) : null}
 
       {message ? <AppNotice message={message} tone={messageTone} /> : null}
@@ -303,13 +312,16 @@ export default function CustomersPage() {
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Customer control
+              Sales
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[870px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
             >
-              Know who can buy, who owes money, and who needs attention.
+              Customers
             </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+              Manage customer details, credit limits and outstanding balances.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
@@ -328,15 +340,19 @@ export default function CustomersPage() {
                   </p>
                   <MetricSymbol danger={danger} Icon={Icon} />
                 </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                    !data
+                      ? "text-[var(--muted)]"
+                      : danger
+                        ? "text-[var(--amber)]"
+                        : "text-[#15934a]"
                   }`}
                 >
-                  {note}
+                  {data ? note : "Available when your workspace is connected"}
                 </p>
               </article>
             ))}
@@ -346,7 +362,7 @@ export default function CustomersPage() {
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Account quality
+              Customer details check
             </h2>
             <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.qualityScore}
@@ -382,7 +398,8 @@ export default function CustomersPage() {
               {editingCustomerId ? "Edit customer" : "Create customer"}
             </h2>
             <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-              Keep buyer details ready for sales orders, invoices, and collections.
+              Keep buyer details ready for sales orders, invoices, and
+              collections.
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
@@ -398,7 +415,9 @@ export default function CustomersPage() {
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                workflow.blocked || formState !== "idle" || !customerForm.name.trim()
+                workflow.blocked ||
+                formState !== "idle" ||
+                !customerForm.name.trim()
               }
               onClick={saveCustomer}
               type="button"
@@ -452,7 +471,10 @@ export default function CustomersPage() {
           <FormField
             label="Currency"
             onChange={(value) =>
-              setCustomerForm((current) => ({ ...current, currencyCode: value }))
+              setCustomerForm((current) => ({
+                ...current,
+                currencyCode: value,
+              }))
             }
             value={customerForm.currencyCode}
           />
@@ -511,10 +533,10 @@ export default function CustomersPage() {
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Customer register
+                Customer list
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Master record, payment terms, currency, and sales exposure.
+                Customer details, payment terms, currency and unpaid balances.
               </p>
             </div>
             <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
@@ -563,8 +585,12 @@ export default function CustomersPage() {
                     <span className="text-[var(--muted)]">{customer.code}</span>
                   </div>
                   <div>
-                    <strong className="block font-semibold">{customer.contact}</strong>
-                    <span className="text-[var(--muted)]">{customer.currency}</span>
+                    <strong className="block font-semibold">
+                      {customer.contact}
+                    </strong>
+                    <span className="text-[var(--muted)]">
+                      {customer.currency}
+                    </span>
                   </div>
                   <span className="font-semibold">{customer.terms}</span>
                   <span className="font-semibold">{customer.open}</span>
@@ -593,7 +619,14 @@ export default function CustomersPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Customers will appear after the customer master is configured." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No customers yet. Add your first customer to start creating orders."
+                  : "Your records will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
 
@@ -601,10 +634,11 @@ export default function CustomersPage() {
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.18rem] font-[520]`}>
-                Receivable age
+                Customer balances by age
               </h2>
               <p className="mt-1 mb-0 text-sm text-[rgb(255_246_223_/_70%)]">
-                Open customer balances by overdue window.
+                See unpaid amounts that are not yet due and those overdue by 30,
+                60 or 90 days.
               </p>
             </div>
             <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
@@ -615,7 +649,9 @@ export default function CustomersPage() {
             {view.agingBars.map((bar) => (
               <div className="grid gap-2" key={bar.label}>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-[rgb(255_246_223_/_72%)]">{bar.label}</span>
+                  <span className="text-[rgb(255_246_223_/_72%)]">
+                    {bar.label}
+                  </span>
                   <strong>{bar.value}</strong>
                 </div>
                 <span className="h-2 rounded-full bg-white/12">
@@ -634,12 +670,12 @@ export default function CustomersPage() {
         <WorkPanel
           empty="No customer balances need follow-up yet."
           rows={view.followUps}
-          title="Receivable follow-up"
+          title="Payments to follow up"
         />
         <WorkPanel
           empty="Customer payments will appear after invoices are collected."
           rows={view.paymentRows}
-          title="Recent customer cash"
+          title="Recent customer payments"
         />
       </section>
     </AppShell>
@@ -653,8 +689,12 @@ function buildCustomersView(
 ) {
   const customers = data?.customers ?? [];
   const activeCustomers = customers.filter((customer) => customer.isActive);
-  const missingContact = customers.filter((customer) => !customer.email && !customer.phone);
-  const noTerms = customers.filter((customer) => customer.paymentTermsDays <= 0);
+  const missingContact = customers.filter(
+    (customer) => !customer.email && !customer.phone,
+  );
+  const noTerms = customers.filter(
+    (customer) => customer.paymentTermsDays <= 0,
+  );
   const currency = resolveCurrency(data);
   const exposure = customerExposure(data?.aging.invoices ?? [], currency);
   const exposureByCustomerId = new Map(
@@ -681,7 +721,9 @@ function buildCustomersView(
       customer.paymentTermsDays > 0,
   ).length;
   const qualityScore =
-    customers.length > 0 ? `${Math.round((cleanCount / customers.length) * 100)}% clean` : "No records";
+    customers.length > 0
+      ? `${Math.round((cleanCount / customers.length) * 100)}% clean`
+      : "No records";
 
   return {
     agingBars: [
@@ -729,14 +771,19 @@ function buildCustomersView(
         danger: customers.length === 0,
         label: "Customers",
         note: `${activeCustomers.length} active`,
-        value: String(data?.usage.masterData.activeCustomers ?? customers.length),
+        value: String(
+          data?.usage.masterData.activeCustomers ?? customers.length,
+        ),
       },
       {
         Icon: CircleDollarSign,
         danger: (data?.aging.totalOutstandingMinor ?? 0) > 0,
         label: "Open balance",
         note: `${data?.aging.invoices.length ?? 0} open invoices`,
-        value: formatCompactMoney(data?.aging.totalOutstandingMinor ?? 0, currency),
+        value: formatCompactMoney(
+          data?.aging.totalOutstandingMinor ?? 0,
+          currency,
+        ),
       },
       {
         Icon: MailWarning,
@@ -748,7 +795,7 @@ function buildCustomersView(
       {
         Icon: Clock3,
         danger: noTerms.length > 0,
-        label: "No terms",
+        label: "Due immediately",
         note: "Payment terms missing",
         value: String(noTerms.length),
       },
@@ -770,7 +817,10 @@ function buildCustomersView(
         Icon: BadgeCheck,
         detail: `${cleanCount} of ${customers.length} records pass base checks`,
         label: "Usable accounts",
-        state: cleanCount === customers.length && customers.length > 0 ? "Clear" : "Review",
+        state:
+          cleanCount === customers.length && customers.length > 0
+            ? "Clear"
+            : "Review",
       },
       {
         Icon: MailWarning,
@@ -788,11 +838,17 @@ function buildCustomersView(
         Icon: UserCheck,
         detail: `${activeCustomers.length} active customer accounts`,
         label: "Account status",
-        state: activeCustomers.length === customers.length && customers.length > 0 ? "Clear" : "Open",
+        state:
+          activeCustomers.length === customers.length && customers.length > 0
+            ? "Clear"
+            : "Open",
       },
     ],
     qualityScore,
-    totalReceivable: formatCompactMoney(data?.aging.totalOutstandingMinor ?? 0, currency),
+    totalReceivable: formatCompactMoney(
+      data?.aging.totalOutstandingMinor ?? 0,
+      currency,
+    ),
   };
 }
 

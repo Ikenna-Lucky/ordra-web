@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ReportVisuals } from "@/components/app/report-visuals";
 import { useEffect, useMemo, useState } from "react";
 import {
   ChartColumn,
@@ -69,7 +70,9 @@ export default function ReportsPage() {
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
   const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">("warning");
+  const [messageTone, setMessageTone] = useState<"success" | "warning">(
+    "warning",
+  );
   const [reportForm, setReportForm] = useState<SavedReportForm>({
     isShared: true,
     name: "",
@@ -91,13 +94,13 @@ export default function ReportsPage() {
 
     loadReports(session.accessToken)
       .then((nextData) => {
-          if (!isMounted) {
-            return;
-          }
+        if (!isMounted) {
+          return;
+        }
 
-          setData(nextData);
-          setLoadState("ready");
-        })
+        setData(nextData);
+        setLoadState("ready");
+      })
       .catch(() => {
         if (isMounted) {
           setLoadState("error");
@@ -114,7 +117,7 @@ export default function ReportsPage() {
   if (loadState === "loading") {
     return (
       <AppShell active="reports">
-        <WorkspaceLoadingState label="Loading reporting desk" />
+        <WorkspaceLoadingState label="Loading your reports" />
       </AppShell>
     );
   }
@@ -175,7 +178,9 @@ export default function ReportsPage() {
       }
       await workflow.refresh(() => refreshReports(session.accessToken));
       resetReportForm();
-      setMessage(editingReportId ? "Saved report updated." : "Saved report created.");
+      setMessage(
+        editingReportId ? "Saved report updated." : "Saved report created.",
+      );
       setMessageTone("success");
     } catch (error) {
       setMessageTone("warning");
@@ -248,11 +253,7 @@ export default function ReportsPage() {
   return (
     <AppShell active="reports">
       {loadState === "error" ? (
-        <Notice message="Report data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load report summaries, ledger balances, exceptions, and workload readiness." />
+        <Notice message="We couldn’t load your reports. Please refresh the page to try again." />
       ) : null}
 
       {message ? <AppNotice message={message} tone={messageTone} /> : null}
@@ -262,12 +263,12 @@ export default function ReportsPage() {
         <article className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Reports desk
+              Reports
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[900px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
             >
-              Read the business from ledger, cash, stock, and exception signals.
+              Business reports
             </h1>
           </div>
 
@@ -287,15 +288,15 @@ export default function ReportsPage() {
                   </p>
                   <MetricSymbol danger={danger} Icon={Icon} />
                 </div>
-                <strong className="mt-2 block text-[1.85rem] leading-none">
-                  {value}
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
                     danger ? "text-[var(--amber)]" : "text-[#15934a]"
                   }`}
                 >
-                  {note}
+                  {data ? note : "Available when your reports are loaded"}
                 </p>
               </article>
             ))}
@@ -337,17 +338,23 @@ export default function ReportsPage() {
         </article>
       </section>
 
+      <ReportVisuals
+        available={data !== null}
+        sales={view.salesChart.slice(0, 3)}
+        issues={view.exceptionChart}
+      />
+
       <section className="grid grid-cols-[minmax(0,0.55fr)_minmax(0,0.45fr)] gap-4 max-[1120px]:grid-cols-1">
         <BarChartPanel
           href="/sales"
-          rows={view.salesChart}
-          subtitle="Invoiced, collected, outstanding, and live exception count."
+          rows={view.salesChart.slice(0, 3)}
+          subtitle="Invoice totals, payments received and unpaid balances."
           title="Sales money flow"
         />
         <BarChartPanel
           href="/purchases"
-          rows={view.purchasingChart}
-          subtitle="Billed value, supplier payments, outstanding bills, and buying exceptions."
+          rows={view.purchasingChart.slice(0, 3)}
+          subtitle="Supplier bill totals, payments made and unpaid balances."
           title="Purchasing money flow"
         />
       </section>
@@ -357,8 +364,8 @@ export default function ReportsPage() {
         <BarChartPanel
           href="/inventory"
           rows={view.inventoryChart}
-          subtitle="Warehouse balance coverage, reservations, and low-stock pressure."
-          title="Inventory signal"
+          subtitle="Stock records, products with stock, reservations and low-stock alerts."
+          title="Inventory overview"
         />
       </section>
 
@@ -370,7 +377,8 @@ export default function ReportsPage() {
                 Saved report
               </h2>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Keep recurring report views ready for close, control, and review.
+                Keep recurring report views ready for close, control, and
+                review.
               </p>
             </div>
             {editingReportId ? (
@@ -415,7 +423,11 @@ export default function ReportsPage() {
             </label>
             <button
               className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={workflow.blocked || formState !== "idle" || !reportForm.name.trim()}
+              disabled={
+                workflow.blocked ||
+                formState !== "idle" ||
+                !reportForm.name.trim()
+              }
               onClick={saveReport}
               type="button"
             >
@@ -448,7 +460,8 @@ export default function ReportsPage() {
                   <div>
                     <strong className="block">{report.name}</strong>
                     <span className="text-[var(--muted)]">
-                      {report.label} - {report.scope} - {report.snapshots} snapshots
+                      {report.label} - {report.scope} - {report.snapshots}{" "}
+                      snapshots
                     </span>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
@@ -489,15 +502,15 @@ export default function ReportsPage() {
       <section className="grid grid-cols-[minmax(0,0.5fr)_minmax(0,0.5fr)] gap-4 max-[1120px]:grid-cols-1">
         <BarChartPanel
           href="/finance"
-          rows={view.financeChart}
-          subtitle="Posted ledger balance and journal volume from finance reports."
+          rows={view.financeChart.slice(0, 2)}
+          subtitle="Debit and credit totals from posted accounting entries."
           title="Ledger balance"
         />
         <BarChartPanel
           href="/reports"
           rows={view.exceptionChart}
-          subtitle="Where report blockers are coming from right now."
-          title="Exception mix"
+          subtitle="Recorded alerts across sales, purchasing and stock."
+          title="Alerts by area"
         />
       </section>
 
@@ -552,7 +565,8 @@ function buildReportsView(data: ReportsData | null) {
     const reorder = Number(row.product.reorderLevel ?? 0);
     return reorder > 0 && Number(row.availableQty) <= reorder;
   }).length;
-  const totalExceptions = salesExceptionCount + purchasingExceptionCount + lowStockCount;
+  const totalExceptions =
+    salesExceptionCount + purchasingExceptionCount + lowStockCount;
   const readinessScore =
     totalExceptions === 0 && data?.trialBalance.isBalanced ? "Clean" : "Review";
   const activeReservations = (data?.reservations ?? []).filter(
@@ -663,21 +677,30 @@ function buildReportsView(data: ReportsData | null) {
         danger: false,
         label: "Net sales",
         note: `${data?.salesSummary.openInvoiceCount ?? 0} open invoices`,
-        value: formatCompactMoney(data?.salesSummary.netSalesMinor ?? 0, currency),
+        value: formatCompactMoney(
+          data?.salesSummary.netSalesMinor ?? 0,
+          currency,
+        ),
       },
       {
         Icon: ReceiptText,
         danger: (data?.receivables.totalOutstandingMinor ?? 0) > 0,
         label: "Receivables",
         note: `${data?.salesSummary.overdueInvoiceCount ?? 0} overdue`,
-        value: formatCompactMoney(data?.receivables.totalOutstandingMinor ?? 0, currency),
+        value: formatCompactMoney(
+          data?.receivables.totalOutstandingMinor ?? 0,
+          currency,
+        ),
       },
       {
         Icon: FileCheck2,
         danger: (data?.payables.totalOutstandingMinor ?? 0) > 0,
         label: "Payables",
         note: `${data?.purchasingSummary.overdueBillCount ?? 0} overdue`,
-        value: formatCompactMoney(data?.payables.totalOutstandingMinor ?? 0, currency),
+        value: formatCompactMoney(
+          data?.payables.totalOutstandingMinor ?? 0,
+          currency,
+        ),
       },
       {
         Icon: PackageSearch,
@@ -705,13 +728,19 @@ function buildReportsView(data: ReportsData | null) {
         label: "Paid",
         note: "Supplier payments",
         raw: data?.purchasingSummary.paymentMadeMinor ?? 0,
-        value: formatMoney(data?.purchasingSummary.paymentMadeMinor ?? 0, currency),
+        value: formatMoney(
+          data?.purchasingSummary.paymentMadeMinor ?? 0,
+          currency,
+        ),
       },
       {
         label: "Outstanding",
         note: `${data?.purchasingSummary.openBillCount ?? 0} open bills`,
         raw: data?.purchasingSummary.billOutstandingMinor ?? 0,
-        value: formatMoney(data?.purchasingSummary.billOutstandingMinor ?? 0, currency),
+        value: formatMoney(
+          data?.purchasingSummary.billOutstandingMinor ?? 0,
+          currency,
+        ),
       },
       {
         label: "Exceptions",
@@ -722,7 +751,9 @@ function buildReportsView(data: ReportsData | null) {
     ],
     readiness: [
       {
-        detail: data?.trialBalance.isBalanced ? "Debits and credits agree" : "Ledger needs review",
+        detail: data?.trialBalance.isBalanced
+          ? "Debits and credits agree"
+          : "Ledger needs review",
         label: "Ledger",
         state: data?.trialBalance.isBalanced ? "Clear" : "Review",
       },
@@ -739,7 +770,8 @@ function buildReportsView(data: ReportsData | null) {
       {
         detail: `${data?.usage.workload.reportSnapshots ?? 0} report snapshots stored`,
         label: "Snapshot history",
-        state: (data?.usage.workload.reportSnapshots ?? 0) > 0 ? "Live" : "Waiting",
+        state:
+          (data?.usage.workload.reportSnapshots ?? 0) > 0 ? "Live" : "Waiting",
       },
     ],
     readinessScore,
@@ -754,13 +786,19 @@ function buildReportsView(data: ReportsData | null) {
         label: "Collected",
         note: "Customer payments",
         raw: data?.salesSummary.paymentReceivedMinor ?? 0,
-        value: formatMoney(data?.salesSummary.paymentReceivedMinor ?? 0, currency),
+        value: formatMoney(
+          data?.salesSummary.paymentReceivedMinor ?? 0,
+          currency,
+        ),
       },
       {
         label: "Outstanding",
         note: `${data?.salesSummary.openInvoiceCount ?? 0} open invoices`,
         raw: data?.salesSummary.invoiceOutstandingMinor ?? 0,
-        value: formatMoney(data?.salesSummary.invoiceOutstandingMinor ?? 0, currency),
+        value: formatMoney(
+          data?.salesSummary.invoiceOutstandingMinor ?? 0,
+          currency,
+        ),
       },
       {
         label: "Exceptions",
@@ -822,7 +860,9 @@ function BarChartPanel({
             <span className="block h-3 rounded-full bg-[rgb(16_20_15_/_7%)]">
               <span
                 className="block h-3 rounded-full bg-[var(--green)]"
-                style={{ width: `${Math.max(6, Math.round((row.raw / max) * 100))}%` }}
+                style={{
+                  width: `${Math.max(0, Math.round((row.raw / max) * 100))}%`,
+                }}
               />
             </span>
           </div>
@@ -863,7 +903,9 @@ function AgingComparisonPanel({
         {rows.map((row) => (
           <div className="grid gap-2" key={row.label}>
             <div className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 text-sm">
-              <span className="font-semibold text-[var(--muted)]">{row.label}</span>
+              <span className="font-semibold text-[var(--muted)]">
+                {row.label}
+              </span>
               <span className="grid gap-1">
                 <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
                   <span

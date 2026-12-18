@@ -80,13 +80,14 @@ export default function ReturnsPage() {
     reference: suggestedCreditNoteReference(),
     returnId: "",
   });
-  const [receiveReturnForm, setReceiveReturnForm] =
-    useState<ReceiveReturnForm>({
+  const [receiveReturnForm, setReceiveReturnForm] = useState<ReceiveReturnForm>(
+    {
       note: "",
       restockQty: "",
       returnLineId: "",
       writeOffQty: "0",
-    });
+    },
+  );
   const [returnForm, setReturnForm] = useState<ReturnForm>({
     dispatchLineKey: "",
     quantity: "",
@@ -111,13 +112,17 @@ export default function ReturnsPage() {
       ...current,
       ...(() => {
         const availableReturnIds = new Set(
-          viewData.creditReturnOptions.map((option) => option.value).filter(Boolean),
+          viewData.creditReturnOptions
+            .map((option) => option.value)
+            .filter(Boolean),
         );
         const returnId = availableReturnIds.has(current.returnId)
           ? current.returnId
           : (viewData.creditReturnOptions[1]?.value ?? "");
         const invoices = eligibleInvoiceOptions(nextData, returnId);
-        const invoiceId = invoices.some((option) => option.value === current.invoiceId)
+        const invoiceId = invoices.some(
+          (option) => option.value === current.invoiceId,
+        )
           ? current.invoiceId
           : (invoices[0]?.value ?? "");
         return { invoiceId, returnId };
@@ -177,7 +182,9 @@ export default function ReturnsPage() {
       return;
     }
 
-    const selectedLine = view.dispatchLinesByKey.get(returnForm.dispatchLineKey);
+    const selectedLine = view.dispatchLinesByKey.get(
+      returnForm.dispatchLineKey,
+    );
 
     if (!canManageSalesReturns(data)) {
       setMessage("You need sales order permission to create customer returns.");
@@ -251,7 +258,9 @@ export default function ReturnsPage() {
       return;
     }
 
-    const selectedLine = view.returnLinesById.get(receiveReturnForm.returnLineId);
+    const selectedLine = view.returnLinesById.get(
+      receiveReturnForm.returnLineId,
+    );
 
     if (!canManageInventory(data)) {
       setMessage("You need inventory permission to receive returned stock.");
@@ -336,15 +345,24 @@ export default function ReturnsPage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to generate credit notes.");
+      setMessage(
+        "You need finance ledger permission to generate credit notes.",
+      );
       return;
     }
 
     const eligibleInvoiceIds = new Set(
-      eligibleInvoiceOptions(data, creditNoteForm.returnId).map((option) => option.value),
+      eligibleInvoiceOptions(data, creditNoteForm.returnId).map(
+        (option) => option.value,
+      ),
     );
-    if (!creditNoteForm.returnId || !eligibleInvoiceIds.has(creditNoteForm.invoiceId)) {
-      setMessage("Choose an inspected return and its linked invoice before generating credit.");
+    if (
+      !creditNoteForm.returnId ||
+      !eligibleInvoiceIds.has(creditNoteForm.invoiceId)
+    ) {
+      setMessage(
+        "Choose an inspected return and its linked invoice before generating credit.",
+      );
       return;
     }
 
@@ -401,8 +419,14 @@ export default function ReturnsPage() {
       return;
     }
 
-    if (!data?.creditNotes.some((note) => note.id === creditNoteId && note.status === "DRAFT")) {
-      setMessage("Only draft credit notes can be posted. Refresh the return records before continuing.");
+    if (
+      !data?.creditNotes.some(
+        (note) => note.id === creditNoteId && note.status === "DRAFT",
+      )
+    ) {
+      setMessage(
+        "Only draft credit notes can be posted. Refresh the return records before continuing.",
+      );
       return;
     }
 
@@ -446,11 +470,7 @@ export default function ReturnsPage() {
     <AppShell active="returns">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="Returns data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to manage returns and credit notes." />
+        <Notice message="We couldn’t load your returns. Please refresh the page to try again." />
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
@@ -459,13 +479,17 @@ export default function ReturnsPage() {
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
         <div>
           <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-            Returns control
+            Sales
           </p>
           <h1
             className={`${displayFont} mt-3 mb-0 max-w-[860px] text-[2.65rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.1rem]`}
           >
-            Bring returned goods back into stock, quarantine, or customer credit.
+            Returns and credits
           </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+            Review returned goods, record inspections and manage customer
+            credits.
+          </p>
         </div>
 
         <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
@@ -484,15 +508,19 @@ export default function ReturnsPage() {
                 </p>
                 <MetricSymbol danger={danger} Icon={Icon} />
               </div>
-              <strong className="mt-2 block text-[1.85rem] leading-none">
-                {value}
+              <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                {data ? value : "—"}
               </strong>
               <p
                 className={`mt-2 mb-0 text-sm font-semibold ${
-                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                  !data
+                    ? "text-[var(--muted)]"
+                    : danger
+                      ? "text-[var(--amber)]"
+                      : "text-[#15934a]"
                 }`}
               >
-                {note}
+                {data ? note : "Available when your workspace is connected"}
               </p>
             </article>
           ))}
@@ -502,7 +530,7 @@ export default function ReturnsPage() {
       <section className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <h2 className={`${displayFont} m-0 mb-1 text-[1.14rem] font-[520]`}>
-            Return desk
+            Customer returns
           </h2>
           <p className="mt-0 mb-4 text-sm text-[var(--muted)]">
             Create a return request from a posted dispatch, then receive the
@@ -514,7 +542,7 @@ export default function ReturnsPage() {
               <strong className="block">Create return request</strong>
               <div className="grid grid-cols-[minmax(0,1fr)_0.55fr] gap-3 max-[760px]:grid-cols-1">
                 <FormSelect
-                  label="Posted dispatch line"
+                  label="Dispatched product"
                   onChange={(value) =>
                     setReturnForm((current) => ({
                       ...current,
@@ -525,9 +553,12 @@ export default function ReturnsPage() {
                   value={returnForm.dispatchLineKey}
                 />
                 <FormField
-                  label="Qty"
+                  label="Quantity"
                   onChange={(value) =>
-                    setReturnForm((current) => ({ ...current, quantity: value }))
+                    setReturnForm((current) => ({
+                      ...current,
+                      quantity: value,
+                    }))
                   }
                   type="number"
                   value={returnForm.quantity}
@@ -553,7 +584,8 @@ export default function ReturnsPage() {
               <button
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  (workflow.blocked || formState !== "idle") ||
+                  workflow.blocked ||
+                  formState !== "idle" ||
                   !view.canManageSalesReturns ||
                   !returnForm.dispatchLineKey ||
                   !returnForm.reference.trim() ||
@@ -568,9 +600,13 @@ export default function ReturnsPage() {
 
             <div className="grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
               <strong className="block">Receive return</strong>
+              <p className="m-0 text-sm text-[var(--muted)]">
+                Restock items that can be sold again. Write off items that
+                cannot be sold, such as damaged goods.
+              </p>
               <div className="grid grid-cols-[minmax(0,1fr)_0.5fr_0.5fr] gap-3 max-[860px]:grid-cols-1">
                 <FormSelect
-                  label="Return line"
+                  label="Returned product"
                   onChange={(value) =>
                     setReceiveReturnForm((current) => ({
                       ...current,
@@ -581,7 +617,7 @@ export default function ReturnsPage() {
                   value={receiveReturnForm.returnLineId}
                 />
                 <FormField
-                  label="Restock"
+                  label="Quantity to restock"
                   onChange={(value) =>
                     setReceiveReturnForm((current) => ({
                       ...current,
@@ -592,7 +628,7 @@ export default function ReturnsPage() {
                   value={receiveReturnForm.restockQty}
                 />
                 <FormField
-                  label="Write off"
+                  label="Quantity to write off"
                   onChange={(value) =>
                     setReceiveReturnForm((current) => ({
                       ...current,
@@ -618,7 +654,8 @@ export default function ReturnsPage() {
               <button
                 className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={
-                  (workflow.blocked || formState !== "idle") ||
+                  workflow.blocked ||
+                  formState !== "idle" ||
                   !view.canManageInventory ||
                   !receiveReturnForm.returnLineId ||
                   Number(receiveReturnForm.restockQty) +
@@ -628,7 +665,9 @@ export default function ReturnsPage() {
                 onClick={receiveReturn}
                 type="button"
               >
-                {formState === "receiving-return" ? "Receiving" : "Receive return"}
+                {formState === "receiving-return"
+                  ? "Receiving"
+                  : "Receive return"}
               </button>
             </div>
           </div>
@@ -636,7 +675,7 @@ export default function ReturnsPage() {
 
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <h2 className={`${displayFont} m-0 mb-1 text-[1.14rem] font-[520]`}>
-            Credit control
+            Customer credit notes
           </h2>
           <p className="mt-0 mb-4 text-sm text-[var(--muted)]">
             Generate and post customer credit notes after returned goods are
@@ -648,7 +687,8 @@ export default function ReturnsPage() {
               <FormSelect
                 label="Return"
                 onChange={(value) => {
-                  const invoiceId = eligibleInvoiceOptions(data, value)[0]?.value ?? "";
+                  const invoiceId =
+                    eligibleInvoiceOptions(data, value)[0]?.value ?? "";
                   setCreditNoteForm((current) => ({
                     ...current,
                     invoiceId,
@@ -706,7 +746,8 @@ export default function ReturnsPage() {
             <button
               className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
-                (workflow.blocked || formState !== "idle") ||
+                workflow.blocked ||
+                formState !== "idle" ||
                 !view.canManageFinance ||
                 !creditNoteForm.returnId ||
                 !creditNoteForm.invoiceId ||
@@ -722,7 +763,12 @@ export default function ReturnsPage() {
           </div>
 
           {view.creditNoteRows.length > 0 ? (
-            <div tabIndex={0} role="region" aria-label="Credit notes" className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Credit notes"
+              className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2"
+            >
               {view.creditNoteRows.map((note) => (
                 <div
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[620px]:grid-cols-1"
@@ -737,7 +783,11 @@ export default function ReturnsPage() {
                     {note.canPost ? (
                       <button
                         className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
+                        disabled={
+                          workflow.blocked ||
+                          formState !== "idle" ||
+                          !view.canManageFinance
+                        }
                         onClick={() => postCreditNote(note.id)}
                         type="button"
                       >
@@ -749,7 +799,14 @@ export default function ReturnsPage() {
               ))}
             </div>
           ) : (
-            <EmptyState message="Credit notes will appear after return inspection." />
+            <AppEmptyState
+              title={data ? "No records yet" : "Not available yet"}
+              message={
+                data
+                  ? "No credit notes yet. Review a customer return to prepare a credit note."
+                  : "Your records will appear here when your workspace is connected."
+              }
+            />
           )}
         </article>
       </section>
@@ -757,7 +814,10 @@ export default function ReturnsPage() {
   );
 }
 
-function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "") {
+function buildReturnsView(
+  data: ReturnsData | null,
+  selectedCreditReturnId = "",
+) {
   const permissions = data?.context.permissions ?? [];
   const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
   const canManageInventory = hasPermission(permissions, "inventory.manage");
@@ -771,7 +831,8 @@ function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "")
     for (const line of item.lines) {
       requestedByDispatchLineId.set(
         line.sourceLineId,
-        (requestedByDispatchLineId.get(line.sourceLineId) ?? 0) + Number(line.requestedQty),
+        (requestedByDispatchLineId.get(line.sourceLineId) ?? 0) +
+          Number(line.requestedQty),
       );
     }
   }
@@ -784,7 +845,8 @@ function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "")
             dispatchId: dispatch.id,
             line,
             remainingQty:
-              Number(line.quantity) - (requestedByDispatchLineId.get(line.id) ?? 0),
+              Number(line.quantity) -
+              (requestedByDispatchLineId.get(line.id) ?? 0),
           }))
           .filter((item) => item.remainingQty > 0)
           .map(({ dispatchId, line, remainingQty }) => ({
@@ -800,7 +862,9 @@ function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "")
     dispatchLineOptions.map((line) => [line.value, line]),
   );
   const receiveLineOptions = (data?.returns ?? [])
-    .filter((item) => ["APPROVED", "RECEIVED", "REQUESTED"].includes(item.status))
+    .filter((item) =>
+      ["APPROVED", "RECEIVED", "REQUESTED"].includes(item.status),
+    )
     .flatMap((item) =>
       item.lines
         .filter((line) => Number(line.receivedQty) < Number(line.requestedQty))
@@ -816,10 +880,7 @@ function buildReturnsView(data: ReturnsData | null, selectedCreditReturnId = "")
     receiveLineOptions.map((line) => [line.value, line]),
   );
   const creditReturnOptions = (data?.returns ?? [])
-    .filter(
-      (item) =>
-        item.status === "INSPECTED" && !item.creditNote,
-    )
+    .filter((item) => item.status === "INSPECTED" && !item.creditNote)
     .map((item) => ({
       label: `${item.reference} - ${item.partner.name}`,
       value: item.id,
@@ -914,7 +975,10 @@ async function loadReturnsData(accessToken: string): Promise<ReturnsData> {
 }
 
 function canManageFinance(data: ReturnsData | null) {
-  return hasPermission(data?.context.permissions ?? [], "finance.ledger.manage");
+  return hasPermission(
+    data?.context.permissions ?? [],
+    "finance.ledger.manage",
+  );
 }
 
 function canManageInventory(data: ReturnsData | null) {
@@ -986,10 +1050,6 @@ function FormSelect({
 
 function Notice({ message }: { message: string }) {
   return <AppNotice message={message} />;
-}
-
-function EmptyState({ message }: { message: string }) {
-  return <AppEmptyState message={message} />;
 }
 
 function formatMoney(amountMinor: number, currency: string) {

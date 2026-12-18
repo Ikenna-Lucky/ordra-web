@@ -2,7 +2,6 @@
 import Image from "next/image";
 import { useState } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Check,
@@ -62,29 +61,6 @@ const controls = [
     window: "Finance overview",
     label: "Receivables",
     value: "$4,280.00",
-  },
-];
-const walkthrough = [
-  {
-    title: "A customer order. A clear starting point.",
-    text: "Record the customer, warehouse, products and agreed prices. The same order carries the detail into approval and fulfilment.",
-    label: "01 / RECORD THE ORDER",
-    status: "Draft order",
-    next: "Submit for approval",
-  },
-  {
-    title: "A decision that stays with the work.",
-    text: "Review and approve the order before reserving stock. The decision is recorded with the person who made it.",
-    label: "02 / APPROVE & RESERVE",
-    status: "Approved",
-    next: "Reserve available stock",
-  },
-  {
-    title: "From the warehouse into the books.",
-    text: "Dispatch the reserved products, generate the invoice and record the payment. Keep each document connected to its source.",
-    label: "03 / DISPATCH & INVOICE",
-    status: "Dispatch posted",
-    next: "Generate customer invoice",
   },
 ];
 const faqs = [
@@ -238,7 +214,7 @@ function ProductWindow({ view = 0, title }: { view?: number; title?: string }) {
 function DashboardImage() {
   return (
     <Image
-      src="/landing/ordra-dashboard-capture.jpg"
+      src="/landing/ordra-workspace-dashboard.png"
       alt="Actual Ordra dashboard showing workspace setup, stock-to-cash workflow and operating metrics in its current empty state"
       width={1440}
       height={1050}
@@ -249,10 +225,8 @@ function DashboardImage() {
 export function LandingPage() {
   const [mobileOpen, setMobileOpen] = useState(false),
     [activeControl, setActiveControl] = useState(0),
-    [activeWalkthrough, setActiveWalkthrough] = useState(0),
     [openFaq, setOpenFaq] = useState<number | null>(0);
-  const control = controls[activeControl],
-    walk = walkthrough[activeWalkthrough];
+  const control = controls[activeControl];
   return (
     <main className={s.page} id="top">
       <section className={s.heroBackdrop}>
@@ -327,16 +301,12 @@ export function LandingPage() {
             <a href="/request-access" className={s.button}>
               Request access
             </a>
-            <button
-              type="button"
+            <a href="#walkthrough"
               className={s.demoButton}
-              disabled
-              title="Demo video coming soon"
-              aria-label="Watch a demo — video coming soon"
             >
               <Play size={16} aria-hidden="true" />
               Watch a demo
-            </button>
+            </a>
           </div>
         </div>
         <div className={s.heroProduct}>
@@ -588,55 +558,16 @@ export function LandingPage() {
           </div>
         </div>
       </section>
-      <section className={s.walkthrough} id="walkthrough">
-        <div className={s.walkthroughImage}>
-          <DashboardImage />
-        </div>
-        <div className={s.walkthroughCopy} aria-live="polite">
-          <div className={s.walkthroughLabel}>
-            <Layers3 size={22} aria-hidden="true" />
-            The connected workflow
-          </div>
-          <p className={s.walkthroughTitle}>{walk.title}</p>
-          <p className={s.walkthroughText}>{walk.text}</p>
-          <div className={s.walkthroughRecord}>
-            <span>
-              <FileText size={16} aria-hidden="true" />
-              SO-1048
-            </span>
-            <strong>{walk.status}</strong>
-          </div>
-          <div className={s.walkthroughBottom}>
-            <div>
-              <span>{walk.label}</span>
-              <strong>{walk.next}</strong>
-            </div>
-            <div className={s.arrowButtons}>
-              <button
-                type="button"
-                aria-label="Previous workflow step"
-                onClick={() =>
-                  setActiveWalkthrough(
-                    (activeWalkthrough + walkthrough.length - 1) %
-                      walkthrough.length,
-                  )
-                }
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <button
-                type="button"
-                aria-label="Next workflow step"
-                onClick={() =>
-                  setActiveWalkthrough(
-                    (activeWalkthrough + 1) % walkthrough.length,
-                  )
-                }
-              >
-                <ArrowRight size={18} />
-              </button>
-            </div>
-          </div>
+      <section className={s.productTour} id="walkthrough">
+        <p className={s.walkthroughLabel}>Inside Ordra</p>
+        <h2>See how work moves through Ordra.</h2>
+        <p>Follow a customer order from creation to payment, with every step connected.</p>
+        <div className={s.tourFrame}>
+        <video controls autoPlay muted loop playsInline preload="metadata" poster="/landing/ordra-product-tour-poster.jpg" aria-label="Ordra product tour" className={s.tourVideo}>
+          <source src="/landing/ordra-product-tour.mp4" type="video/mp4" />
+          <track kind="captions" src="/landing/ordra-product-tour.vtt" srcLang="en" label="English" />
+          Your browser does not support video. <a href="/landing/ordra-product-tour.mp4">Download the product tour</a>.
+        </video>
         </div>
       </section>
       <section className={s.ctaSection} id="contact">

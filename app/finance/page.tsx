@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -113,6 +114,7 @@ type PaymentForm = {
 type FinanceQueueItem = ReturnType<typeof buildFinanceView>["queue"][number];
 
 export default function FinancePage() {
+  const financeSection = usePathname().split("/")[2] ?? "overview";
   const { confirm, confirmationDialog } = useConfirmationDialog();
   const workflow = useWorkflowRefresh();
   const [data, setData] = useState<FinanceData | null>(null);
@@ -132,8 +134,8 @@ export default function FinancePage() {
   const today = new Date().toISOString().slice(0, 10);
   const monthStart = new Date();
   monthStart.setDate(1);
-  const [bankStatementForm, setBankStatementForm] =
-    useState<BankStatementForm>({
+  const [bankStatementForm, setBankStatementForm] = useState<BankStatementForm>(
+    {
       amount: "",
       bankAccountId: "",
       closingBalance: "",
@@ -146,7 +148,8 @@ export default function FinancePage() {
       periodStart: monthStart.toISOString().slice(0, 10),
       reference: suggestedBankStatementReference(),
       transactionDate: today,
-    });
+    },
+  );
   const [journalForm, setJournalForm] = useState<JournalForm>({
     amount: "",
     creditAccountId: "",
@@ -200,9 +203,12 @@ export default function FinancePage() {
         setData(nextData);
         setBankStatementForm((current) => ({
           ...current,
-          bankAccountId: current.bankAccountId || nextData.bankAccounts[0]?.id || "",
+          bankAccountId:
+            current.bankAccountId || nextData.bankAccounts[0]?.id || "",
           currencyCode:
-            current.currencyCode || nextData.bankAccounts[0]?.currencyCode || "",
+            current.currencyCode ||
+            nextData.bankAccounts[0]?.currencyCode ||
+            "",
         }));
         setJournalForm((current) => ({
           ...current,
@@ -213,7 +219,8 @@ export default function FinancePage() {
         }));
         setPaymentForm((current) => ({
           ...current,
-          bankAccountId: current.bankAccountId || nextData.bankAccounts[0]?.id || "",
+          bankAccountId:
+            current.bankAccountId || nextData.bankAccounts[0]?.id || "",
         }));
         setLoadState("ready");
       })
@@ -245,7 +252,9 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to open accounting periods.");
+      setMessage(
+        "Your role doesn’t allow you to open accounting periods. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -279,7 +288,9 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to lock accounting periods.");
+      setMessage(
+        "Your role doesn’t allow you to lock accounting periods. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -287,7 +298,7 @@ export default function FinancePage() {
       !(await confirm({
         confirmLabel: "Lock period",
         description:
-          "Posting into this accounting window will be blocked after it is locked.",
+          "After you lock this period, transactions can no longer be posted to dates within it.",
         title: "Lock accounting period",
       }))
     ) {
@@ -319,7 +330,9 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to create manual journals.");
+      setMessage(
+        "Your role doesn’t allow you to create manual journals. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -375,12 +388,20 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to post or reverse journals.");
+      setMessage(
+        "Your role doesn’t allow you to post or reverse journals. Ask your workspace administrator for access.",
+      );
       return;
     }
 
-    if (!view.ledgerRows.some((row) => row.journalId === journalId && row.action === action)) {
-      setMessage("This journal is not eligible for that action. Refresh its status before continuing.");
+    if (
+      !view.ledgerRows.some(
+        (row) => row.journalId === journalId && row.action === action,
+      )
+    ) {
+      setMessage(
+        "This journal is not eligible for that action. Refresh its status before continuing.",
+      );
       return;
     }
 
@@ -389,8 +410,8 @@ export default function FinancePage() {
         confirmLabel: action === "post" ? "Post journal" : "Reverse journal",
         description:
           action === "post"
-            ? "This journal will affect ledger reporting."
-            : "A reversal entry will be recorded in the ledger.",
+            ? "Posting this journal updates your accounts and financial reports."
+            : "A new journal will offset the original entry. The original journal remains in your records.",
         title: action === "post" ? "Post journal" : "Reverse journal",
       }))
     ) {
@@ -425,7 +446,8 @@ export default function FinancePage() {
     setSelectedPaymentItem(item);
     setPaymentForm({
       amount: String(item.amountMinor / 100),
-      bankAccountId: paymentForm.bankAccountId || data?.bankAccounts[0]?.id || "",
+      bankAccountId:
+        paymentForm.bankAccountId || data?.bankAccounts[0]?.id || "",
       method: "BANK_TRANSFER",
       note: "",
       paymentDate: today,
@@ -443,12 +465,20 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to work this finance queue.");
+      setMessage(
+        "Your role doesn’t allow you to work this finance queue. Ask your workspace administrator for access.",
+      );
       return;
     }
 
-    if (!view.queue.some((row) => row.id === item.id && row.action === item.action)) {
-      setMessage("This document is no longer eligible for that action. Refresh the finance queue.");
+    if (
+      !view.queue.some(
+        (row) => row.id === item.id && row.action === item.action,
+      )
+    ) {
+      setMessage(
+        "This document is no longer eligible for that action. Refresh the finance queue.",
+      );
       return;
     }
 
@@ -463,8 +493,8 @@ export default function FinancePage() {
     if (
       !(await confirm({
         confirmLabel: item.actionLabel,
-        description: `This updates the finance ledger trail for ${item.reference}.`,
-        title: `${item.actionLabel} finance item`,
+        description: `This applies ${item.reference} to your accounts and updates the related balances.`,
+        title: `${item.actionLabel} ${item.reference}`,
       }))
     ) {
       return;
@@ -486,7 +516,9 @@ export default function FinancePage() {
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage(`${item.actionLabel} completed.`);
     } catch (error) {
-      setMessage(errorMessage(error, `${item.actionLabel} could not be completed.`));
+      setMessage(
+        errorMessage(error, `${item.actionLabel} could not be completed.`),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -502,17 +534,21 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to record payments.");
+      setMessage(
+        "Your role doesn’t allow you to record payments. Ask your workspace administrator for access.",
+      );
       return;
     }
 
     if (!selectedPaymentItem) {
-      setMessage("Choose a payment from the finance queue first.");
+      setMessage(
+        "Choose an invoice or supplier bill before recording a payment.",
+      );
       return;
     }
 
     if (!paymentForm.reference.trim()) {
-      setMessage("Payment reference is required.");
+      setMessage("Enter a reference to identify this payment.");
       return;
     }
 
@@ -591,7 +627,9 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to import bank statements.");
+      setMessage(
+        "Your role doesn’t allow you to import bank statements. Ask your workspace administrator for access.",
+      );
       return;
     }
 
@@ -602,7 +640,9 @@ export default function FinancePage() {
     try {
       await ordraApi.createBankStatement(session.accessToken, {
         bankAccountId: bankStatementForm.bankAccountId,
-        closingBalanceMinor: optionalMoneyToMinor(bankStatementForm.closingBalance),
+        closingBalanceMinor: optionalMoneyToMinor(
+          bankStatementForm.closingBalance,
+        ),
         currencyCode: bankStatementForm.currencyCode.trim() || undefined,
         lines: [
           {
@@ -614,7 +654,9 @@ export default function FinancePage() {
             transactionDate: bankStatementForm.transactionDate,
           },
         ],
-        openingBalanceMinor: optionalMoneyToMinor(bankStatementForm.openingBalance),
+        openingBalanceMinor: optionalMoneyToMinor(
+          bankStatementForm.openingBalance,
+        ),
         periodEnd: bankStatementForm.periodEnd,
         periodStart: bankStatementForm.periodStart,
         reference: bankStatementForm.reference.trim().toUpperCase(),
@@ -665,7 +707,12 @@ export default function FinancePage() {
       );
     } catch (error) {
       setSuggestions(null);
-      setMessage(errorMessage(error, "Match suggestions could not be loaded."));
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t find matching payments. Please try again.",
+        ),
+      );
     }
   }
 
@@ -682,15 +729,17 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to match bank statement lines.");
+      setMessage(
+        "Your role doesn’t allow you to match bank statement lines. Ask your workspace administrator for access.",
+      );
       return;
     }
 
     if (
       !(await confirm({
-        confirmLabel: "Match line",
-        description: `This will mark money against ${suggestion.reference}.`,
-        title: "Match bank line",
+        confirmLabel: "Match transaction",
+        description: `This links the bank transaction to payment ${suggestion.reference}.`,
+        title: "Match bank transaction",
       }))
     ) {
       return;
@@ -701,18 +750,25 @@ export default function FinancePage() {
     setMessage("");
 
     try {
-      await ordraApi.matchBankStatementLine(session.accessToken, statementId, lineId, {
-        amountMinor: suggestion.unmatchedAmountMinor,
-        matchedEntityId: suggestion.matchedEntityId,
-        matchedEntityType: suggestion.matchedEntityType,
-        note: "Accepted from finance reconciliation suggestions.",
-      });
+      await ordraApi.matchBankStatementLine(
+        session.accessToken,
+        statementId,
+        lineId,
+        {
+          amountMinor: suggestion.unmatchedAmountMinor,
+          matchedEntityId: suggestion.matchedEntityId,
+          matchedEntityType: suggestion.matchedEntityType,
+          note: "Accepted from finance reconciliation suggestions.",
+        },
+      );
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setSuggestions(null);
       setSuggestionLineKey("");
-      setMessage("Bank statement line matched.");
+      setMessage("Bank transaction matched to the payment.");
     } catch (error) {
-      setMessage(errorMessage(error, "Bank statement line could not be matched."));
+      setMessage(
+        errorMessage(error, "Bank statement line could not be matched."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -732,14 +788,17 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to reverse bank matches.");
+      setMessage(
+        "Your role doesn’t allow you to reverse bank matches. Ask your workspace administrator for access.",
+      );
       return;
     }
 
     if (
       !(await confirm({
         confirmLabel: "Reverse match",
-        description: "This bank reconciliation match will be reversed.",
+        description:
+          "This removes the link between the bank transaction and the recorded payment. It does not delete the payment.",
         title: "Reverse bank match",
         tone: "danger",
       }))
@@ -762,7 +821,9 @@ export default function FinancePage() {
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setMessage("Bank reconciliation match reversed.");
     } catch (error) {
-      setMessage(errorMessage(error, "Bank match could not be reversed."));
+      setMessage(
+        errorMessage(error, "We couldn’t undo this match. Please try again."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -773,7 +834,7 @@ export default function FinancePage() {
     return (
       <AppShell active="finance">
         {confirmationDialog}
-        <WorkspaceLoadingState label="Loading finance close desk" />
+        <WorkspaceLoadingState label="Loading your finances" />
       </AppShell>
     );
   }
@@ -782,11 +843,7 @@ export default function FinancePage() {
     <AppShell active="finance">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="Finance data could not be loaded from the backend." />
-      ) : null}
-
-      {loadState === "signed-out" ? (
-        <Notice message="Sign in to load ledger periods, journals, receivables, payables, and bank statements." />
+        <Notice message="We couldn’t load your finances. Please refresh the page to try again." />
       ) : null}
 
       {message ? <OperationFeedback message={message} /> : null}
@@ -796,788 +853,898 @@ export default function FinancePage() {
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-5 max-[860px]:grid-cols-1">
           <div>
             <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Finance close desk
+              {financeSection === "overview"
+                ? "Finance overview"
+                : `Finance / ${financeSection === "accounting" ? "Accounting" : financeSection === "payments" ? "Payments & reconciliation" : "Ledger activity"}`}
             </p>
             <h1
               className={`${displayFont} mt-3 mb-0 max-w-[940px] text-[2.7rem] font-[390] leading-[1.06] tracking-0 max-[760px]:text-[2.15rem]`}
             >
-              Reconcile the money trail before the month becomes a report.
+              {financeSection === "overview"
+                ? "Finance overview"
+                : financeSection === "accounting"
+                  ? "Accounting periods and journals"
+                  : financeSection === "payments"
+                    ? "Payments and bank reconciliation"
+                    : "Accounting and payment activity"}
             </h1>
           </div>
           <div className="grid min-w-[250px] gap-2 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-sm max-[860px]:min-w-0">
             <span className="font-bold text-[var(--muted)]">
               Ledger balance
             </span>
-            <strong className="text-[1.7rem] leading-none">
-              {view.trialBalanceState}
+            <strong className="min-w-0 max-w-full break-all text-[1.7rem] leading-tight tabular-nums">
+              {data ? view.trialBalanceState : "—"}
             </strong>
             <span className="text-[var(--muted)]">
-              Debits {view.totalDebits} / Credits {view.totalCredits}
+              Debits {data ? view.totalDebits : "—"} / Credits{" "}
+              {data ? view.totalCredits : "—"}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
-          {view.metrics.map(({ danger, Icon, label, note, value }) => (
-            <article
-              className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
-                danger
-                  ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
-                  : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
-              }`}
-              key={label}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <p className="m-0 text-sm font-semibold text-[var(--muted)]">
-                  {label}
-                </p>
-                <MetricSymbol danger={danger} Icon={Icon} />
-              </div>
-              <strong className="mt-2 block text-[1.85rem] leading-none">
-                {value}
-              </strong>
-              <p
-                className={`mt-2 mb-0 text-sm font-semibold ${
-                  danger ? "text-[var(--amber)]" : "text-[#15934a]"
+        {financeSection === "overview" && (
+          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+            {view.metrics.map(({ danger, Icon, label, note, value }) => (
+              <article
+                className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
+                  danger
+                    ? "border-[rgb(185_108_0_/_16%)] bg-[#f4ead8]"
+                    : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
                 }`}
+                key={label}
               >
-                {note}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Accounting period
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Open the ledger window, then lock it when posting is complete.
-              </p>
-            </div>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                (workflow.blocked || formState !== "idle") ||
-                !view.canManageFinance ||
-                !periodForm.name.trim() ||
-                !periodForm.periodStart ||
-                !periodForm.periodEnd
-              }
-              onClick={createPeriod}
-              type="button"
-            >
-              {formState === "creating-period" ? "Opening" : "Open period"}
-            </button>
-          </div>
-          <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
-            <FormField
-              label="Period name"
-              onChange={(value) =>
-                setPeriodForm((current) => ({ ...current, name: value }))
-              }
-              value={periodForm.name}
-            />
-            <FormField
-              label="Start"
-              onChange={(value) =>
-                setPeriodForm((current) => ({
-                  ...current,
-                  periodStart: value,
-                }))
-              }
-              type="date"
-              value={periodForm.periodStart}
-            />
-            <FormField
-              label="End"
-              onChange={(value) =>
-                setPeriodForm((current) => ({ ...current, periodEnd: value }))
-              }
-              type="date"
-              value={periodForm.periodEnd}
-            />
-          </div>
-          <div className="mt-4 grid gap-2">
-            {view.openPeriodRows.length > 0 ? (
-              view.openPeriodRows.map((period) => (
-                <div
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
-                  key={period.id}
-                >
-                  <div>
-                    <strong className="block">{period.name}</strong>
-                    <span className="text-[var(--muted)]">{period.range}</span>
-                  </div>
-                  <button
-                    className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                    disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-                    onClick={() => lockPeriod(period.id)}
-                    type="button"
-                  >
-                    {formState === "locking-period" ? "Locking" : "Lock"}
-                  </button>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="m-0 text-sm font-semibold text-[var(--muted)]">
+                    {label}
+                  </p>
+                  <MetricSymbol danger={danger} Icon={Icon} />
                 </div>
-              ))
-            ) : (
-              <EmptyState message="No open period is available for posting." />
-            )}
-          </div>
-        </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Manual journal
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Record a balanced debit and credit adjustment before posting.
-              </p>
-            </div>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                (workflow.blocked || formState !== "idle") ||
-                !view.canManageFinance ||
-                !journalForm.reference.trim() ||
-                !journalForm.journalDate ||
-                !journalForm.debitAccountId ||
-                !journalForm.creditAccountId ||
-                journalForm.debitAccountId === journalForm.creditAccountId ||
-                Number(journalForm.amount) <= 0
-              }
-              onClick={createManualJournal}
-              type="button"
-            >
-              {formState === "creating-journal" ? "Creating" : "Create journal"}
-            </button>
-          </div>
-          <div className="grid gap-3 max-[980px]:grid-cols-2 max-[640px]:grid-cols-1">
-            <FormField
-              label="Reference"
-              onChange={(value) =>
-                setJournalForm((current) => ({
-                  ...current,
-                  reference: value,
-                }))
-              }
-              value={journalForm.reference}
-            />
-            <FormField
-              label="Date"
-              onChange={(value) =>
-                setJournalForm((current) => ({
-                  ...current,
-                  journalDate: value,
-                }))
-              }
-              type="date"
-              value={journalForm.journalDate}
-            />
-            <FormSelect
-              label="Debit account"
-              onChange={(value) =>
-                setJournalForm((current) => ({
-                  ...current,
-                  debitAccountId: value,
-                }))
-              }
-              options={view.accountOptions}
-              value={journalForm.debitAccountId}
-            />
-            <FormSelect
-              label="Credit account"
-              onChange={(value) =>
-                setJournalForm((current) => ({
-                  ...current,
-                  creditAccountId: value,
-                }))
-              }
-              options={view.accountOptions}
-              value={journalForm.creditAccountId}
-            />
-            <FormField
-              label="Amount"
-              onChange={(value) =>
-                setJournalForm((current) => ({ ...current, amount: value }))
-              }
-              type="number"
-              value={journalForm.amount}
-            />
-            <div className="col-span-3 max-[980px]:col-span-1">
-              <FormField
-                label="Memo"
-                onChange={(value) =>
-                  setJournalForm((current) => ({ ...current, memo: value }))
-                }
-                value={journalForm.memo}
-              />
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <section className="grid grid-cols-[minmax(280px,0.34fr)_minmax(0,0.66fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Close controls
-            </h2>
-            <RiskPill severity={view.closeSeverity} state={view.closeMeta} />
-          </div>
-
-          <div className="mb-4 grid grid-cols-3 gap-2">
-            <MiniStat label="Blockers" value={String(view.closeBlockers)} />
-            <MiniStat label="Review" value={String(view.closeReviews)} />
-            <MiniStat label="Periods" value={view.closePeriodMeta} />
-          </div>
-
-          <div className="grid gap-3">
-            {view.closeControls.map((step) => (
-              <div
-                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-start gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
-                key={step.label}
-              >
-                <span
-                  className={`inline-flex size-8 items-center justify-center rounded-full ${
-                    step.severity === "clear"
-                      ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
-                      : step.severity === "blocked"
-                        ? "bg-[rgb(120_37_16_/_10%)] text-[#8d2d11]"
-                        : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                <strong className="mt-2 block min-w-0 max-w-full break-all text-[1.85rem] leading-tight tabular-nums">
+                  {data ? value : "—"}
+                </strong>
+                <p
+                  className={`mt-2 mb-0 text-sm font-semibold ${
+                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
                   }`}
                 >
-                  {step.severity === "clear" ? (
-                    <CheckCircle2 size={17} aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle size={16} aria-hidden="true" />
-                  )}
-                </span>
-                <div>
-                  <strong className="block text-sm">{step.label}</strong>
-                  <span className="text-sm text-[var(--muted)]">
-                    {step.detail}
-                  </span>
-                </div>
-                <RiskPill severity={step.severity} state={step.state} />
-              </div>
+                  {data ? note : "Available when your finances are loaded"}
+                </p>
+              </article>
             ))}
           </div>
-        </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Money exposure
-              </h2>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Customer money due and supplier money owed, from posted
-                documents.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 max-[760px]:grid-cols-1">
-            <AgingPanel
-              buckets={view.receivableBuckets}
-              label="Receivables"
-              total={view.totalReceivables}
-            />
-            <AgingPanel
-              buckets={view.payableBuckets}
-              label="Payables"
-              total={view.totalPayables}
-            />
-          </div>
-        </article>
+        )}
       </section>
 
-      <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(300px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Posting queue
-            </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.queue.length} items
-            </span>
-          </div>
-
-          {view.queue.length > 0 ? (
-            <div className="grid gap-3">
-              <div tabIndex={0} role="region" aria-label="Finance work queue" className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
-                {view.queue.map((item) => (
-                  <div
-                    className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
-                      selectedPaymentItem?.id === item.id
-                        ? "border-[rgb(0_123_95_/_34%)] bg-[rgb(0_123_95_/_5%)]"
-                        : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
-                    }`}
-                    key={`${item.type}-${item.reference}`}
-                  >
-                    <div>
-                      <strong className="block">{item.reference}</strong>
-                      <span className="text-[var(--muted)]">{item.type}</span>
-                    </div>
-                    <Link
-                      className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
-                      href={item.href}
-                    >
-                      <strong className="block font-semibold">
-                        {item.partner}
-                      </strong>
-                      <span className="text-[var(--muted)]">{item.detail}</span>
-                    </Link>
-                    <strong>{item.amount}</strong>
-                    <button
-                      className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-                      onClick={() => runFinanceQueueAction(item)}
-                      type="button"
-                    >
-                      {item.action.includes("payment")
-                        ? "Prepare payment"
-                        : item.actionLabel}
-                    </button>
-                  </div>
-                ))}
+      {(financeSection === "overview" || financeSection === "accounting") && (
+        <section className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
+          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <div>
+                <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                  Accounting period
+                </h2>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  An accounting period is the date range for recording
+                  transactions. Lock it after completing your checks to prevent
+                  further posting.
+                </p>
               </div>
-
-              {selectedPaymentItem ? (
-                <div className="grid gap-4 rounded-[12px] border border-[rgb(0_123_95_/_20%)] bg-[#fffdf7] p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <strong className="block">Record payment</strong>
-                      <span className="text-sm text-[var(--muted)]">
-                        {selectedPaymentItem.reference} -{" "}
-                        {selectedPaymentItem.partner}
-                      </span>
-                    </div>
-                    <strong className="text-sm">{selectedPaymentItem.amount}</strong>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-                    <FormField
-                      label="Amount"
-                      onChange={(value) =>
-                        setPaymentForm((current) => ({
-                          ...current,
-                          amount: value,
-                        }))
-                      }
-                      type="number"
-                      value={paymentForm.amount}
-                    />
-                    <FormField
-                      label="Reference"
-                      onChange={(value) =>
-                        setPaymentForm((current) => ({
-                          ...current,
-                          reference: value,
-                        }))
-                      }
-                      value={paymentForm.reference}
-                    />
-                    <FormField
-                      label="Payment date"
-                      onChange={(value) =>
-                        setPaymentForm((current) => ({
-                          ...current,
-                          paymentDate: value,
-                        }))
-                      }
-                      type="date"
-                      value={paymentForm.paymentDate}
-                    />
-                    <FormSelect
-                      label="Method"
-                      onChange={(value) =>
-                        setPaymentForm((current) => ({
-                          ...current,
-                          method: value,
-                        }))
-                      }
-                      options={paymentMethodOptions}
-                      value={paymentForm.method}
-                    />
-                    <FormSelect
-                      label="Bank account"
-                      onChange={(value) =>
-                        setPaymentForm((current) => ({
-                          ...current,
-                          bankAccountId: value,
-                        }))
-                      }
-                      options={view.bankAccountOptions}
-                      value={paymentForm.bankAccountId}
-                    />
-                    <FormField
-                      label="Note"
-                      onChange={(value) =>
-                        setPaymentForm((current) => ({
-                          ...current,
-                          note: value,
-                        }))
-                      }
-                      value={paymentForm.note}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-                      onClick={recordSelectedPayment}
-                      type="button"
-                    >
-                      {formState === "recording-payment"
-                        ? "Recording"
-                        : "Record payment"}
-                    </button>
-                    <button
-                      className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
-                      disabled={(workflow.blocked || formState !== "idle")}
-                      onClick={() => setSelectedPaymentItem(null)}
-                      type="button"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <EmptyState message="No invoices, bills, or open payments are waiting for finance." />
-          )}
-        </article>
-
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Bank reconciliation
-            </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-              {view.bankMeta}
-            </span>
-          </div>
-
-          <div className="mb-4 grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="grid grid-cols-1 gap-3 max-[620px]:grid-cols-1">
-              <FormField
-                label="Reference"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    reference: value,
-                  }))
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  workflow.blocked ||
+                  formState !== "idle" ||
+                  !view.canManageFinance ||
+                  !periodForm.name.trim() ||
+                  !periodForm.periodStart ||
+                  !periodForm.periodEnd
                 }
-                value={bankStatementForm.reference}
-              />
-              <FormSelect
-                label="Bank account"
-                onChange={(value) => {
-                  const account = data?.bankAccounts.find(
-                    (item) => item.id === value,
-                  );
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    bankAccountId: value,
-                    currencyCode: account?.currencyCode ?? current.currencyCode,
-                  }));
-                }}
-                options={view.bankAccountOptions}
-                value={bankStatementForm.bankAccountId}
+                onClick={createPeriod}
+                type="button"
+              >
+                {formState === "creating-period" ? "Opening" : "Open period"}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
+              <FormField
+                label="Period name"
+                onChange={(value) =>
+                  setPeriodForm((current) => ({ ...current, name: value }))
+                }
+                value={periodForm.name}
               />
               <FormField
-                label="Period start"
+                label="Start date"
                 onChange={(value) =>
-                  setBankStatementForm((current) => ({
+                  setPeriodForm((current) => ({
                     ...current,
                     periodStart: value,
                   }))
                 }
                 type="date"
-                value={bankStatementForm.periodStart}
+                value={periodForm.periodStart}
               />
               <FormField
-                label="Period end"
+                label="End date"
                 onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    periodEnd: value,
-                  }))
+                  setPeriodForm((current) => ({ ...current, periodEnd: value }))
                 }
                 type="date"
-                value={bankStatementForm.periodEnd}
-              />
-              <FormField
-                label="Opening balance"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    openingBalance: value,
-                  }))
-                }
-                type="number"
-                value={bankStatementForm.openingBalance}
-              />
-              <FormField
-                label="Closing balance"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    closingBalance: value,
-                  }))
-                }
-                type="number"
-                value={bankStatementForm.closingBalance}
+                value={periodForm.periodEnd}
               />
             </div>
-
-            <div className="grid grid-cols-1 gap-3 max-[860px]:grid-cols-1">
-              <FormField
-                label="Line date"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    transactionDate: value,
-                  }))
-                }
-                type="date"
-                value={bankStatementForm.transactionDate}
-              />
-              <FormSelect
-                label="Direction"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    direction: value as BankStatementForm["direction"],
-                  }))
-                }
-                options={[
-                  { label: "Money in", value: "INFLOW" },
-                  { label: "Money out", value: "OUTFLOW" },
-                ]}
-                value={bankStatementForm.direction}
-              />
-              <FormField
-                label="Line amount"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    amount: value,
-                  }))
-                }
-                type="number"
-                value={bankStatementForm.amount}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
-              <FormField
-                label="Description"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    description: value,
-                  }))
-                }
-                value={bankStatementForm.description}
-              />
-              <FormField
-                label="External reference"
-                onChange={(value) =>
-                  setBankStatementForm((current) => ({
-                    ...current,
-                    externalReference: value,
-                  }))
-                }
-                value={bankStatementForm.externalReference}
-              />
-            </div>
-
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                (workflow.blocked || formState !== "idle") ||
-                !view.canManageFinance ||
-                !bankStatementForm.reference.trim() ||
-                !bankStatementForm.bankAccountId ||
-                !bankStatementForm.periodStart ||
-                !bankStatementForm.periodEnd ||
-                !bankStatementForm.transactionDate ||
-                Number(bankStatementForm.amount) <= 0
-              }
-              onClick={importBankStatement}
-              type="button"
-            >
-              {formState === "importing-bank-statement"
-                ? "Importing"
-                : "Import statement"}
-            </button>
-          </div>
-
-          {view.bankStatements.length > 0 ? (
-            <div tabIndex={0} role="region" aria-label="Bank statements" className="grid max-h-[640px] gap-3 overflow-y-auto p-1 focus-visible:outline-2">
-              {view.bankStatements.map((statement) => (
-                <div
-                  className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
-                  key={statement.id}
-                >
-                  <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="mt-4 grid gap-2">
+              {view.openPeriodRows.length > 0 ? (
+                view.openPeriodRows.map((period) => (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+                    key={period.id}
+                  >
                     <div>
-                      <strong className="block text-sm">
-                        {statement.reference}
-                      </strong>
-                      <span className="text-sm text-[var(--muted)]">
-                        {statement.bank}
+                      <strong className="block">{period.name}</strong>
+                      <span className="text-[var(--muted)]">
+                        {period.range}
                       </span>
                     </div>
-                    <StatusPill state={statement.status} />
+                    <button
+                      className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={
+                        workflow.blocked ||
+                        formState !== "idle" ||
+                        !view.canManageFinance
+                      }
+                      onClick={() => lockPeriod(period.id)}
+                      type="button"
+                    >
+                      {formState === "locking-period" ? "Locking" : "Lock"}
+                    </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-sm">
-                    <MiniStat label="Lines" value={statement.lines} />
-                    <MiniStat label="Unmatched" value={statement.unmatched} />
-                    <MiniStat label="Closing" value={statement.closing} />
+                ))
+              ) : (
+                <AppEmptyState
+                  title={data ? "No records yet" : "Not available yet"}
+                  message={
+                    data
+                      ? "No accounting period is open. Open a period before posting transactions."
+                      : "Your financial records will appear when your workspace is connected."
+                  }
+                />
+              )}
+            </div>
+          </article>
+
+          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <div>
+                <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                  Manual journal
+                </h2>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Use a journal to record an accounting adjustment. The debit
+                  and credit must balance. Posting applies it to your accounts.
+                </p>
+              </div>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  workflow.blocked ||
+                  formState !== "idle" ||
+                  !view.canManageFinance ||
+                  !journalForm.reference.trim() ||
+                  !journalForm.journalDate ||
+                  !journalForm.debitAccountId ||
+                  !journalForm.creditAccountId ||
+                  journalForm.debitAccountId === journalForm.creditAccountId ||
+                  Number(journalForm.amount) <= 0
+                }
+                onClick={createManualJournal}
+                type="button"
+              >
+                {formState === "creating-journal"
+                  ? "Creating"
+                  : "Create journal"}
+              </button>
+            </div>
+            <div className="grid gap-3 max-[980px]:grid-cols-2 max-[640px]:grid-cols-1">
+              <FormField
+                label="Reference"
+                onChange={(value) =>
+                  setJournalForm((current) => ({
+                    ...current,
+                    reference: value,
+                  }))
+                }
+                value={journalForm.reference}
+              />
+              <FormField
+                label="Date"
+                onChange={(value) =>
+                  setJournalForm((current) => ({
+                    ...current,
+                    journalDate: value,
+                  }))
+                }
+                type="date"
+                value={journalForm.journalDate}
+              />
+              <FormSelect
+                label="Debit account"
+                onChange={(value) =>
+                  setJournalForm((current) => ({
+                    ...current,
+                    debitAccountId: value,
+                  }))
+                }
+                options={view.accountOptions}
+                value={journalForm.debitAccountId}
+              />
+              <FormSelect
+                label="Credit account"
+                onChange={(value) =>
+                  setJournalForm((current) => ({
+                    ...current,
+                    creditAccountId: value,
+                  }))
+                }
+                options={view.accountOptions}
+                value={journalForm.creditAccountId}
+              />
+              <FormField
+                label="Amount"
+                onChange={(value) =>
+                  setJournalForm((current) => ({ ...current, amount: value }))
+                }
+                type="number"
+                value={journalForm.amount}
+              />
+              <div className="col-span-3 max-[980px]:col-span-1">
+                <FormField
+                  label="Journal description"
+                  onChange={(value) =>
+                    setJournalForm((current) => ({ ...current, memo: value }))
+                  }
+                  value={journalForm.memo}
+                />
+              </div>
+            </div>
+          </article>
+        </section>
+      )}
+
+      {(financeSection === "overview" || financeSection === "overview") && (
+        <section className="grid grid-cols-[minmax(280px,0.34fr)_minmax(0,0.66fr)] gap-4 max-[1120px]:grid-cols-1">
+          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Period-end checks
+              </h2>
+              <RiskPill severity={view.closeSeverity} state={view.closeMeta} />
+            </div>
+
+            <div className="mb-4 grid grid-cols-3 gap-2">
+              <MiniStat
+                label="Must resolve"
+                value={String(view.closeBlockers)}
+              />
+              <MiniStat label="To review" value={String(view.closeReviews)} />
+              <MiniStat label="Periods" value={view.closePeriodMeta} />
+            </div>
+
+            <div className="grid gap-3">
+              {view.closeControls.map((step) => (
+                <div
+                  className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-start gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3"
+                  key={step.label}
+                >
+                  <span
+                    className={`inline-flex size-8 items-center justify-center rounded-full ${
+                      step.severity === "clear"
+                        ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
+                        : step.severity === "blocked"
+                          ? "bg-[rgb(120_37_16_/_10%)] text-[#8d2d11]"
+                          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                    }`}
+                  >
+                    {step.severity === "clear" ? (
+                      <CheckCircle2 size={17} aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle size={16} aria-hidden="true" />
+                    )}
+                  </span>
+                  <div>
+                    <strong className="block text-sm">{step.label}</strong>
+                    <span className="text-sm text-[var(--muted)]">
+                      {step.detail}
+                    </span>
                   </div>
-                  {statement.workLines.length > 0 ? (
-                    <div className="mt-3 grid gap-2">
-                      {statement.workLines.map((line) => {
-                        const activeSuggestions =
-                          suggestionLineKey === `${statement.id}:${line.id}`
-                            ? suggestions
-                            : null;
+                  <RiskPill severity={step.severity} state={step.state} />
+                </div>
+              ))}
+            </div>
+          </article>
 
-                        return (
-                          <div
-                            className="rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3 text-sm"
-                            key={line.id}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <strong className="block">
-                                  {line.amount} {line.direction}
-                                </strong>
-                                <span className="text-[var(--muted)]">
-                                  {line.description}
-                                </span>
-                              </div>
-                              {line.canSuggest ? (
-                                <button
-                                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                                  disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-                                  onClick={() =>
-                                    loadBankSuggestions(statement.id, line.id)
-                                  }
-                                  type="button"
-                                >
-                                  Suggest
-                                </button>
-                              ) : null}
-                            </div>
+          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                  Customer and supplier balances
+                </h2>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Amounts customers owe you and amounts you owe suppliers, based
+                  on posted invoices and bills.
+                </p>
+              </div>
+            </div>
 
-                            {line.matches.length > 0 ? (
-                              <div className="mt-2 grid gap-2">
-                                {line.matches.map((match) => (
-                                  <div
-                                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] bg-[rgb(0_123_95_/_6%)] px-3 py-2"
-                                    key={match.id}
+            <div className="grid grid-cols-2 gap-4 max-[760px]:grid-cols-1">
+              <AgingPanel
+                buckets={view.receivableBuckets}
+                label="Customer amounts due"
+                total={view.totalReceivables}
+              />
+              <AgingPanel
+                buckets={view.payableBuckets}
+                label="Supplier amounts owed"
+                total={view.totalPayables}
+              />
+            </div>
+          </article>
+        </section>
+      )}
+
+      {(financeSection === "overview" || financeSection === "payments") && (
+        <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(300px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
+          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                Invoices, bills and payments to review
+              </h2>
+              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                {view.queue.length} items
+              </span>
+            </div>
+
+            {view.queue.length > 0 ? (
+              <div className="grid gap-3">
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Finance work queue"
+                  className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2"
+                >
+                  {view.queue.map((item) => (
+                    <div
+                      className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
+                        selectedPaymentItem?.id === item.id
+                          ? "border-[rgb(0_123_95_/_34%)] bg-[rgb(0_123_95_/_5%)]"
+                          : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+                      }`}
+                      key={`${item.type}-${item.reference}`}
+                    >
+                      <div>
+                        <strong className="block">{item.reference}</strong>
+                        <span className="text-[var(--muted)]">{item.type}</span>
+                      </div>
+                      <Link
+                        className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
+                        href={item.href}
+                      >
+                        <strong className="block font-semibold">
+                          {item.partner}
+                        </strong>
+                        <span className="text-[var(--muted)]">
+                          {item.detail}
+                        </span>
+                      </Link>
+                      <strong>{item.amount}</strong>
+                      <button
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                        disabled={
+                          workflow.blocked ||
+                          formState !== "idle" ||
+                          !view.canManageFinance
+                        }
+                        onClick={() => runFinanceQueueAction(item)}
+                        type="button"
+                      >
+                        {item.action.includes("payment")
+                          ? "Prepare payment"
+                          : item.actionLabel}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {selectedPaymentItem ? (
+                  <div className="grid gap-4 rounded-[12px] border border-[rgb(0_123_95_/_20%)] bg-[#fffdf7] p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <strong className="block">Record payment</strong>
+                        <span className="text-sm text-[var(--muted)]">
+                          {selectedPaymentItem.reference} -{" "}
+                          {selectedPaymentItem.partner}
+                        </span>
+                      </div>
+                      <strong className="text-sm">
+                        {selectedPaymentItem.amount}
+                      </strong>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                      <FormField
+                        label="Amount"
+                        onChange={(value) =>
+                          setPaymentForm((current) => ({
+                            ...current,
+                            amount: value,
+                          }))
+                        }
+                        type="number"
+                        value={paymentForm.amount}
+                      />
+                      <FormField
+                        label="Reference"
+                        onChange={(value) =>
+                          setPaymentForm((current) => ({
+                            ...current,
+                            reference: value,
+                          }))
+                        }
+                        value={paymentForm.reference}
+                      />
+                      <FormField
+                        label="Payment date"
+                        onChange={(value) =>
+                          setPaymentForm((current) => ({
+                            ...current,
+                            paymentDate: value,
+                          }))
+                        }
+                        type="date"
+                        value={paymentForm.paymentDate}
+                      />
+                      <FormSelect
+                        label="Payment method"
+                        onChange={(value) =>
+                          setPaymentForm((current) => ({
+                            ...current,
+                            method: value,
+                          }))
+                        }
+                        options={paymentMethodOptions}
+                        value={paymentForm.method}
+                      />
+                      <FormSelect
+                        label="Bank account"
+                        onChange={(value) =>
+                          setPaymentForm((current) => ({
+                            ...current,
+                            bankAccountId: value,
+                          }))
+                        }
+                        options={view.bankAccountOptions}
+                        value={paymentForm.bankAccountId}
+                      />
+                      <FormField
+                        label="Note"
+                        onChange={(value) =>
+                          setPaymentForm((current) => ({
+                            ...current,
+                            note: value,
+                          }))
+                        }
+                        value={paymentForm.note}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
+                        disabled={
+                          workflow.blocked ||
+                          formState !== "idle" ||
+                          !view.canManageFinance
+                        }
+                        onClick={recordSelectedPayment}
+                        type="button"
+                      >
+                        {formState === "recording-payment"
+                          ? "Recording"
+                          : "Record payment"}
+                      </button>
+                      <button
+                        className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
+                        disabled={workflow.blocked || formState !== "idle"}
+                        onClick={() => setSelectedPaymentItem(null)}
+                        type="button"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <AppEmptyState
+                title={data ? "No records yet" : "Not available yet"}
+                message={
+                  data
+                    ? "No invoices, bills or payments need review right now."
+                    : "Your financial records will appear when your workspace is connected."
+                }
+              />
+            )}
+          </article>
+
+          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+            <div className="mb-5 grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2
+                  className={`${displayFont} m-0 min-w-0 text-[1.14rem] font-[520]`}
+                >
+                  Bank reconciliation
+                </h2>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                  {view.bankMeta}
+                </span>
+              </div>
+              <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">
+                Match bank statement transactions to payments recorded in Ordra.
+                Enter statement details and a transaction below to start.
+              </p>
+            </div>
+
+            <div className="mb-4 grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div className="grid grid-cols-1 gap-3 max-[620px]:grid-cols-1">
+                <FormField
+                  label="Reference"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      reference: value,
+                    }))
+                  }
+                  value={bankStatementForm.reference}
+                />
+                <FormSelect
+                  label="Bank account"
+                  onChange={(value) => {
+                    const account = data?.bankAccounts.find(
+                      (item) => item.id === value,
+                    );
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      bankAccountId: value,
+                      currencyCode:
+                        account?.currencyCode ?? current.currencyCode,
+                    }));
+                  }}
+                  options={view.bankAccountOptions}
+                  value={bankStatementForm.bankAccountId}
+                />
+                <FormField
+                  label="Period start"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      periodStart: value,
+                    }))
+                  }
+                  type="date"
+                  value={bankStatementForm.periodStart}
+                />
+                <FormField
+                  label="Period end"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      periodEnd: value,
+                    }))
+                  }
+                  type="date"
+                  value={bankStatementForm.periodEnd}
+                />
+                <FormField
+                  label="Opening balance"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      openingBalance: value,
+                    }))
+                  }
+                  type="number"
+                  value={bankStatementForm.openingBalance}
+                />
+                <FormField
+                  label="Closing balance"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      closingBalance: value,
+                    }))
+                  }
+                  type="number"
+                  value={bankStatementForm.closingBalance}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 max-[860px]:grid-cols-1">
+                <FormField
+                  label="Transaction date"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      transactionDate: value,
+                    }))
+                  }
+                  type="date"
+                  value={bankStatementForm.transactionDate}
+                />
+                <FormSelect
+                  label="Money in or out"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      direction: value as BankStatementForm["direction"],
+                    }))
+                  }
+                  options={[
+                    { label: "Money in", value: "INFLOW" },
+                    { label: "Money out", value: "OUTFLOW" },
+                  ]}
+                  value={bankStatementForm.direction}
+                />
+                <FormField
+                  label="Transaction amount"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      amount: value,
+                    }))
+                  }
+                  type="number"
+                  value={bankStatementForm.amount}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
+                <FormField
+                  label="Description"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      description: value,
+                    }))
+                  }
+                  value={bankStatementForm.description}
+                />
+                <FormField
+                  label="Bank transaction reference (optional)"
+                  onChange={(value) =>
+                    setBankStatementForm((current) => ({
+                      ...current,
+                      externalReference: value,
+                    }))
+                  }
+                  value={bankStatementForm.externalReference}
+                />
+              </div>
+
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  workflow.blocked ||
+                  formState !== "idle" ||
+                  !view.canManageFinance ||
+                  !bankStatementForm.reference.trim() ||
+                  !bankStatementForm.bankAccountId ||
+                  !bankStatementForm.periodStart ||
+                  !bankStatementForm.periodEnd ||
+                  !bankStatementForm.transactionDate ||
+                  Number(bankStatementForm.amount) <= 0
+                }
+                onClick={importBankStatement}
+                type="button"
+              >
+                {formState === "importing-bank-statement"
+                  ? "Adding statement…"
+                  : "Add bank statement"}
+              </button>
+            </div>
+
+            {view.bankStatements.length > 0 ? (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Bank statements"
+                className="grid max-h-[640px] gap-3 overflow-y-auto p-1 focus-visible:outline-2"
+              >
+                {view.bankStatements.map((statement) => (
+                  <div
+                    className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
+                    key={statement.id}
+                  >
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div>
+                        <strong className="block text-sm">
+                          {statement.reference}
+                        </strong>
+                        <span className="text-sm text-[var(--muted)]">
+                          {statement.bank}
+                        </span>
+                      </div>
+                      <StatusPill state={statement.status} />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-sm">
+                      <MiniStat label="Transactions" value={statement.lines} />
+                      <MiniStat
+                        label="Not yet matched"
+                        value={statement.unmatched}
+                      />
+                      <MiniStat
+                        label="Closing balance"
+                        value={statement.closing}
+                      />
+                    </div>
+                    {statement.workLines.length > 0 ? (
+                      <div className="mt-3 grid gap-2">
+                        {statement.workLines.map((line) => {
+                          const activeSuggestions =
+                            suggestionLineKey === `${statement.id}:${line.id}`
+                              ? suggestions
+                              : null;
+
+                          return (
+                            <div
+                              className="rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3 text-sm"
+                              key={line.id}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <strong className="block">
+                                    {line.amount} {line.direction}
+                                  </strong>
+                                  <span className="text-[var(--muted)]">
+                                    {line.description}
+                                  </span>
+                                </div>
+                                {line.canSuggest ? (
+                                  <button
+                                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                                    disabled={
+                                      workflow.blocked ||
+                                      formState !== "idle" ||
+                                      !view.canManageFinance
+                                    }
+                                    onClick={() =>
+                                      loadBankSuggestions(statement.id, line.id)
+                                    }
+                                    type="button"
                                   >
-                                    <span>
-                                      {match.amount} matched to{" "}
-                                      {humanize(match.matchedEntityType)}
-                                    </span>
-                                    <button
-                                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                                      disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-                                      onClick={() =>
-                                        reverseBankMatch(
-                                          statement.id,
-                                          line.id,
-                                          match.id,
-                                        )
-                                      }
-                                      type="button"
-                                    >
-                                      Reverse
-                                    </button>
-                                  </div>
-                                ))}
+                                    Suggest
+                                  </button>
+                                ) : null}
                               </div>
-                            ) : null}
 
-                            {activeSuggestions ? (
-                              <div className="mt-2 grid gap-2">
-                                {activeSuggestions.suggestions.length > 0 ? (
-                                  activeSuggestions.suggestions.map(
-                                    (suggestion) => (
+                              {line.matches.length > 0 ? (
+                                <div className="mt-2 grid gap-2">
+                                  {line.matches.map((match) => (
+                                    <div
+                                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] bg-[rgb(0_123_95_/_6%)] px-3 py-2"
+                                      key={match.id}
+                                    >
+                                      <span>
+                                        {match.amount} matched to{" "}
+                                        {humanize(match.matchedEntityType)}
+                                      </span>
                                       <button
-                                        className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] border border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_5%)] px-3 py-2 text-left text-sm text-[var(--ink)] transition hover:border-[rgb(0_123_95_/_40%)] disabled:cursor-not-allowed disabled:opacity-55"
-                                        disabled={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-                                        key={suggestion.matchedEntityId}
+                                        className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                                        disabled={
+                                          workflow.blocked ||
+                                          formState !== "idle" ||
+                                          !view.canManageFinance
+                                        }
                                         onClick={() =>
-                                          acceptBankSuggestion(
+                                          reverseBankMatch(
                                             statement.id,
                                             line.id,
-                                            suggestion,
+                                            match.id,
                                           )
                                         }
                                         type="button"
                                       >
-                                        <span>
-                                          <strong className="block">
-                                            {suggestion.reference}
-                                          </strong>
-                                          <span className="text-[var(--muted)]">
-                                            {suggestion.partnerName} - score{" "}
-                                            {suggestion.score}
-                                          </span>
-                                        </span>
-                                        <strong>
-                                          {formatMoney(
-                                            suggestion.unmatchedAmountMinor,
-                                            statement.currencyCode,
-                                          )}
-                                        </strong>
+                                        Reverse
                                       </button>
-                                    ),
-                                  )
-                                ) : (
-                                  <span className="rounded-[9px] bg-[rgb(16_20_15_/_4%)] px-3 py-2 text-[var(--muted)]">
-                                    No exact payment suggestions found.
-                                  </span>
-                                )}
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState message="Bank statements will appear after finance imports a statement." />
-          )}
-        </article>
-      </section>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : null}
 
-      <section className="grid grid-cols-[minmax(0,0.55fr)_minmax(0,0.45fr)] gap-4 max-[1120px]:grid-cols-1">
-        <ActivityPanel
-          onJournalAction={runJournalAction}
-          rows={view.ledgerRows}
-          running={(workflow.blocked || formState !== "idle") || !view.canManageFinance}
-          title="Recent ledger activity"
-        />
-        <ActivityPanel title="Recent cash movement" rows={view.cashRows} />
-      </section>
+                              {activeSuggestions ? (
+                                <div className="mt-2 grid gap-2">
+                                  {activeSuggestions.suggestions.length > 0 ? (
+                                    activeSuggestions.suggestions.map(
+                                      (suggestion) => (
+                                        <button
+                                          className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[9px] border border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_5%)] px-3 py-2 text-left text-sm text-[var(--ink)] transition hover:border-[rgb(0_123_95_/_40%)] disabled:cursor-not-allowed disabled:opacity-55"
+                                          disabled={
+                                            workflow.blocked ||
+                                            formState !== "idle" ||
+                                            !view.canManageFinance
+                                          }
+                                          key={suggestion.matchedEntityId}
+                                          onClick={() =>
+                                            acceptBankSuggestion(
+                                              statement.id,
+                                              line.id,
+                                              suggestion,
+                                            )
+                                          }
+                                          type="button"
+                                        >
+                                          <span>
+                                            <strong className="block">
+                                              {suggestion.reference}
+                                            </strong>
+                                            <span className="text-[var(--muted)]">
+                                              {suggestion.partnerName} - score{" "}
+                                              {suggestion.score}
+                                            </span>
+                                          </span>
+                                          <strong>
+                                            {formatMoney(
+                                              suggestion.unmatchedAmountMinor,
+                                              statement.currencyCode,
+                                            )}
+                                          </strong>
+                                        </button>
+                                      ),
+                                    )
+                                  ) : (
+                                    <span className="rounded-[9px] bg-[rgb(16_20_15_/_4%)] px-3 py-2 text-[var(--muted)]">
+                                      No matching payments found. Check that the
+                                      payment has been recorded and the amount
+                                      and currency agree.
+                                    </span>
+                                  )}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <AppEmptyState
+                title={data ? "No records yet" : "Not available yet"}
+                message={
+                  data
+                    ? "No bank statements yet. Add statement details above to begin matching transactions."
+                    : "Your financial records will appear when your workspace is connected."
+                }
+              />
+            )}
+          </article>
+        </section>
+      )}
+
+      {(financeSection === "overview" || financeSection === "activity") && (
+        <section className="grid grid-cols-[minmax(0,0.55fr)_minmax(0,0.45fr)] gap-4 max-[1120px]:grid-cols-1">
+          <ActivityPanel
+            onJournalAction={runJournalAction}
+            rows={view.ledgerRows}
+            running={
+              workflow.blocked || formState !== "idle" || !view.canManageFinance
+            }
+            title="Recent ledger activity"
+          />
+          <ActivityPanel title="Recent payments" rows={view.cashRows} />
+        </section>
+      )}
     </AppShell>
   );
 }
@@ -1611,9 +1778,9 @@ function buildFinanceView(data: FinanceData | null) {
     {
       detail:
         unpostedJournals === 0
-          ? "All journals are posted for the open ledger."
-          : `${unpostedJournals} draft or pending journals block period lock.`,
-      label: "Journal lock gate",
+          ? "All journals in the open accounting period are posted."
+          : `${unpostedJournals} draft or pending journals must be posted before the period can be locked.`,
+      label: "Journals to post before locking",
       severity: unpostedJournals === 0 ? "clear" : "blocked",
       state: unpostedJournals === 0 ? "Clear" : "Blocked",
     },
@@ -1678,59 +1845,53 @@ function buildFinanceView(data: FinanceData | null) {
     ],
     bankMeta: `${data?.bankStatements.length ?? 0} statements`,
     canManageFinance,
-    bankStatements: (data?.bankStatements ?? [])
-      .map((statement) => ({
-        bank: statement.bankAccount.bankName ?? statement.bankAccount.name,
-        closing:
-          statement.closingBalanceMinor === null ||
-          statement.closingBalanceMinor === undefined
-            ? "-"
-            : formatMoney(
-                statement.closingBalanceMinor,
-                statement.currencyCode,
-              ),
-        currencyCode: statement.currencyCode,
-        id: statement.id,
-        lines: String(statement.lines.length),
-        reference: statement.reference,
-        status: humanize(statement.status),
-        unmatched: String(
-          statement.lines.filter((line) => line.status !== "MATCHED").length,
-        ),
-        workLines: statement.lines
-          .filter(
-            (line) =>
-              line.status !== "MATCHED" ||
-              (line.matches ?? []).some((match) => match.status === "ACCEPTED"),
-          )
-          .map((line) => ({
-            amount: `${formatMoney(
-              line.amountMinor - line.matchedAmountMinor,
-              statement.currencyCode,
-            )}`,
-            canSuggest:
-              statement.status !== "CANCELLED" &&
-              line.amountMinor > line.matchedAmountMinor,
-            description:
-              line.description ??
-              line.externalReference ??
-              formatDate(line.transactionDate),
-            direction:
-              line.direction === "INFLOW" ? "Money in" : "Money out",
-            id: line.id,
-            matches: (line.matches ?? [])
-              .filter(
-                (match) =>
-                  statement.status !== "CANCELLED" &&
-                  match.status === "ACCEPTED",
-              )
-              .map((match) => ({
-                amount: formatMoney(match.amountMinor, statement.currencyCode),
-                id: match.id,
-                matchedEntityType: match.matchedEntityType,
-              })),
-          })),
-      })),
+    bankStatements: (data?.bankStatements ?? []).map((statement) => ({
+      bank: statement.bankAccount.bankName ?? statement.bankAccount.name,
+      closing:
+        statement.closingBalanceMinor === null ||
+        statement.closingBalanceMinor === undefined
+          ? "-"
+          : formatMoney(statement.closingBalanceMinor, statement.currencyCode),
+      currencyCode: statement.currencyCode,
+      id: statement.id,
+      lines: String(statement.lines.length),
+      reference: statement.reference,
+      status: humanize(statement.status),
+      unmatched: String(
+        statement.lines.filter((line) => line.status !== "MATCHED").length,
+      ),
+      workLines: statement.lines
+        .filter(
+          (line) =>
+            line.status !== "MATCHED" ||
+            (line.matches ?? []).some((match) => match.status === "ACCEPTED"),
+        )
+        .map((line) => ({
+          amount: `${formatMoney(
+            line.amountMinor - line.matchedAmountMinor,
+            statement.currencyCode,
+          )}`,
+          canSuggest:
+            statement.status !== "CANCELLED" &&
+            line.amountMinor > line.matchedAmountMinor,
+          description:
+            line.description ??
+            line.externalReference ??
+            formatDate(line.transactionDate),
+          direction: line.direction === "INFLOW" ? "Money in" : "Money out",
+          id: line.id,
+          matches: (line.matches ?? [])
+            .filter(
+              (match) =>
+                statement.status !== "CANCELLED" && match.status === "ACCEPTED",
+            )
+            .map((match) => ({
+              amount: formatMoney(match.amountMinor, statement.currencyCode),
+              id: match.id,
+              matchedEntityType: match.matchedEntityType,
+            })),
+        })),
+    })),
     cashRows: [
       ...(data?.salesPayments ?? []).map((payment) => ({
         amount: formatMoney(payment.amountMinor, payment.currencyCode),
@@ -1795,14 +1956,14 @@ function buildFinanceView(data: FinanceData | null) {
       {
         Icon: CircleDollarSign,
         danger: totalReceivables > 0,
-        label: "Receivables",
+        label: "Customer amounts due",
         note: `${data?.receivables.invoices.length ?? 0} open invoices`,
         value: formatCompactMoney(totalReceivables, currency),
       },
       {
         Icon: Banknote,
         danger: totalPayables > 0,
-        label: "Payables",
+        label: "Supplier amounts owed",
         note: `${data?.payables.bills.length ?? 0} open bills`,
         value: formatCompactMoney(totalPayables, currency),
       },
@@ -1916,7 +2077,9 @@ function AgingPanel({
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <strong className="block">{label}</strong>
-          <span className="text-sm text-[var(--muted)]">Aging position</span>
+          <span className="text-sm text-[var(--muted)]">
+            Balances by due date
+          </span>
         </div>
         <strong className="text-lg">{total}</strong>
       </div>
@@ -1964,7 +2127,12 @@ function ActivityPanel({
         {title}
       </h2>
       {rows.length > 0 ? (
-        <div tabIndex={0} role="region" aria-label={title} className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={title}
+          className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2"
+        >
           {rows.map((row) => (
             <div
               className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
@@ -2004,7 +2172,7 @@ function ActivityPanel({
           ))}
         </div>
       ) : (
-        <EmptyState message="Ledger and cash activity will appear after posting starts." />
+        <EmptyState message="Accounting and payment activity will appear after posting starts." />
       )}
     </article>
   );
@@ -2021,6 +2189,25 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   );
 }
 
+const financeFieldHelp: Record<string, string> = {
+  "Period name":
+    "A name such as January 2027, used to identify this accounting period.",
+  "Debit account":
+    "The account to debit for this adjustment. Choose accounts according to your accounting policy.",
+  "Credit account": "The account to credit for the same amount.",
+  "Journal description": "Explain why this adjustment is needed.",
+  "Bank account":
+    "The business bank account this payment or statement belongs to.",
+  "Opening balance": "The balance shown at the start of the bank statement.",
+  "Closing balance": "The balance shown at the end of the bank statement.",
+  "Transaction amount":
+    "Enter a positive amount and choose whether it is money in or money out.",
+  "Bank transaction reference (optional)":
+    "The identifier shown by your bank for this transaction.",
+  "Period start": "The first date covered by this bank statement.",
+  "Period end": "The last date covered by this bank statement.",
+};
+
 function FormField({
   label,
   onChange,
@@ -2035,6 +2222,11 @@ function FormField({
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {financeFieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {financeFieldHelp[label]}
+        </span>
+      )}
       <input
         className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
@@ -2060,6 +2252,11 @@ function FormSelect({
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
+      {financeFieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {financeFieldHelp[label]}
+        </span>
+      )}
       <select
         className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
         onChange={(event) => onChange(event.target.value)}
@@ -2176,7 +2373,10 @@ async function loadFinance(accessToken: string): Promise<FinanceData> {
 }
 
 function canManageFinance(data: FinanceData | null) {
-  return hasPermission(data?.context.permissions ?? [], "finance.ledger.manage");
+  return hasPermission(
+    data?.context.permissions ?? [],
+    "finance.ledger.manage",
+  );
 }
 
 function hasPermission(permissions: string[], permission: string) {

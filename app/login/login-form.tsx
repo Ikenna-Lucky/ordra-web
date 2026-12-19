@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, KeyRound, Mail } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ApiError, ordraApi } from "@/lib/api";
-import { saveSession } from "@/lib/session";
+import { saveSession, clearSession } from "@/lib/session";
 
 const fieldClass =
   "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-white px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
 
 export function LoginForm() {
+  useEffect(() => {
+    clearSession();
+  }, []);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,7 +31,16 @@ export function LoginForm() {
     try {
       const session = await ordraApi.login({ tenantSlug, email, password });
       saveSession(session);
-      router.push("/dashboard");
+      const next = new URLSearchParams(window.location.search).get("next");
+      const safeNext =
+        next &&
+        /^\/(dashboard|sales|orders|customers|returns|inventory|products|purchases|suppliers|finance|reports|settings)(\/|\?|$)/.test(
+          next,
+        ) &&
+        !next.includes("\\")
+          ? next
+          : "/dashboard";
+      router.replace(safeNext);
     } catch (caughtError) {
       const message =
         caughtError instanceof ApiError

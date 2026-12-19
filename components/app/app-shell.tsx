@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import styles from "./app-shell.module.css";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   ChartColumn,
@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
-import { ApiError, CurrentUserContext, ordraApi } from "@/lib/api";
+import { ApiError, CurrentUserContext, ordraApi, apiFetch } from "@/lib/api";
 import { clearSession, readSession } from "@/lib/session";
 
 type AppShellProps = {
@@ -129,6 +129,9 @@ const navGroups: Array<{ label: string; icon: LucideIcon; items: NavItem[] }> =
 
 export function AppShell({ active, children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [mobileNavigation, setMobileNavigation] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
@@ -310,6 +313,7 @@ export function AppShell({ active, children }: AppShellProps) {
               >
                 <Menu size={22} />
               </button>
+
               <button className="inline-flex min-h-11 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] px-4 text-sm font-semibold text-[var(--ink)] shadow-[0_8px_24px_rgb(37_32_20_/_4%)]">
                 <Building2 size={17} aria-hidden="true" />
                 {shellDisplay.tenantName}
@@ -337,9 +341,35 @@ export function AppShell({ active, children }: AppShellProps) {
                   {shellDisplay.avatarInitial}
                 </span>
               </button>
+              <button
+                className="rounded-full border border-[#dce3d9] px-4 py-2 text-sm"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  setLogoutError("");
+                  try {
+                    await apiFetch("/auth/logout", { method: "POST" });
+                    clearSession();
+                    router.replace("/login");
+                    router.refresh();
+                  } catch {
+                    setLogoutError(
+                      "We couldn’t confirm sign-out. Please try again.",
+                    );
+                    setSigningOut(false);
+                  }
+                }}
+              >
+                {signingOut ? "Signing out…" : "Sign out"}
+              </button>
             </div>
           </header>
 
+          {logoutError && (
+            <p role="alert" className="px-7 py-3 text-sm">
+              {logoutError}
+            </p>
+          )}
           {authState === "signed-out" ? (
             <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
               Sign in to see your workspace and pick up where you left off.

@@ -1,7 +1,6 @@
 import { withMutationRecovery } from "./mutation-recovery";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api";
+export const API_BASE_URL = "/api/backend";
 
 export type ApiFetchOptions = Omit<RequestInit, "body" | "headers"> & {
   accessToken?: string;
@@ -62,56 +61,90 @@ export async function apiFetch<T>(
   const url = apiUrl(path, query);
   const requestHeaders = new Headers(headers);
 
-  if (accessToken) {
-    requestHeaders.set("Authorization", `Bearer ${accessToken}`);
-  }
+  // Authentication is forwarded by the same-origin server gateway using an HttpOnly cookie.
 
   if (body !== undefined && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
   }
 
-  return withMutationRecovery(path, (init.method ?? "GET").toUpperCase(), body, accessToken, async (key) => {
-  if (key) requestHeaders.set("Idempotency-Key", key);
-  const response = await fetch(url, {
-    ...init,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: requestHeaders,
-  });
+  return withMutationRecovery(
+    path,
+    (init.method ?? "GET").toUpperCase(),
+    body,
+    accessToken,
+    async (key) => {
+      if (key) requestHeaders.set("Idempotency-Key", key);
+      const response = await fetch(url, {
+        ...init,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: requestHeaders,
+      });
 
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => ({
-      error: {
-        code: "HTTP_ERROR",
-        message: `Request failed with status ${response.status}`,
-      },
-    }))) as ApiErrorPayload;
+      if (!response.ok) {
+        if (
+          response.status === 401 &&
+          path !== "/auth/login" &&
+          !path.startsWith("/platform/") &&
+          typeof window !== "undefined"
+        ) {
+          window.dispatchEvent(new Event("ordra:session-expired"));
+        }
+        const payload = (await response.json().catch(() => ({
+          error: {
+            code: "HTTP_ERROR",
+            message: `Request failed with status ${response.status}`,
+          },
+        }))) as ApiErrorPayload;
 
-    const flat = payload as unknown as { code?: string; message?: string; details?: unknown };
-    throw new ApiError(response.status, payload.error ? payload : {
-      error: { code: flat.code ?? "HTTP_ERROR", message: flat.message ?? `Request failed with status ${response.status}`, details: flat.details },
-    });
-  }
+        const flat = payload as unknown as {
+          code?: string;
+          message?: string;
+          details?: unknown;
+        };
+        throw new ApiError(
+          response.status,
+          payload.error
+            ? payload
+            : {
+                error: {
+                  code: flat.code ?? "HTTP_ERROR",
+                  message:
+                    flat.message ??
+                    `Request failed with status ${response.status}`,
+                  details: flat.details,
+                },
+              },
+        );
+      }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
+      if (response.status === 204) {
+        return undefined as T;
+      }
 
-  return (await response.json()) as T;
-  }).catch((error: unknown) => {
+      return (await response.json()) as T;
+    },
+  ).catch((error: unknown) => {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(0, { error: {
-      code: "REQUEST_UNCONFIRMED",
-      message: error instanceof Error ? error.message : "The request outcome could not be confirmed.",
-    } });
+    throw new ApiError(0, {
+      error: {
+        code: "REQUEST_UNCONFIRMED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "The request outcome could not be confirmed.",
+      },
+    });
   });
 }
 
-export function apiUrl(
-  path: string,
-  query?: ApiFetchOptions["query"],
-): string {
+export function apiUrl(path: string, query?: ApiFetchOptions["query"]): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = new URL(`${API_BASE_URL}${normalizedPath}`);
+  const url = new URL(
+    `${API_BASE_URL}${normalizedPath}`,
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "http://localhost:3000",
+  );
 
   if (query) {
     Object.entries(query).forEach(([key, value]) => {
@@ -345,7 +378,8 @@ export type CreateTenantWarehouseRequest = {
   name: string;
 };
 
-export type UpdateTenantWarehouseRequest = Partial<CreateTenantWarehouseRequest>;
+export type UpdateTenantWarehouseRequest =
+  Partial<CreateTenantWarehouseRequest>;
 
 export type TenantHealthSummary = {
   tenant: {
@@ -437,7 +471,8 @@ export type CreateMasterDataProductRequest = {
   sku: string;
 };
 
-export type UpdateMasterDataProductRequest = Partial<CreateMasterDataProductRequest>;
+export type UpdateMasterDataProductRequest =
+  Partial<CreateMasterDataProductRequest>;
 
 export type MasterDataCustomer = {
   id: string;
@@ -1560,7 +1595,12 @@ export type ExportJob = {
     jobType: string;
     progressPercent?: number | null;
     errorMessage?: string | null;
-    resultJson?: { persisted?: boolean; storageProvider?: string; artifactKind?: string; counts?: Record<string, number> } | null;
+    resultJson?: {
+      persisted?: boolean;
+      storageProvider?: string;
+      artifactKind?: string;
+      counts?: Record<string, number>;
+    } | null;
   } | null;
 };
 
@@ -1983,17 +2023,22 @@ export const ordraApi = {
       accessToken,
     }),
   documentSequences: (accessToken: string) =>
-    apiFetch<DocumentSequence[]>("/tenants/current/document-sequences", { accessToken }),
+    apiFetch<DocumentSequence[]>("/tenants/current/document-sequences", {
+      accessToken,
+    }),
   updateDocumentSequence: (
     accessToken: string,
     documentType: DocumentSequence["documentType"],
     body: UpdateDocumentSequenceRequest,
   ) =>
-    apiFetch<DocumentSequence>(`/tenants/current/document-sequences/${documentType}`, {
-      accessToken,
-      body,
-      method: "PATCH",
-    }),
+    apiFetch<DocumentSequence>(
+      `/tenants/current/document-sequences/${documentType}`,
+      {
+        accessToken,
+        body,
+        method: "PATCH",
+      },
+    ),
   updateTenantMarketSettings: (
     accessToken: string,
     body: UpdateTenantMarketSettingsRequest,
@@ -2448,14 +2493,15 @@ export const ordraApi = {
       reference: string;
     },
   ) =>
-    apiFetch<{ invoice: SalesInvoice; journal: unknown; payment: SalesPayment }>(
-      `/sales/invoices/${invoiceId}/payments`,
-      {
-        accessToken,
-        body,
-        method: "POST",
-      },
-    ),
+    apiFetch<{
+      invoice: SalesInvoice;
+      journal: unknown;
+      payment: SalesPayment;
+    }>(`/sales/invoices/${invoiceId}/payments`, {
+      accessToken,
+      body,
+      method: "POST",
+    }),
   salesPayments: (accessToken: string) =>
     apiFetch<SalesPayment[]>("/sales/payments", { accessToken }),
   salesReturns: (accessToken: string) =>
@@ -2519,13 +2565,10 @@ export const ordraApi = {
     accessToken: string,
     query?: ApiFetchOptions["query"],
   ) =>
-    apiFetch<PurchasingControlSummary>(
-      "/purchasing/reports/control-summary",
-      {
-        accessToken,
-        query,
-      },
-    ),
+    apiFetch<PurchasingControlSummary>("/purchasing/reports/control-summary", {
+      accessToken,
+      query,
+    }),
   purchaseOrders: (accessToken: string) =>
     apiFetch<PurchaseOrder[]>("/purchasing/orders", { accessToken }),
   createPurchaseOrder: (
@@ -2652,13 +2695,18 @@ export const ordraApi = {
       query,
     }),
   postingAccountReadiness: (accessToken: string) =>
-    apiFetch<PostingAccountReadiness[]>("/finance/setup/posting-accounts", { accessToken }),
-  setPostingAccount: (accessToken: string, role: string, accountId: string) =>
-    apiFetch<unknown>(`/finance/setup/posting-accounts/${encodeURIComponent(role)}`, {
+    apiFetch<PostingAccountReadiness[]>("/finance/setup/posting-accounts", {
       accessToken,
-      body: { accountId },
-      method: "PUT",
     }),
+  setPostingAccount: (accessToken: string, role: string, accountId: string) =>
+    apiFetch<unknown>(
+      `/finance/setup/posting-accounts/${encodeURIComponent(role)}`,
+      {
+        accessToken,
+        body: { accountId },
+        method: "PUT",
+      },
+    ),
   accountingPeriods: (accessToken: string) =>
     apiFetch<AccountingPeriod[]>("/finance/periods", { accessToken }),
   createAccountingPeriod: (
@@ -2677,7 +2725,10 @@ export const ordraApi = {
     }),
   financeJournals: (accessToken: string) =>
     apiFetch<Journal[]>("/finance/journals", { accessToken }),
-  createManualJournal: (accessToken: string, body: CreateManualJournalRequest) =>
+  createManualJournal: (
+    accessToken: string,
+    body: CreateManualJournalRequest,
+  ) =>
     apiFetch<Journal>("/finance/journals/manual", {
       accessToken,
       body,
@@ -2764,10 +2815,13 @@ export const ordraApi = {
       method: "PATCH",
     }),
   archiveDocumentTemplate: (accessToken: string, templateId: string) =>
-    apiFetch<DocumentTemplate>(`/document-renders/templates/${templateId}/archive`, {
-      accessToken,
-      method: "POST",
-    }),
+    apiFetch<DocumentTemplate>(
+      `/document-renders/templates/${templateId}/archive`,
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
   documentRenders: (accessToken: string) =>
     apiFetch<DocumentRender[]>("/document-renders", { accessToken }),
   requestDocumentRender: (
@@ -2780,18 +2834,41 @@ export const ordraApi = {
       method: "POST",
     }),
   exportJobs: (accessToken: string) =>
-    apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page: 1, pageSize: 20 } }),
+    apiFetch<PaginatedResponse<ExportJob>>("/exports", {
+      accessToken,
+      query: { page: 1, pageSize: 20 },
+    }),
   exportJobsPage: (accessToken: string, page: number) =>
-    apiFetch<PaginatedResponse<ExportJob>>( "/exports", { accessToken, query: { page, pageSize: 20 } }),
+    apiFetch<PaginatedResponse<ExportJob>>("/exports", {
+      accessToken,
+      query: { page, pageSize: 20 },
+    }),
   tenantExportJobsPage: (accessToken: string, page: number) =>
-    apiFetch<PaginatedResponse<ExportJob>>("/operations/tenant-export-jobs", { accessToken, query: { page, pageSize: 20 } }),
+    apiFetch<PaginatedResponse<ExportJob>>("/operations/tenant-export-jobs", {
+      accessToken,
+      query: { page, pageSize: 20 },
+    }),
   fileDownloadUrl: (accessToken: string, fileId: string) =>
-    apiFetch<FileDownloadUrl>(`/files/${encodeURIComponent(fileId)}/download-url`, { accessToken }),
+    apiFetch<FileDownloadUrl>(
+      `/files/${encodeURIComponent(fileId)}/download-url`,
+      { accessToken },
+    ),
   auditEvents: (
     accessToken: string,
-    query: { page?: number; pageSize?: number; action?: string; entityType?: string; entityId?: string },
+    query: {
+      page?: number;
+      pageSize?: number;
+      action?: string;
+      entityType?: string;
+      entityId?: string;
+    },
     signal?: AbortSignal,
-  ) => apiFetch<PaginatedAuditEvents>("/audit/events", { accessToken, query, signal }),
+  ) =>
+    apiFetch<PaginatedAuditEvents>("/audit/events", {
+      accessToken,
+      query,
+      signal,
+    }),
   requestTenantExport: (
     accessToken: string,
     body: RequestTenantExportRequest,
@@ -2868,10 +2945,13 @@ export const ordraApi = {
       method: "POST",
     }),
   markAllNotificationsRead: (accessToken: string) =>
-    apiFetch<{ readAt: string; updatedCount: number }>("/notifications/read-all", {
-      accessToken,
-      method: "POST",
-    }),
+    apiFetch<{ readAt: string; updatedCount: number }>(
+      "/notifications/read-all",
+      {
+        accessToken,
+        method: "POST",
+      },
+    ),
   emailDispatches: (accessToken: string) =>
     apiFetch<EmailDispatch[]>("/email-dispatches", { accessToken }),
   requestEmailDispatch: (
@@ -2888,13 +2968,13 @@ export const ordraApi = {
       accessToken,
     }),
   platformInvoices: (accessToken: string) =>
-    apiFetch<PlatformSubscriptionInvoice[]>("/operations/subscription/invoices", {
-      accessToken,
-    }),
-  initializePlatformInvoicePayment: (
-    accessToken: string,
-    invoiceId: string,
-  ) =>
+    apiFetch<PlatformSubscriptionInvoice[]>(
+      "/operations/subscription/invoices",
+      {
+        accessToken,
+      },
+    ),
+  initializePlatformInvoicePayment: (accessToken: string, invoiceId: string) =>
     apiFetch<PlatformPaymentLink>(
       `/operations/subscription/invoices/${invoiceId}/payment-link`,
       {

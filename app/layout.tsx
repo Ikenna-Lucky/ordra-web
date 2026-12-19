@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { WorkspaceAccess } from "@/components/app/workspace-access";
 
 const description =
   "Ordra connects inventory, purchasing, sales, approvals, and finance in one accountable ERP workspace for teams operating across markets.";
@@ -40,13 +41,15 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({
-  children
+  children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <WorkspaceAccess>{children}</WorkspaceAccess>
+      </body>
     </html>
   );
 }

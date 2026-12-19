@@ -1855,9 +1855,9 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setEmailDispatchForm(emptyEmailDispatchForm);
-      setMessage("Email dispatch queued.");
+      setMessage("Send an email queued.");
     } catch (error) {
-      setMessage(errorMessage(error, "Email dispatch could not be queued."));
+      setMessage(errorMessage(error, "Send an email could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2341,6 +2341,27 @@ export default function SettingsPage() {
         </div>
       </header>
       <section className={s.layout}>
+        <label className={s.mobileNavigation}>
+          Settings section
+          <select
+            value={activePanel}
+            onChange={(event) => {
+              const key = event.target.value as SettingsPanel;
+              setActivePanel(key);
+              window.history.replaceState(null, "", `#${key}`);
+            }}
+          >
+            {settingsPanels
+              .filter((panel) =>
+                isSettingsPanelAvailable(data.context.permissions, panel.key),
+              )
+              .map((panel) => (
+                <option key={panel.key} value={panel.key}>
+                  {panel.label}
+                </option>
+              ))}
+          </select>
+        </label>
         <aside className={s.navigation}>
           <nav aria-label="Settings sections">
             {[
@@ -2634,7 +2655,7 @@ export default function SettingsPage() {
                               {humanize(item.documentType)}
                             </h3>
                             <span className="text-xs text-[var(--muted)]">
-                              Current next:{" "}
+                              Next reference:{" "}
                               <strong className="text-[var(--ink)]">
                                 {item.nextReference}
                               </strong>
@@ -2704,118 +2725,146 @@ export default function SettingsPage() {
                   title="Branches and warehouses"
                 >
                   <div className="grid gap-4">
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
-                      <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
-                        <FormField
-                          label="Branch code"
-                          onChange={(value) =>
-                            setStructureForm((current) => ({
-                              ...current,
-                              branchCode: value,
-                            }))
+                    <details
+                      className={s.editor}
+                      open={
+                        editingStructure?.kind === "Branch" ? true : undefined
+                      }
+                    >
+                      <summary>
+                        {editingStructure?.kind === "Branch"
+                          ? "Edit branch"
+                          : "Add a branch"}
+                        <span aria-hidden="true">＋</span>
+                      </summary>
+                      <div className={s.editorBody}>
+                        <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+                          <FormField
+                            label="Branch code"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                branchCode: value,
+                              }))
+                            }
+                            value={structureForm.branchCode}
+                          />
+                          <FormField
+                            label="Branch name"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                branchName: value,
+                              }))
+                            }
+                            value={structureForm.branchName}
+                          />
+                        </div>
+                        <button
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            workflow.blocked ||
+                            formState !== "idle" ||
+                            !view.canManageTenantStructure ||
+                            (editingStructure !== null &&
+                              editingStructure.kind !== "Branch") ||
+                            !structureForm.branchCode.trim() ||
+                            !structureForm.branchName.trim()
                           }
-                          value={structureForm.branchCode}
-                        />
-                        <FormField
-                          label="Branch name"
-                          onChange={(value) =>
-                            setStructureForm((current) => ({
-                              ...current,
-                              branchName: value,
-                            }))
-                          }
-                          value={structureForm.branchName}
-                        />
+                          onClick={saveBranch}
+                          type="button"
+                        >
+                          {editingStructure?.kind === "Branch" ? (
+                            <Save size={16} aria-hidden="true" />
+                          ) : (
+                            <Plus size={16} aria-hidden="true" />
+                          )}
+                          {formState === "creating-branch" ||
+                          formState === "updating-branch"
+                            ? "Saving"
+                            : editingStructure?.kind === "Branch"
+                              ? "Save branch"
+                              : "Add branch"}
+                        </button>
                       </div>
-                      <button
-                        className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={
-                          workflow.blocked ||
-                          formState !== "idle" ||
-                          !view.canManageTenantStructure ||
-                          (editingStructure !== null &&
-                            editingStructure.kind !== "Branch") ||
-                          !structureForm.branchCode.trim() ||
-                          !structureForm.branchName.trim()
-                        }
-                        onClick={saveBranch}
-                        type="button"
-                      >
-                        {editingStructure?.kind === "Branch" ? (
-                          <Save size={16} aria-hidden="true" />
-                        ) : (
-                          <Plus size={16} aria-hidden="true" />
-                        )}
-                        {formState === "creating-branch" ||
-                        formState === "updating-branch"
-                          ? "Saving"
-                          : editingStructure?.kind === "Branch"
-                            ? "Save branch"
-                            : "Add branch"}
-                      </button>
-                    </div>
+                    </details>
 
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
-                      <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
-                        <FormField
-                          label="Warehouse code"
-                          onChange={(value) =>
-                            setStructureForm((current) => ({
-                              ...current,
-                              warehouseCode: value,
-                            }))
+                    <details
+                      className={s.editor}
+                      open={
+                        editingStructure?.kind === "Warehouse"
+                          ? true
+                          : undefined
+                      }
+                    >
+                      <summary>
+                        {editingStructure?.kind === "Warehouse"
+                          ? "Edit warehouse"
+                          : "Add a warehouse"}
+                        <span aria-hidden="true">＋</span>
+                      </summary>
+                      <div className={s.editorBody}>
+                        <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
+                          <FormField
+                            label="Warehouse code"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                warehouseCode: value,
+                              }))
+                            }
+                            value={structureForm.warehouseCode}
+                          />
+                          <FormField
+                            label="Warehouse name"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                warehouseName: value,
+                              }))
+                            }
+                            value={structureForm.warehouseName}
+                          />
+                          <FormSelect
+                            label="Branch"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                warehouseBranchId: value,
+                              }))
+                            }
+                            options={view.branchOptions}
+                            value={structureForm.warehouseBranchId}
+                          />
+                        </div>
+                        <button
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            workflow.blocked ||
+                            formState !== "idle" ||
+                            !view.canManageTenantStructure ||
+                            (editingStructure !== null &&
+                              editingStructure.kind !== "Warehouse") ||
+                            !structureForm.warehouseCode.trim() ||
+                            !structureForm.warehouseName.trim()
                           }
-                          value={structureForm.warehouseCode}
-                        />
-                        <FormField
-                          label="Warehouse name"
-                          onChange={(value) =>
-                            setStructureForm((current) => ({
-                              ...current,
-                              warehouseName: value,
-                            }))
-                          }
-                          value={structureForm.warehouseName}
-                        />
-                        <FormSelect
-                          label="Branch"
-                          onChange={(value) =>
-                            setStructureForm((current) => ({
-                              ...current,
-                              warehouseBranchId: value,
-                            }))
-                          }
-                          options={view.branchOptions}
-                          value={structureForm.warehouseBranchId}
-                        />
+                          onClick={saveWarehouse}
+                          type="button"
+                        >
+                          {editingStructure?.kind === "Warehouse" ? (
+                            <Save size={16} aria-hidden="true" />
+                          ) : (
+                            <Plus size={16} aria-hidden="true" />
+                          )}
+                          {formState === "creating-warehouse" ||
+                          formState === "updating-warehouse"
+                            ? "Saving"
+                            : editingStructure?.kind === "Warehouse"
+                              ? "Save warehouse"
+                              : "Add warehouse"}
+                        </button>
                       </div>
-                      <button
-                        className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={
-                          workflow.blocked ||
-                          formState !== "idle" ||
-                          !view.canManageTenantStructure ||
-                          (editingStructure !== null &&
-                            editingStructure.kind !== "Warehouse") ||
-                          !structureForm.warehouseCode.trim() ||
-                          !structureForm.warehouseName.trim()
-                        }
-                        onClick={saveWarehouse}
-                        type="button"
-                      >
-                        {editingStructure?.kind === "Warehouse" ? (
-                          <Save size={16} aria-hidden="true" />
-                        ) : (
-                          <Plus size={16} aria-hidden="true" />
-                        )}
-                        {formState === "creating-warehouse" ||
-                        formState === "updating-warehouse"
-                          ? "Saving"
-                          : editingStructure?.kind === "Warehouse"
-                            ? "Save warehouse"
-                            : "Add warehouse"}
-                      </button>
-                    </div>
+                    </details>
 
                     {editingStructure ? (
                       <button
@@ -3020,7 +3069,7 @@ export default function SettingsPage() {
               {activePanel === "health" ? (
                 <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
                   <HealthPanel title="System health" rows={view.healthRows} />
-                  <HealthPanel title="Queued work" rows={view.queueRows} />
+                  <HealthPanel title="Work in progress" rows={view.queueRows} />
                 </div>
               ) : null}
             </>
@@ -3114,29 +3163,57 @@ function AuditPanel() {
     <PanelShell kicker="Workspace activity" title="Audit history">
       <div className="grid gap-4">
         <p className="m-0 text-sm leading-[1.5] text-[var(--muted)]">
-          Review recorded actions by actor, record, and time. Filters match
+          Review who changed your workspace and when. Advanced filters match
           exact action and record keys.
         </p>
         <form
           className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto_auto] items-end gap-3 max-[1100px]:grid-cols-2 max-[640px]:grid-cols-1"
           onSubmit={applyFilters}
         >
-          <FormField
-            label="Action key"
+          <FormSelect
+            label="Activity"
+            options={[
+              { label: "All activities", value: "" },
+              ...Array.from(
+                new Set([
+                  "SESSION_CREATED",
+                  "SESSION_REVOKED",
+                  "OWNER_INVITATION_ACCEPTED",
+                  "TENANT_PROVISIONED",
+                  ...(result?.items.map((item) => item.action) ?? []),
+                  ...(draft.action ? [draft.action] : []),
+                ]),
+              ).map((value) => ({ label: auditActionLabel(value), value })),
+            ]}
             value={draft.action}
             onChange={(value) =>
               setDraft((current) => ({ ...current, action: value }))
             }
           />
-          <FormField
+          <FormSelect
             label="Record type"
+            options={[
+              { label: "All record types", value: "" },
+              ...Array.from(
+                new Set([
+                  "Session",
+                  "AccessRequest",
+                  "Tenant",
+                  ...(result?.items.map((item) => item.entityType) ?? []),
+                  ...(draft.entityType ? [draft.entityType] : []),
+                ]),
+              ).map((value) => ({
+                label: humanize(value.replace(/([a-z])([A-Z])/g, "$1 $2")),
+                value,
+              })),
+            ]}
             value={draft.entityType}
             onChange={(value) =>
               setDraft((current) => ({ ...current, entityType: value }))
             }
           />
           <FormField
-            label="Record ID"
+            label="Record ID (optional)"
             value={draft.entityId}
             onChange={(value) =>
               setDraft((current) => ({ ...current, entityId: value }))
@@ -3212,7 +3289,7 @@ function AuditPanel() {
                   >
                     <div className="min-w-0">
                       <strong className="block break-words text-sm text-[var(--ink)]">
-                        {event.action}
+                        {auditActionLabel(event.action)}
                       </strong>
                       <span className="mt-1 block break-all text-sm text-[var(--muted)]">
                         {event.entityType}
@@ -3286,7 +3363,7 @@ function WorkspacePanel({
       <div className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[980px]:grid-cols-1">
         <SettingGroup title="Workspace details">
           {view.workspaceRows
-            .filter((row) => row.label !== "Queued work")
+            .filter((row) => row.label !== "Work in progress")
             .map((row) => (
               <SettingRow
                 detail={row.detail}
@@ -3333,29 +3410,34 @@ function WorkspacePanel({
         ) : null}
       </div>
 
-      <div className="mt-4 grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[980px]:grid-cols-1">
-        <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[var(--green-dark)] p-4 text-white">
-          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-            Your current session
-          </h3>
-          <div className="mt-3 grid gap-2">
-            {view.accessRows.map((row) => (
-              <div
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.06] p-3 text-sm"
-                key={row.label}
-              >
-                <div>
-                  <strong className="block">{row.label}</strong>
-                  <span className="text-[rgb(255_246_223_/_70%)]">
-                    {row.detail}
-                  </span>
+      <details className={s.editor}>
+        <summary>
+          Your current session<span aria-hidden="true">＋</span>
+        </summary>
+        <div className={s.editorBody}>
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[var(--green-dark)] p-4 text-white">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Your current session
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {view.accessRows.map((row) => (
+                <div
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.06] p-3 text-sm"
+                  key={row.label}
+                >
+                  <div>
+                    <strong className="block">{row.label}</strong>
+                    <span className="text-[rgb(255_246_223_/_70%)]">
+                      {row.detail}
+                    </span>
+                  </div>
+                  <strong>{row.value}</strong>
                 </div>
-                <strong>{row.value}</strong>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      </details>
     </PanelShell>
   );
 }
@@ -3401,234 +3483,262 @@ function AccessPanel({
 }) {
   return (
     <PanelShell
-      action={<StatusPill state="Live controls" />}
+      action={<StatusPill state="Access management" />}
       kicker="Roles & access"
       title="Team & permissions"
     >
       <div className="grid gap-4">
         {view.canManageMembers ? (
-          <details className={s.editor}><summary>Invite member<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-                Invite member
-              </h3>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageMembers ||
-                  !inviteForm.email.trim() ||
-                  !inviteForm.displayName.trim()
-                }
-                onClick={inviteMember}
-                type="button"
-              >
-                <Plus size={16} aria-hidden="true" />
-                {formState === "inviting-member" ? "Inviting" : "Invite member"}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
-              <FormField
-                label="Name"
-                onChange={(value) =>
-                  setInviteForm((current) => ({
-                    ...current,
-                    displayName: value,
-                  }))
-                }
-                value={inviteForm.displayName}
-              />
-              <FormField
-                label="Email"
-                onChange={(value) =>
-                  setInviteForm((current) => ({ ...current, email: value }))
-                }
-                value={inviteForm.email}
-              />
-              {view.canReadRoles ? (
-                <FormSelect
-                  label="Role"
-                  onChange={(value) =>
-                    setInviteForm((current) => ({ ...current, roleId: value }))
+          <details className={s.editor}>
+            <summary>
+              Invite member<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Invite member
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageMembers ||
+                    !inviteForm.email.trim() ||
+                    !inviteForm.displayName.trim()
                   }
-                  options={view.roleOptions}
-                  value={inviteForm.roleId}
+                  onClick={inviteMember}
+                  type="button"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  {formState === "inviting-member"
+                    ? "Inviting"
+                    : "Invite member"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
+                <FormField
+                  label="Name"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({
+                      ...current,
+                      displayName: value,
+                    }))
+                  }
+                  value={inviteForm.displayName}
                 />
-              ) : null}
-              <FormSelect
-                label="Branch"
-                onChange={(value) =>
-                  setInviteForm((current) => ({ ...current, branchId: value }))
-                }
-                options={view.branchOptionsWithAny}
-                value={inviteForm.branchId}
-              />
-              <FormSelect
-                label="Warehouse"
-                onChange={(value) =>
-                  setInviteForm((current) => ({
-                    ...current,
-                    warehouseId: value,
-                  }))
-                }
-                options={view.warehouseOptionsWithAny}
-                value={inviteForm.warehouseId}
-              />
+                <FormField
+                  label="Email"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({ ...current, email: value }))
+                  }
+                  value={inviteForm.email}
+                />
+                {view.canReadRoles ? (
+                  <FormSelect
+                    label="Role"
+                    onChange={(value) =>
+                      setInviteForm((current) => ({
+                        ...current,
+                        roleId: value,
+                      }))
+                    }
+                    options={view.roleOptions}
+                    value={inviteForm.roleId}
+                  />
+                ) : null}
+                <FormSelect
+                  label="Branch"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({
+                      ...current,
+                      branchId: value,
+                    }))
+                  }
+                  options={view.branchOptionsWithAny}
+                  value={inviteForm.branchId}
+                />
+                <FormSelect
+                  label="Warehouse"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({
+                      ...current,
+                      warehouseId: value,
+                    }))
+                  }
+                  options={view.warehouseOptionsWithAny}
+                  value={inviteForm.warehouseId}
+                />
+              </div>
             </div>
-          </div></details>
+          </details>
         ) : null}
 
         {view.canManageMembers && view.canReadRoles ? (
-          <details className={s.editor}><summary>Assign role<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-                Assign role
-              </h3>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageMembers ||
-                  !roleAssignmentForm.membershipId ||
-                  !roleAssignmentForm.roleId
-                }
-                onClick={assignMemberRole}
-                type="button"
-              >
-                <KeyRound size={16} aria-hidden="true" />
-                {formState === "assigning-role" ? "Assigning" : "Assign role"}
-              </button>
+          <details className={s.editor}>
+            <summary>
+              Assign role<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Assign role
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageMembers ||
+                    !roleAssignmentForm.membershipId ||
+                    !roleAssignmentForm.roleId
+                  }
+                  onClick={assignMemberRole}
+                  type="button"
+                >
+                  <KeyRound size={16} aria-hidden="true" />
+                  {formState === "assigning-role" ? "Assigning" : "Assign role"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                <FormSelect
+                  label="Member"
+                  onChange={(value) =>
+                    setRoleAssignmentForm((current) => ({
+                      ...current,
+                      membershipId: value,
+                    }))
+                  }
+                  options={view.memberOptions}
+                  value={roleAssignmentForm.membershipId}
+                />
+                <FormSelect
+                  label="Role"
+                  onChange={(value) =>
+                    setRoleAssignmentForm((current) => ({
+                      ...current,
+                      roleId: value,
+                    }))
+                  }
+                  options={view.roleOptions}
+                  value={roleAssignmentForm.roleId}
+                />
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-              <FormSelect
-                label="Member"
-                onChange={(value) =>
-                  setRoleAssignmentForm((current) => ({
-                    ...current,
-                    membershipId: value,
-                  }))
-                }
-                options={view.memberOptions}
-                value={roleAssignmentForm.membershipId}
-              />
-              <FormSelect
-                label="Role"
-                onChange={(value) =>
-                  setRoleAssignmentForm((current) => ({
-                    ...current,
-                    roleId: value,
-                  }))
-                }
-                options={view.roleOptions}
-                value={roleAssignmentForm.roleId}
-              />
-            </div>
-          </div></details>
+          </details>
         ) : null}
 
         {view.canManageRoles ? (
-          <details className={s.editor}><summary>Create role<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-                Create role
-              </h3>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageRoles ||
-                  !roleForm.name.trim()
-                }
-                onClick={createRole}
-                type="button"
-              >
-                <Plus size={16} aria-hidden="true" />
-                {formState === "creating-role" ? "Creating" : "Create role"}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 max-[920px]:grid-cols-1">
-              <FormField
-                label="Role name"
-                onChange={(value) =>
-                  setRoleForm((current) => ({ ...current, name: value }))
-                }
-                value={roleForm.name}
-              />
-              <FormField
-                label="Description"
-                onChange={(value) =>
-                  setRoleForm((current) => ({
-                    ...current,
-                    description: value,
-                  }))
-                }
-                value={roleForm.description}
-              />
-              {view.canReadRoles ? (
-                <FormSelect
-                  label="First permission"
+          <details className={s.editor}>
+            <summary>
+              Create role<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Create role
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageRoles ||
+                    !roleForm.name.trim()
+                  }
+                  onClick={createRole}
+                  type="button"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  {formState === "creating-role" ? "Creating" : "Create role"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[920px]:grid-cols-1">
+                <FormField
+                  label="Role name"
+                  onChange={(value) =>
+                    setRoleForm((current) => ({ ...current, name: value }))
+                  }
+                  value={roleForm.name}
+                />
+                <FormField
+                  label="Description"
                   onChange={(value) =>
                     setRoleForm((current) => ({
+                      ...current,
+                      description: value,
+                    }))
+                  }
+                  value={roleForm.description}
+                />
+                {view.canReadRoles ? (
+                  <FormSelect
+                    label="First permission"
+                    onChange={(value) =>
+                      setRoleForm((current) => ({
+                        ...current,
+                        permissionKey: value,
+                      }))
+                    }
+                    options={view.permissionOptionsWithBlank}
+                    value={roleForm.permissionKey}
+                  />
+                ) : null}
+              </div>
+            </div>
+          </details>
+        ) : null}
+
+        {view.canManageRoles && view.canReadRoles ? (
+          <details className={s.editor}>
+            <summary>
+              Grant permission<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Grant permission
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageRoles ||
+                    !permissionGrantForm.roleId ||
+                    !permissionGrantForm.permissionKey
+                  }
+                  onClick={grantRolePermission}
+                  type="button"
+                >
+                  <KeyRound size={16} aria-hidden="true" />
+                  {formState === "granting-permission"
+                    ? "Granting"
+                    : "Grant permission"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                <FormSelect
+                  label="Role"
+                  onChange={(value) =>
+                    setPermissionGrantForm((current) => ({
+                      ...current,
+                      roleId: value,
+                    }))
+                  }
+                  options={view.roleOptions}
+                  value={permissionGrantForm.roleId}
+                />
+                <FormSelect
+                  label="Permission"
+                  onChange={(value) =>
+                    setPermissionGrantForm((current) => ({
                       ...current,
                       permissionKey: value,
                     }))
                   }
-                  options={view.permissionOptionsWithBlank}
-                  value={roleForm.permissionKey}
+                  options={view.permissionOptions}
+                  value={permissionGrantForm.permissionKey}
                 />
-              ) : null}
+              </div>
             </div>
-          </div></details>
-        ) : null}
-
-        {view.canManageRoles && view.canReadRoles ? (
-          <details className={s.editor}><summary>Grant permission<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-                Grant permission
-              </h3>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageRoles ||
-                  !permissionGrantForm.roleId ||
-                  !permissionGrantForm.permissionKey
-                }
-                onClick={grantRolePermission}
-                type="button"
-              >
-                <KeyRound size={16} aria-hidden="true" />
-                {formState === "granting-permission"
-                  ? "Granting"
-                  : "Grant permission"}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-              <FormSelect
-                label="Role"
-                onChange={(value) =>
-                  setPermissionGrantForm((current) => ({
-                    ...current,
-                    roleId: value,
-                  }))
-                }
-                options={view.roleOptions}
-                value={permissionGrantForm.roleId}
-              />
-              <FormSelect
-                label="Permission"
-                onChange={(value) =>
-                  setPermissionGrantForm((current) => ({
-                    ...current,
-                    permissionKey: value,
-                  }))
-                }
-                options={view.permissionOptions}
-                value={permissionGrantForm.permissionKey}
-              />
-            </div>
-          </div></details>
+          </details>
         ) : null}
 
         {view.canManageMembers ? (
@@ -3746,9 +3856,9 @@ function AccessPanel({
                         role.permissions.map((permission) => (
                           <span
                             className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
-                            key={`${role.id}-${permission}`}
+                            key={`${role.id}-${permissionLabel(permission)}`}
                           >
-                            {permission}
+                            {permissionLabel(permission)}
                             {view.canManageRoles ? (
                               <button
                                 className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
@@ -3758,7 +3868,7 @@ function AccessPanel({
                                 onClick={() =>
                                   revokeRolePermission(role.id, permission)
                                 }
-                                title={`Revoke ${permission}`}
+                                title={`Revoke ${permissionLabel(permission)}`}
                                 type="button"
                               >
                                 Revoke
@@ -3819,9 +3929,9 @@ function AccessPanel({
                       {group.items.map((permission) => (
                         <span
                           className="rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
-                          key={permission}
+                          key={permissionLabel(permission)}
                         >
-                          {permission}
+                          {permissionLabel(permission)}
                         </span>
                       ))}
                     </div>
@@ -3862,11 +3972,14 @@ function FinanceSetupPanel({
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
-    <PanelShell kicker={view.financeSetupMeta} title="Accounts, taxes & banking">
+    <PanelShell
+      kicker={view.financeSetupMeta}
+      title="Accounts, taxes & banking"
+    >
       <div className="grid gap-4">
         <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-            Posting account readiness
+            Invoice and payment account connections
           </h3>
           <p className="mt-2 mb-4 text-sm leading-relaxed text-[var(--muted)]">
             Choose an active posting account for each ledger role before using
@@ -3968,212 +4081,229 @@ function FinanceSetupPanel({
             ledger linked to it.
           </p>
         </article>
-        <details className={s.editor}><summary>Add an account<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Chart account
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMasterData ||
-                !financeSetupForm.accountCode.trim() ||
-                !financeSetupForm.accountName.trim()
-              }
-              onClick={createChartAccount}
-              type="button"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {formState === "creating-account" ? "Creating" : "Add account"}
-            </button>
+        <details className={s.editor}>
+          <summary>
+            Add an account<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Chart account
+              </h3>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageMasterData ||
+                  !financeSetupForm.accountCode.trim() ||
+                  !financeSetupForm.accountName.trim()
+                }
+                onClick={createChartAccount}
+                type="button"
+              >
+                <Plus size={16} aria-hidden="true" />
+                {formState === "creating-account" ? "Creating" : "Add account"}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-3 max-[860px]:grid-cols-1">
+              <FormField
+                label="Account code"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    accountCode: value,
+                  }))
+                }
+                value={financeSetupForm.accountCode}
+              />
+              <FormField
+                label="Account name"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    accountName: value,
+                  }))
+                }
+                value={financeSetupForm.accountName}
+              />
+              <FormSelect
+                label="Type"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    accountType: value,
+                  }))
+                }
+                options={view.accountTypeOptions}
+                value={financeSetupForm.accountType}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-3 max-[860px]:grid-cols-1">
-            <FormField
-              label="Account code"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  accountCode: value,
-                }))
-              }
-              value={financeSetupForm.accountCode}
-            />
-            <FormField
-              label="Account name"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  accountName: value,
-                }))
-              }
-              value={financeSetupForm.accountName}
-            />
-            <FormSelect
-              label="Type"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  accountType: value,
-                }))
-              }
-              options={view.accountTypeOptions}
-              value={financeSetupForm.accountType}
-            />
-          </div>
-        </div></details>
+        </details>
 
-        <details className={s.editor}><summary>Add a tax code<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Tax code
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMasterData ||
-                !financeSetupForm.taxCode.trim() ||
-                !financeSetupForm.taxName.trim() ||
-                !financeSetupForm.taxEffectiveFrom
-              }
-              onClick={createTaxCode}
-              type="button"
-            >
-              <ReceiptText size={16} aria-hidden="true" />
-              {formState === "creating-tax-code" ? "Creating" : "Add tax code"}
-            </button>
+        <details className={s.editor}>
+          <summary>
+            Add a tax code<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Tax code
+              </h3>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageMasterData ||
+                  !financeSetupForm.taxCode.trim() ||
+                  !financeSetupForm.taxName.trim() ||
+                  !financeSetupForm.taxEffectiveFrom
+                }
+                onClick={createTaxCode}
+                type="button"
+              >
+                <ReceiptText size={16} aria-hidden="true" />
+                {formState === "creating-tax-code"
+                  ? "Creating"
+                  : "Add tax code"}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+              <FormField
+                label="Code"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxCode: value,
+                  }))
+                }
+                value={financeSetupForm.taxCode}
+              />
+              <FormField
+                label="Name"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxName: value,
+                  }))
+                }
+                value={financeSetupForm.taxName}
+              />
+              <FormSelect
+                label="Type"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxType: value,
+                  }))
+                }
+                options={view.taxTypeOptions}
+                value={financeSetupForm.taxType}
+              />
+              <FormField
+                label="Rate %"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxRatePercent: value,
+                  }))
+                }
+                value={financeSetupForm.taxRatePercent}
+              />
+              <FormField
+                label="Effective from"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxEffectiveFrom: value,
+                  }))
+                }
+                value={financeSetupForm.taxEffectiveFrom}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-            <FormField
-              label="Code"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxCode: value,
-                }))
-              }
-              value={financeSetupForm.taxCode}
-            />
-            <FormField
-              label="Name"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxName: value,
-                }))
-              }
-              value={financeSetupForm.taxName}
-            />
-            <FormSelect
-              label="Type"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxType: value,
-                }))
-              }
-              options={view.taxTypeOptions}
-              value={financeSetupForm.taxType}
-            />
-            <FormField
-              label="Rate %"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxRatePercent: value,
-                }))
-              }
-              value={financeSetupForm.taxRatePercent}
-            />
-            <FormField
-              label="Effective from"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxEffectiveFrom: value,
-                }))
-              }
-              value={financeSetupForm.taxEffectiveFrom}
-            />
-          </div>
-        </div></details>
+        </details>
 
-        <details className={s.editor}><summary>Add a bank account<span aria-hidden="true">＋</span></summary><div className={s.editorBody}>
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Bank account
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMasterData ||
-                !financeSetupForm.bankName.trim()
-              }
-              onClick={createBankAccount}
-              type="button"
-            >
-              <Landmark size={16} aria-hidden="true" />
-              {formState === "creating-bank-account"
-                ? "Creating"
-                : "Add bank account"}
-            </button>
+        <details className={s.editor}>
+          <summary>
+            Add a bank account<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Bank account
+              </h3>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageMasterData ||
+                  !financeSetupForm.bankName.trim()
+                }
+                onClick={createBankAccount}
+                type="button"
+              >
+                <Landmark size={16} aria-hidden="true" />
+                {formState === "creating-bank-account"
+                  ? "Creating"
+                  : "Add bank account"}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+              <FormField
+                label="Account name"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankName: value,
+                  }))
+                }
+                value={financeSetupForm.bankName}
+              />
+              <FormField
+                label="Bank"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankProviderName: value,
+                  }))
+                }
+                value={financeSetupForm.bankProviderName}
+              />
+              <FormField
+                label="Masked number"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankAccountNumberMasked: value,
+                  }))
+                }
+                value={financeSetupForm.bankAccountNumberMasked}
+              />
+              <FormField
+                label="Currency"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankCurrencyCode: value,
+                  }))
+                }
+                value={financeSetupForm.bankCurrencyCode}
+              />
+              <FormSelect
+                label="Ledger account"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankLedgerAccountId: value,
+                  }))
+                }
+                options={view.ledgerAccountOptionsWithBlank}
+                value={financeSetupForm.bankLedgerAccountId}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-            <FormField
-              label="Account name"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankName: value,
-                }))
-              }
-              value={financeSetupForm.bankName}
-            />
-            <FormField
-              label="Bank"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankProviderName: value,
-                }))
-              }
-              value={financeSetupForm.bankProviderName}
-            />
-            <FormField
-              label="Masked number"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankAccountNumberMasked: value,
-                }))
-              }
-              value={financeSetupForm.bankAccountNumberMasked}
-            />
-            <FormField
-              label="Currency"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankCurrencyCode: value,
-                }))
-              }
-              value={financeSetupForm.bankCurrencyCode}
-            />
-            <FormSelect
-              label="Ledger account"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankLedgerAccountId: value,
-                }))
-              }
-              options={view.ledgerAccountOptionsWithBlank}
-              value={financeSetupForm.bankLedgerAccountId}
-            />
-          </div>
-        </div></details>
+        </details>
 
         <div className="grid grid-cols-3 gap-4 max-[1180px]:grid-cols-1">
           <SettingGroup title="Chart accounts">
@@ -4255,157 +4385,173 @@ function DocumentsPanel({
     <PanelShell kicker={view.documentMeta} title="Templates & documents">
       <div className="grid gap-4">
         <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="m-0 text-base font-semibold">
-                  Document template
-                </h3>
-                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Configure the active layout intent used by render workers.
-                </p>
+          <details
+            className={s.editor}
+            open={editingTemplateId ? true : undefined}
+          >
+            <summary>
+              Create or edit a template<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="m-0 text-base font-semibold">
+                    Document template
+                  </h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Choose the title and default template for each document
+                    type.
+                  </p>
+                </div>
+                {editingTemplateId ? (
+                  <button
+                    className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)]"
+                    onClick={resetDocumentTemplateForm}
+                    type="button"
+                  >
+                    New
+                  </button>
+                ) : null}
               </div>
-              {editingTemplateId ? (
-                <button
-                  className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)]"
-                  onClick={resetDocumentTemplateForm}
-                  type="button"
-                >
-                  New
-                </button>
-              ) : null}
-            </div>
-            <div className="grid gap-3">
-              <FormField
-                label="Template name"
-                onChange={(value) =>
-                  setDocumentTemplateForm((current) => ({
-                    ...current,
-                    name: value,
-                  }))
-                }
-                value={documentTemplateForm.name}
-              />
-              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
-                <FormSelect
-                  label="Document type"
+              <div className="grid gap-3">
+                <FormField
+                  label="Template name"
                   onChange={(value) =>
                     setDocumentTemplateForm((current) => ({
                       ...current,
-                      documentType: value,
+                      name: value,
+                    }))
+                  }
+                  value={documentTemplateForm.name}
+                />
+                <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                  <FormSelect
+                    label="Document type"
+                    onChange={(value) =>
+                      setDocumentTemplateForm((current) => ({
+                        ...current,
+                        documentType: value,
+                      }))
+                    }
+                    options={view.documentTypeOptions}
+                    value={documentTemplateForm.documentType}
+                  />
+                  <FormField
+                    label="Version"
+                    onChange={(value) =>
+                      setDocumentTemplateForm((current) => ({
+                        ...current,
+                        version: value,
+                      }))
+                    }
+                    value={documentTemplateForm.version}
+                  />
+                </div>
+                <FormField
+                  label="Document title"
+                  onChange={(value) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      contentTitle: value,
+                    }))
+                  }
+                  value={documentTemplateForm.contentTitle}
+                />
+                <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                  <input
+                    checked={documentTemplateForm.isDefault}
+                    className="size-4 accent-[var(--green-dark)]"
+                    onChange={(event) =>
+                      setDocumentTemplateForm((current) => ({
+                        ...current,
+                        isDefault: event.target.checked,
+                      }))
+                    }
+                    type="checkbox"
+                  />
+                  Default for this document type
+                </label>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageDocuments ||
+                    !documentTemplateForm.name.trim() ||
+                    Number(documentTemplateForm.version) < 1
+                  }
+                  onClick={saveDocumentTemplate}
+                  type="button"
+                >
+                  {formState === "creating-document-template" ||
+                  formState === "updating-document-template"
+                    ? "Saving"
+                    : editingTemplateId
+                      ? "Update template"
+                      : "Create template"}
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <details className={s.editor}>
+            <summary>
+              Generate a document<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4">
+                <h3 className="m-0 text-base font-semibold">
+                  Generate document
+                </h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Queue a document output for an invoice, order, receipt, or
+                  dispatch.
+                </p>
+              </div>
+              <div className="grid gap-3">
+                <FormSelect
+                  label="Source type"
+                  onChange={(value) =>
+                    setDocumentRenderForm((current) => ({
+                      ...current,
+                      entityId: "",
+                      entityType: value,
                     }))
                   }
                   options={view.documentTypeOptions}
-                  value={documentTemplateForm.documentType}
+                  value={documentRenderForm.entityType}
                 />
-                <FormField
-                  label="Version"
+                <FormSelect
+                  label="Source record"
                   onChange={(value) =>
-                    setDocumentTemplateForm((current) => ({
+                    setDocumentRenderForm((current) => ({
                       ...current,
-                      version: value,
+                      entityId: value,
                     }))
                   }
-                  value={documentTemplateForm.version}
+                  options={
+                    view.documentSourceOptionsByType[
+                      documentRenderForm.entityType
+                    ] ?? [{ label: "No records available", value: "" }]
+                  }
+                  value={documentRenderForm.entityId}
                 />
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageDocuments ||
+                    !documentRenderForm.entityId.trim()
+                  }
+                  onClick={requestDocumentRender}
+                  type="button"
+                >
+                  {formState === "requesting-document-render"
+                    ? "Queueing"
+                    : "Generate document"}
+                </button>
               </div>
-              <FormField
-                label="Document title"
-                onChange={(value) =>
-                  setDocumentTemplateForm((current) => ({
-                    ...current,
-                    contentTitle: value,
-                  }))
-                }
-                value={documentTemplateForm.contentTitle}
-              />
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={documentTemplateForm.isDefault}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setDocumentTemplateForm((current) => ({
-                      ...current,
-                      isDefault: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Default for this document type
-              </label>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageDocuments ||
-                  !documentTemplateForm.name.trim() ||
-                  Number(documentTemplateForm.version) < 1
-                }
-                onClick={saveDocumentTemplate}
-                type="button"
-              >
-                {formState === "creating-document-template" ||
-                formState === "updating-document-template"
-                  ? "Saving"
-                  : editingTemplateId
-                    ? "Update template"
-                    : "Create template"}
-              </button>
             </div>
-          </div>
-
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Request render</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Queue a document output for an invoice, order, receipt, or
-                dispatch.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormSelect
-                label="Source type"
-                onChange={(value) =>
-                  setDocumentRenderForm((current) => ({
-                    ...current,
-                    entityId: "",
-                    entityType: value,
-                  }))
-                }
-                options={view.documentTypeOptions}
-                value={documentRenderForm.entityType}
-              />
-              <FormSelect
-                label="Source record"
-                onChange={(value) =>
-                  setDocumentRenderForm((current) => ({
-                    ...current,
-                    entityId: value,
-                  }))
-                }
-                options={
-                  view.documentSourceOptionsByType[
-                    documentRenderForm.entityType
-                  ] ?? [{ label: "No records available", value: "" }]
-                }
-                value={documentRenderForm.entityId}
-              />
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageDocuments ||
-                  !documentRenderForm.entityId.trim()
-                }
-                onClick={requestDocumentRender}
-                type="button"
-              >
-                {formState === "requesting-document-render"
-                  ? "Queueing"
-                  : "Queue render"}
-              </button>
-            </div>
-          </div>
+          </details>
         </div>
 
         <div className="grid grid-cols-[minmax(0,0.54fr)_minmax(0,0.46fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -4488,7 +4634,7 @@ function RenderList({
 }) {
   return (
     <section>
-      <h3 className="m-0 mb-3 text-base font-semibold">Recent renders</h3>
+      <h3 className="m-0 mb-3 text-base font-semibold">Generated documents</h3>
       {renders.length > 0 ? (
         <div className="grid gap-2">
           {renders.map((render) => (
@@ -4510,7 +4656,7 @@ function RenderList({
           ))}
         </div>
       ) : (
-        <EmptyState message="Queued and rendered documents will appear here." />
+        <EmptyState message="Generated documents and their progress will appear here." />
       )}
     </section>
   );
@@ -4563,106 +4709,119 @@ function OperationsPanel({
         {view.canManageDataExport || view.canManageSupportAccess ? (
           <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
             {view.canManageDataExport ? (
-              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-                <div className="mb-4">
-                  <h3 className="m-0 text-base font-semibold">
-                    Export business records
-                  </h3>
-                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                    Download tenant business records as JSON. Stored file
-                    contents, user access settings and a restore process are
-                    excluded; this is not a database backup.
-                  </p>
+              <details className={s.editor}>
+                <summary>
+                  Export business records<span aria-hidden="true">＋</span>
+                </summary>
+                <div className={s.editorBody}>
+                  <div className="mb-4">
+                    <h3 className="m-0 text-base font-semibold">
+                      Export business records
+                    </h3>
+                    <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                      Download business records as JSON. Stored file contents,
+                      user access settings and a restore process are excluded;
+                      this is not a database backup.
+                    </p>
+                  </div>
+                  <div className="grid gap-3">
+                    <FormField
+                      label="Reason"
+                      onChange={(value) =>
+                        setTenantExportForm((current) => ({
+                          ...current,
+                          reason: value,
+                        }))
+                      }
+                      value={tenantExportForm.reason}
+                    />
+                    <button
+                      className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      disabled={
+                        formState !== "idle" || !view.canManageDataExport
+                      }
+                      onClick={requestTenantExport}
+                      type="button"
+                    >
+                      {formState === "requesting-tenant-export"
+                        ? "Queueing"
+                        : "Queue export"}
+                    </button>
+                  </div>
                 </div>
-                <div className="grid gap-3">
-                  <FormField
-                    label="Reason"
-                    onChange={(value) =>
-                      setTenantExportForm((current) => ({
-                        ...current,
-                        reason: value,
-                      }))
-                    }
-                    value={tenantExportForm.reason}
-                  />
-                  <button
-                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={formState !== "idle" || !view.canManageDataExport}
-                    onClick={requestTenantExport}
-                    type="button"
-                  >
-                    {formState === "requesting-tenant-export"
-                      ? "Queueing"
-                      : "Queue export"}
-                  </button>
-                </div>
-              </div>
+              </details>
             ) : null}
 
             {view.canManageSupportAccess ? (
-              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-                <div className="mb-4">
-                  <h3 className="m-0 text-base font-semibold">
-                    Support access
-                  </h3>
-                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                    Grant temporary support visibility with an explicit expiry.
-                  </p>
-                </div>
-                <div className="grid gap-3">
-                  <FormField
-                    label="Support email"
-                    onChange={(value) =>
-                      setSupportAccessForm((current) => ({
-                        ...current,
-                        supportOperatorEmail: value,
-                      }))
-                    }
-                    value={supportAccessForm.supportOperatorEmail}
-                  />
-                  <label className="grid gap-1 text-sm">
-                    <span className="font-semibold text-[var(--muted)]">
-                      Expires at
-                    </span>
-                    <input
-                      className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
-                      onChange={(event) =>
+              <details className={s.editor}>
+                <summary>
+                  Temporary support access<span aria-hidden="true">＋</span>
+                </summary>
+                <div className={s.editorBody}>
+                  <div className="mb-4">
+                    <h3 className="m-0 text-base font-semibold">
+                      Support access
+                    </h3>
+                    <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                      Allow an Ordra support operator to view your workspace
+                      until the time you choose.
+                    </p>
+                  </div>
+                  <div className="grid gap-3">
+                    <FormField
+                      label="Support email"
+                      onChange={(value) =>
                         setSupportAccessForm((current) => ({
                           ...current,
-                          expiresAt: event.target.value,
+                          supportOperatorEmail: value,
                         }))
                       }
-                      type="datetime-local"
-                      value={supportAccessForm.expiresAt}
+                      value={supportAccessForm.supportOperatorEmail}
                     />
-                  </label>
-                  <FormField
-                    label="Reason"
-                    onChange={(value) =>
-                      setSupportAccessForm((current) => ({
-                        ...current,
-                        reason: value,
-                      }))
-                    }
-                    value={supportAccessForm.reason}
-                  />
-                  <button
-                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={
-                      formState !== "idle" ||
-                      !view.canManageSupportAccess ||
-                      !supportAccessForm.expiresAt ||
-                      !supportAccessForm.reason.trim()
-                    }
-                    onClick={createSupportAccessGrant}
-                    type="button"
-                  >
-                    {formState === "creating-support-grant"
-                      ? "Granting"
-                      : "Grant access"}
-                  </button>
+                    <label className="grid gap-1 text-sm">
+                      <span className="font-semibold text-[var(--muted)]">
+                        Expires at
+                      </span>
+                      <input
+                        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+                        onChange={(event) =>
+                          setSupportAccessForm((current) => ({
+                            ...current,
+                            expiresAt: event.target.value,
+                          }))
+                        }
+                        type="datetime-local"
+                        value={supportAccessForm.expiresAt}
+                      />
+                    </label>
+                    <FormField
+                      label="Reason"
+                      onChange={(value) =>
+                        setSupportAccessForm((current) => ({
+                          ...current,
+                          reason: value,
+                        }))
+                      }
+                      value={supportAccessForm.reason}
+                    />
+                    <button
+                      className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      disabled={
+                        formState !== "idle" ||
+                        !view.canManageSupportAccess ||
+                        !supportAccessForm.expiresAt ||
+                        !supportAccessForm.reason.trim()
+                      }
+                      onClick={createSupportAccessGrant}
+                      type="button"
+                    >
+                      {formState === "creating-support-grant"
+                        ? "Granting"
+                        : "Grant access"}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </details>
             ) : null}
           </div>
         ) : null}
@@ -4670,126 +4829,132 @@ function OperationsPanel({
         {view.canReadExports ||
         view.canManageSupportAccess ||
         view.canManageRetention ? (
-          <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-            {view.canManageRetention ? (
-              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-                <div className="mb-4">
-                  <h3 className="m-0 text-base font-semibold">
-                    Retention policy
-                  </h3>
-                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                    Set how long operational records are retained.
-                  </p>
-                </div>
-                <div className="grid gap-3">
-                  <FormSelect
-                    label="Subject"
-                    onChange={(value) =>
-                      setRetentionForm((current) => ({
-                        ...current,
-                        subject: value,
-                      }))
-                    }
-                    options={view.retentionSubjectOptions}
-                    value={retentionForm.subject}
-                  />
-                  <FormField
-                    label="Retain for days"
-                    onChange={(value) =>
-                      setRetentionForm((current) => ({
-                        ...current,
-                        retainForDays: value,
-                      }))
-                    }
-                    value={retentionForm.retainForDays}
-                  />
-                  <FormField
-                    label="Notes"
-                    onChange={(value) =>
-                      setRetentionForm((current) => ({
-                        ...current,
-                        notes: value,
-                      }))
-                    }
-                    value={retentionForm.notes}
-                  />
-                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                    <input
-                      checked={retentionForm.isEnabled}
-                      className="size-4 accent-[var(--green-dark)]"
-                      onChange={(event) =>
-                        setRetentionForm((current) => ({
-                          ...current,
-                          isEnabled: event.target.checked,
-                        }))
-                      }
-                      type="checkbox"
-                    />
-                    Policy enabled
-                  </label>
-                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                    <input
-                      checked={retentionForm.legalHold}
-                      className="size-4 accent-[var(--green-dark)]"
-                      onChange={(event) =>
-                        setRetentionForm((current) => ({
-                          ...current,
-                          legalHold: event.target.checked,
-                        }))
-                      }
-                      type="checkbox"
-                    />
-                    Legal hold
-                  </label>
-                  <button
-                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={
-                      formState !== "idle" ||
-                      !view.canManageRetention ||
-                      Number(retentionForm.retainForDays) < 30
-                    }
-                    onClick={saveRetentionPolicy}
-                    type="button"
-                  >
-                    {formState === "saving-retention-policy"
-                      ? "Saving"
-                      : "Save policy"}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="grid gap-4">
-              {view.canReadExports ? (
-                <ExportJobList
-                  canReadFiles={view.canReadFiles}
-                  canRequestTenantExport={view.canManageDataExport}
-                  exportActionId={exportActionId}
-                  exportJobs={exportJobs}
-                  exportJobsPage={exportJobsPage}
-                  exportLinks={exportLinks}
-                  prepareExportDownload={prepareExportDownload}
-                  refreshExportJobs={refreshExportJobs}
-                  requestExportAgain={requestExportAgain}
-                />
-              ) : null}
-              {view.canManageSupportAccess ? (
-                <SupportGrantList
-                  canManageSupportAccess={view.canManageSupportAccess}
-                  formState={formState}
-                  revokeSupportAccessGrant={revokeSupportAccessGrant}
-                  rows={view.supportGrantRows}
-                />
-              ) : null}
+          <details className={s.editor}>
+            <summary>
+              Record retention rules<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
               {view.canManageRetention ? (
-                <OperationList
-                  empty="Retention policies will appear after one is saved."
-                  rows={view.retentionRows}
-                  title="Retention policies"
-                />
+                <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+                  <div className="mb-4">
+                    <h3 className="m-0 text-base font-semibold">
+                      Retention policy
+                    </h3>
+                    <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                      Choose how long records are kept. Review these rules
+                      carefully before saving.
+                    </p>
+                  </div>
+                  <div className="grid gap-3">
+                    <FormSelect
+                      label="Subject"
+                      onChange={(value) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          subject: value,
+                        }))
+                      }
+                      options={view.retentionSubjectOptions}
+                      value={retentionForm.subject}
+                    />
+                    <FormField
+                      label="Retain for days"
+                      onChange={(value) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          retainForDays: value,
+                        }))
+                      }
+                      value={retentionForm.retainForDays}
+                    />
+                    <FormField
+                      label="Notes"
+                      onChange={(value) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          notes: value,
+                        }))
+                      }
+                      value={retentionForm.notes}
+                    />
+                    <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                      <input
+                        checked={retentionForm.isEnabled}
+                        className="size-4 accent-[var(--green-dark)]"
+                        onChange={(event) =>
+                          setRetentionForm((current) => ({
+                            ...current,
+                            isEnabled: event.target.checked,
+                          }))
+                        }
+                        type="checkbox"
+                      />
+                      Policy enabled
+                    </label>
+                    <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                      <input
+                        checked={retentionForm.legalHold}
+                        className="size-4 accent-[var(--green-dark)]"
+                        onChange={(event) =>
+                          setRetentionForm((current) => ({
+                            ...current,
+                            legalHold: event.target.checked,
+                          }))
+                        }
+                        type="checkbox"
+                      />
+                      Legal hold
+                    </label>
+                    <button
+                      className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      disabled={
+                        formState !== "idle" ||
+                        !view.canManageRetention ||
+                        Number(retentionForm.retainForDays) < 30
+                      }
+                      onClick={saveRetentionPolicy}
+                      type="button"
+                    >
+                      {formState === "saving-retention-policy"
+                        ? "Saving"
+                        : "Save policy"}
+                    </button>
+                  </div>
+                </div>
               ) : null}
+
+              <div className="grid gap-4">
+                {view.canReadExports ? (
+                  <ExportJobList
+                    canReadFiles={view.canReadFiles}
+                    canRequestTenantExport={view.canManageDataExport}
+                    exportActionId={exportActionId}
+                    exportJobs={exportJobs}
+                    exportJobsPage={exportJobsPage}
+                    exportLinks={exportLinks}
+                    prepareExportDownload={prepareExportDownload}
+                    refreshExportJobs={refreshExportJobs}
+                    requestExportAgain={requestExportAgain}
+                  />
+                ) : null}
+                {view.canManageSupportAccess ? (
+                  <SupportGrantList
+                    canManageSupportAccess={view.canManageSupportAccess}
+                    formState={formState}
+                    revokeSupportAccessGrant={revokeSupportAccessGrant}
+                    rows={view.supportGrantRows}
+                  />
+                ) : null}
+                {view.canManageRetention ? (
+                  <OperationList
+                    empty="Retention policies will appear after one is saved."
+                    rows={view.retentionRows}
+                    title="Retention policies"
+                  />
+                ) : null}
+              </div>
             </div>
-          </div>
+          </details>
         ) : null}
       </div>
     </PanelShell>
@@ -5188,164 +5353,175 @@ function CommunicationsPanel({
           ) : null}
 
           {view.canManageEmailDispatch ? (
-            <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-              <div className="mb-4">
-                <h3 className="m-0 text-base font-semibold">Email dispatch</h3>
-                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Queue a tenant email through the audited dispatch worker.
-                </p>
-              </div>
-              <div className="grid gap-3">
-                <FormField
-                  label="Recipient"
-                  onChange={(value) =>
-                    setEmailDispatchForm((current) => ({
-                      ...current,
-                      recipientEmail: value,
-                    }))
-                  }
-                  value={emailDispatchForm.recipientEmail}
-                />
-                <FormField
-                  label="Subject"
-                  onChange={(value) =>
-                    setEmailDispatchForm((current) => ({
-                      ...current,
-                      subject: value,
-                    }))
-                  }
-                  value={emailDispatchForm.subject}
-                />
-                <FormField
-                  label="Body"
-                  onChange={(value) =>
-                    setEmailDispatchForm((current) => ({
-                      ...current,
-                      bodyText: value,
-                    }))
-                  }
-                  value={emailDispatchForm.bodyText}
-                />
-                <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
-                  <FormField
-                    label="Entity type"
-                    onChange={(value) =>
-                      setEmailDispatchForm((current) => ({
-                        ...current,
-                        entityType: value,
-                      }))
-                    }
-                    value={emailDispatchForm.entityType}
-                  />
-                  <FormField
-                    label="Entity ID"
-                    onChange={(value) =>
-                      setEmailDispatchForm((current) => ({
-                        ...current,
-                        entityId: value,
-                      }))
-                    }
-                    value={emailDispatchForm.entityId}
-                  />
+            <details className={s.editor}>
+              <summary>
+                Send an email<span aria-hidden="true">＋</span>
+              </summary>
+              <div className={s.editorBody}>
+                <div className="mb-4">
+                  <h3 className="m-0 text-base font-semibold">Send an email</h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Send a message from your workspace. Delivery status appears
+                    below.
+                  </p>
                 </div>
-                <button
-                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={
-                    formState !== "idle" ||
-                    !view.canManageEmailDispatch ||
-                    !emailDispatchForm.recipientEmail.trim() ||
-                    !emailDispatchForm.subject.trim() ||
-                    !emailDispatchForm.bodyText.trim()
-                  }
-                  onClick={requestEmailDispatch}
-                  type="button"
-                >
-                  {formState === "requesting-email-dispatch"
-                    ? "Queueing"
-                    : "Queue email"}
-                </button>
+                <div className="grid gap-3">
+                  <FormField
+                    label="Recipient"
+                    onChange={(value) =>
+                      setEmailDispatchForm((current) => ({
+                        ...current,
+                        recipientEmail: value,
+                      }))
+                    }
+                    value={emailDispatchForm.recipientEmail}
+                  />
+                  <FormField
+                    label="Subject"
+                    onChange={(value) =>
+                      setEmailDispatchForm((current) => ({
+                        ...current,
+                        subject: value,
+                      }))
+                    }
+                    value={emailDispatchForm.subject}
+                  />
+                  <FormField
+                    label="Body"
+                    onChange={(value) =>
+                      setEmailDispatchForm((current) => ({
+                        ...current,
+                        bodyText: value,
+                      }))
+                    }
+                    value={emailDispatchForm.bodyText}
+                  />
+                  <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                    <FormField
+                      label="Linked record type (optional)"
+                      onChange={(value) =>
+                        setEmailDispatchForm((current) => ({
+                          ...current,
+                          entityType: value,
+                        }))
+                      }
+                      value={emailDispatchForm.entityType}
+                    />
+                    <FormField
+                      label="Linked record ID (optional)"
+                      onChange={(value) =>
+                        setEmailDispatchForm((current) => ({
+                          ...current,
+                          entityId: value,
+                        }))
+                      }
+                      value={emailDispatchForm.entityId}
+                    />
+                  </div>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !view.canManageEmailDispatch ||
+                      !emailDispatchForm.recipientEmail.trim() ||
+                      !emailDispatchForm.subject.trim() ||
+                      !emailDispatchForm.bodyText.trim()
+                    }
+                    onClick={requestEmailDispatch}
+                    type="button"
+                  >
+                    {formState === "requesting-email-dispatch"
+                      ? "Queueing"
+                      : "Send email"}
+                  </button>
+                </div>
               </div>
-            </div>
+            </details>
           ) : null}
         </div>
 
-        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          {view.canManageNotifications ? (
-            <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-              <div className="mb-4">
-                <h3 className="m-0 text-base font-semibold">Preference</h3>
-                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Choose how this user receives one notification class.
-                </p>
-              </div>
-              <div className="grid gap-3">
-                <FormSelect
-                  label="Notification type"
-                  onChange={(value) => {
-                    const preference = view.preferenceRows.find(
-                      (item) => item.notificationType === value,
-                    );
-                    setNotificationPreferenceForm({
-                      emailEnabled: preference?.emailEnabled ?? false,
-                      inAppEnabled: preference?.inAppEnabled ?? true,
-                      notificationType: value,
-                    });
-                  }}
-                  options={view.notificationTypeOptions}
-                  value={notificationPreferenceForm.notificationType}
-                />
-                <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                  <input
-                    checked={notificationPreferenceForm.inAppEnabled}
-                    className="size-4 accent-[var(--green-dark)]"
-                    onChange={(event) =>
-                      setNotificationPreferenceForm((current) => ({
-                        ...current,
-                        inAppEnabled: event.target.checked,
-                      }))
-                    }
-                    type="checkbox"
+        <details className={s.editor}>
+          <summary>
+            Notification preferences<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            {view.canManageNotifications ? (
+              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+                <div className="mb-4">
+                  <h3 className="m-0 text-base font-semibold">Preference</h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Choose which alerts you receive in Ordra and by email.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <FormSelect
+                    label="Notification type"
+                    onChange={(value) => {
+                      const preference = view.preferenceRows.find(
+                        (item) => item.notificationType === value,
+                      );
+                      setNotificationPreferenceForm({
+                        emailEnabled: preference?.emailEnabled ?? false,
+                        inAppEnabled: preference?.inAppEnabled ?? true,
+                        notificationType: value,
+                      });
+                    }}
+                    options={view.notificationTypeOptions}
+                    value={notificationPreferenceForm.notificationType}
                   />
-                  In-app alerts
-                </label>
-                <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                  <input
-                    checked={notificationPreferenceForm.emailEnabled}
-                    className="size-4 accent-[var(--green-dark)]"
-                    onChange={(event) =>
-                      setNotificationPreferenceForm((current) => ({
-                        ...current,
-                        emailEnabled: event.target.checked,
-                      }))
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={notificationPreferenceForm.inAppEnabled}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setNotificationPreferenceForm((current) => ({
+                          ...current,
+                          inAppEnabled: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    In-app alerts
+                  </label>
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={notificationPreferenceForm.emailEnabled}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setNotificationPreferenceForm((current) => ({
+                          ...current,
+                          emailEnabled: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Email alerts
+                  </label>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" || !view.canManageNotifications
                     }
-                    type="checkbox"
-                  />
-                  Email alerts
-                </label>
-                <button
-                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={
-                    formState !== "idle" || !view.canManageNotifications
-                  }
-                  onClick={saveNotificationPreference}
-                  type="button"
-                >
-                  {formState === "saving-notification-preference"
-                    ? "Saving"
-                    : "Save preference"}
-                </button>
+                    onClick={saveNotificationPreference}
+                    type="button"
+                  >
+                    {formState === "saving-notification-preference"
+                      ? "Saving"
+                      : "Save preference"}
+                  </button>
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {view.canManageEmailDispatch ? (
-            <OperationList
-              empty="Email dispatch jobs will appear after emails are queued."
-              rows={view.emailDispatchRows}
-              title="Recent email dispatches"
-            />
-          ) : null}
-        </div>
+            {view.canManageEmailDispatch ? (
+              <OperationList
+                empty="Send an email jobs will appear after emails are queued."
+                rows={view.emailDispatchRows}
+                title="Recent email dispatches"
+              />
+            ) : null}
+          </div>
+        </details>
       </div>
     </PanelShell>
   );
@@ -5370,7 +5546,7 @@ function BillingPanel({
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Current plan</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Tenant subscription state and billing period.
+                Your current plan and access status.
               </p>
             </div>
             {view.subscription ? (
@@ -5381,7 +5557,7 @@ function BillingPanel({
                 <StatusLine label="Price" value={view.subscription.price} />
               </div>
             ) : (
-              <EmptyState message="No active subscription record is available for this tenant." />
+              <EmptyState message="No subscription is available for this workspace. Contact the Ordra team for help." />
             )}
           </div>
 
@@ -5392,7 +5568,7 @@ function BillingPanel({
                   Subscription invoices
                 </h3>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Platform invoices and payment confirmation.
+                  Invoices for your Ordra subscription.
                 </p>
               </div>
               <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
@@ -5421,7 +5597,7 @@ function BillingPanel({
                           onClick={() => createPaymentLink(invoice.id)}
                           type="button"
                         >
-                          Pay link
+                          Pay invoice
                         </button>
                       ) : null}
                       {invoice.canVerify ? (
@@ -5439,7 +5615,7 @@ function BillingPanel({
                 ))}
               </div>
             ) : (
-              <EmptyState message="Subscription invoices will appear after platform billing issues one." />
+              <EmptyState message="You have no subscription invoices yet." />
             )}
           </div>
         </div>
@@ -5459,18 +5635,28 @@ function PanelShell({
   kicker: string;
   title: string;
 }) {
-  const panelDescription = ({
-            "Country & currency": "Set the regional preferences used across your workspace.",
-            "Branches and warehouses": "Manage where your team works and where stock is held.",
-            "Team & permissions": "Review your team, invite members and manage their access.",
-            "Accounts, taxes & banking": "Set up your accounts first, then connect them to invoices and payments.",
-            "Templates & documents": "Manage document templates and review generated documents.",
-            "Data & support": "Export business records, manage support access and set retention rules.",
-            "Notifications & email": "Review notifications and manage how messages are delivered.",
-            "Subscription billing": "Review your plan, invoices and payment status.",
-            "References issued by Ordra": "Choose how new orders, invoices and other documents are numbered.",
-            "Audit history": "See who changed a record and when the change happened.",
-          } as Record<string, string>)[title];
+  const panelDescription = (
+    {
+      "Country & currency":
+        "Set the regional preferences used across your workspace.",
+      "Branches and warehouses":
+        "Manage where your team works and where stock is held.",
+      "Team & permissions":
+        "Review your team, invite members and manage their access.",
+      "Accounts, taxes & banking":
+        "Set up your accounts first, then connect them to invoices and payments.",
+      "Templates & documents":
+        "Manage document templates and review generated documents.",
+      "Data & support":
+        "Export business records, manage support access and set retention rules.",
+      "Notifications & email":
+        "Review notifications and manage how messages are delivered.",
+      "Subscription billing": "Review your plan, invoices and payment status.",
+      "References issued by Ordra":
+        "Choose how new orders, invoices and other documents are numbered.",
+      "Audit history": "See who changed a record and when the change happened.",
+    } as Record<string, string>
+  )[title];
   return (
     <article className={s.panel}>
       <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
@@ -5483,7 +5669,9 @@ function PanelShell({
           >
             {title}
           </h2>
-          {panelDescription && <p className={s.panelDescription}>{panelDescription}</p>}
+          {panelDescription && (
+            <p className={s.panelDescription}>{panelDescription}</p>
+          )}
         </div>
         {action ? <div>{action}</div> : null}
       </div>
@@ -5743,15 +5931,15 @@ function buildSettingsView(data: SettingsData | null) {
       },
       {
         danger: (data?.health?.communication.failedEmailDispatchCount ?? 0) > 0,
-        detail: "Email dispatches that need attention",
-        label: "Failed email",
+        detail: "Send an emailes that need attention",
+        label: "Emails needing attention",
         value: String(
           data?.health?.communication.failedEmailDispatchCount ?? 0,
         ),
       },
       {
         danger: false,
-        detail: "Active users in this tenant",
+        detail: "People who can currently use this workspace",
         label: "Active members",
         value: String(data?.health?.users.activeMembershipCount ?? 0),
       },
@@ -5917,13 +6105,13 @@ function buildSettingsView(data: SettingsData | null) {
     permissionCount: permissions.length,
     permissionGroups,
     permissionOptions: (data?.permissions ?? []).map((permission) => ({
-      label: permission.key,
+      label: permissionLabel(permission.key),
       value: permission.key,
     })),
     permissionOptionsWithBlank: [
       { label: "No initial permission", value: "" },
       ...(data?.permissions ?? []).map((permission) => ({
-        label: permission.key,
+        label: permissionLabel(permission.key),
         value: permission.key,
       })),
     ],
@@ -5941,13 +6129,13 @@ function buildSettingsView(data: SettingsData | null) {
       },
       {
         danger: (data?.health?.queuedWork.queuedExportCount ?? 0) > 0,
-        detail: "Tenant export jobs waiting",
+        detail: "Business exports waiting to start",
         label: "Queued exports",
         value: String(data?.health?.queuedWork.queuedExportCount ?? 0),
       },
       {
         danger: (data?.health?.queuedWork.queuedDocumentRenderCount ?? 0) > 0,
-        detail: "Document renders waiting",
+        detail: "Documents waiting to be generated",
         label: "Queued documents",
         value: String(data?.health?.queuedWork.queuedDocumentRenderCount ?? 0),
       },
@@ -6060,7 +6248,11 @@ function buildSettingsView(data: SettingsData | null) {
       })),
     subscription: data?.currentSubscription
       ? {
-          period: `${formatDateTime(data.currentSubscription.currentPeriodStart)} - ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
+          period:
+            data.currentSubscription.currentPeriodStart ===
+            data.currentSubscription.currentPeriodEnd
+              ? "No billing period scheduled"
+              : `${formatDateTime(data.currentSubscription.currentPeriodStart)} – ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
           plan: data.currentSubscription.platformPlan.name,
           price: data.currentSubscription.effectivePrice
             ? formatMoney(
@@ -6130,7 +6322,7 @@ function buildSettingsView(data: SettingsData | null) {
       },
       {
         detail: "Queued background jobs and async work waiting to run",
-        label: "Queued work",
+        label: "Work in progress",
         value: data?.health ? String(queuedWork) : "Not available",
       },
     ],
@@ -6674,4 +6866,34 @@ function humanize(value: string) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function permissionLabel(key: string) {
+  const parts = key.split(".");
+  const action = parts.pop() ?? "";
+  const area = parts
+    .join(" ")
+    .replace("master_data", "products, customers and suppliers")
+    .replace("identity members", "team members")
+    .replace("tenant structure", "workspace locations")
+    .replace("access roles", "roles")
+    .replace("operations ", "")
+    .replaceAll("_", " ");
+  const verb: Record<string, string> = {
+    read: "View",
+    manage: "Manage",
+    approve: "Approve",
+    pay: "Pay",
+    all: "Access all",
+  };
+  return (verb[action] ?? humanize(action)) + " " + area;
+}
+function auditActionLabel(key: string) {
+  const known: Record<string, string> = {
+    SESSION_CREATED: "Signed in",
+    SESSION_REVOKED: "Signed out",
+    OWNER_INVITATION_ACCEPTED: "Owner accepted invitation",
+    TENANT_PROVISIONED: "Workspace created",
+  };
+  return known[key] ?? humanize(key);
 }

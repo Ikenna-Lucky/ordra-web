@@ -249,6 +249,7 @@ export type AccessRole = {
 };
 
 export type IdentityMember = {
+  invitationExpiresAt?: string | null;
   id: string;
   tenantId: string;
   userId: string;
@@ -1552,7 +1553,7 @@ export type DocumentRender = {
   } | null;
   file?: {
     id: string;
-    filename: string;
+    fileName: string;
     mimeType: string;
   } | null;
 };
@@ -1986,6 +1987,11 @@ export const ordraApi = {
       accessToken,
       method: "PATCH",
     }),
+  resendMemberInvitation: (accessToken: string, membershipId: string) =>
+    apiFetch<{ message: string }>(
+      `/identity/members/${membershipId}/resend-invitation`,
+      { accessToken, method: "POST" },
+    ),
   disableIdentityMember: (accessToken: string, membershipId: string) =>
     apiFetch<IdentityMember>(`/identity/members/${membershipId}/disable`, {
       accessToken,

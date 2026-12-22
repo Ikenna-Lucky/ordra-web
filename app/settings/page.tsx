@@ -123,9 +123,7 @@ type StructureForm = {
 };
 
 type EditingStructure =
-  | { id: string; kind: "Branch" }
-  | { id: string; kind: "Warehouse" }
-  | null;
+  { id: string; kind: "Branch" } | { id: string; kind: "Warehouse" } | null;
 
 type InviteForm = {
   branchId: string;
@@ -441,6 +439,31 @@ export default function SettingsPage() {
     Record<string, FileDownloadUrl>
   >({});
   const [exportActionId, setExportActionId] = useState<string | null>(null);
+  const [documentLinks, setDocumentLinks] = useState<
+    Record<string, FileDownloadUrl>
+  >({});
+  const [documentActionId, setDocumentActionId] = useState<string | null>(null);
+  useEffect(() => {
+    const links = Object.values(documentLinks);
+    if (!links.length) return;
+    const timer = setTimeout(
+      () => {
+        setDocumentLinks((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(
+              ([, link]) => Date.parse(link.expiresAt) > Date.now(),
+            ),
+          ),
+        );
+      },
+      Math.max(
+        0,
+        Math.min(...links.map((link) => Date.parse(link.expiresAt))) -
+          Date.now(),
+      ),
+    );
+    return () => clearTimeout(timer);
+  }, [documentLinks]);
   const [supportAccessForm, setSupportAccessForm] = useState<SupportAccessForm>(
     emptySupportAccessForm,
   );
@@ -535,7 +558,7 @@ export default function SettingsPage() {
     setInviteForm((current) => ({
       ...current,
       branchId: current.branchId || settings.structure?.branches[0]?.id || "",
-      roleId: current.roleId || settings.roles[0]?.id || "",
+      roleId: current.roleId,
       warehouseId:
         current.warehouseId || settings.structure?.warehouses[0]?.id || "",
     }));
@@ -618,6 +641,57 @@ export default function SettingsPage() {
   }, []);
 
   const view = useMemo(() => buildSettingsView(data), [data]);
+  const waitingForDocuments = Boolean(
+    data?.documentRenders.some((render) => render.status === "QUEUED"),
+  );
+  const waitingForEmails = Boolean(
+    data?.emailDispatches.some(
+      (email) => email.status === "QUEUED" || email.status === "SENDING",
+    ),
+  );
+  useEffect(() => {
+    const documents = activePanel === "documents" && waitingForDocuments;
+    const emails = activePanel === "communications" && waitingForEmails;
+    if (!documents && !emails) return;
+    let mounted = true;
+    let pending = false;
+    const timer = setInterval(async () => {
+      if (pending) return;
+      const session = readSession();
+      if (!session) return;
+      pending = true;
+      try {
+        const [renders, dispatches] = await Promise.all([
+          documents ? ordraApi.documentRenders(session.accessToken) : null,
+          emails ? ordraApi.emailDispatches(session.accessToken) : null,
+        ]);
+        if (mounted)
+          setData((current) =>
+            current
+              ? {
+                  ...current,
+                  documentRenders: renders ?? current.documentRenders,
+                  emailDispatches: dispatches ?? current.emailDispatches,
+                }
+              : current,
+          );
+      } catch (error) {
+        if (mounted)
+          setMessage(
+            errorMessage(
+              error,
+              "We couldn’t refresh the progress. Please check your connection and try again.",
+            ),
+          );
+      } finally {
+        pending = false;
+      }
+    }, 5000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, [activePanel, waitingForDocuments, waitingForEmails]);
 
   function requirePermission(permission: string, message: string) {
     if (hasPermission(data?.context.permissions ?? [], permission)) {
@@ -1687,7 +1761,8 @@ export default function SettingsPage() {
     if (
       !(await confirm({
         confirmLabel: "Save policy",
-        description: "This controls how long tenant records are retained.",
+        description:
+          "When automatic cleanup is enabled, records older than this policy may be permanently removed. Financial source records are kept.",
         title: "Save retention policy",
       }))
     ) {
@@ -1982,7 +2057,9 @@ export default function SettingsPage() {
         roleId: current.roleId,
         warehouseId: current.warehouseId,
       }));
-      setMessage("Member invited.");
+      setMessage(
+        "Invitation queued. They’ll receive an email with a link to join your workspace.",
+      );
     } catch (error) {
       setMessage(errorMessage(error, "Member could not be invited."));
     } finally {
@@ -2218,6 +2295,36 @@ export default function SettingsPage() {
     }
   }
 
+  async function prepareDocumentDownload(fileId: string) {
+    const session = readSession();
+    if (
+      !session ||
+      !requirePermission(
+        "files.read",
+        "You need permission to download documents.",
+      )
+    )
+      return;
+    setDocumentActionId(fileId);
+    try {
+      const link = await ordraApi.fileDownloadUrl(session.accessToken, fileId);
+      if (!/^https:\/\//i.test(link.downloadUrl))
+        throw new Error(
+          "The download link is unavailable. Please check file storage.",
+        );
+      setDocumentLinks((current) => ({ ...current, [fileId]: link }));
+    } catch (error) {
+      setMessage(
+        errorMessage(
+          error,
+          "We couldn’t prepare your document download. Please try again.",
+        ),
+      );
+    } finally {
+      setDocumentActionId(null);
+    }
+  }
+
   async function activateMember(membershipId: string) {
     const session = readSession();
 
@@ -2240,9 +2347,27 @@ export default function SettingsPage() {
     setMessage("");
 
     try {
-      await ordraApi.activateIdentityMember(session.accessToken, membershipId);
+      const invited = data?.members.some(
+        (member) =>
+          member.id === membershipId &&
+          (member.status === "INVITED" || Boolean(member.invitationExpiresAt)),
+      );
+      if (invited)
+        await ordraApi.resendMemberInvitation(
+          session.accessToken,
+          membershipId,
+        );
+      else
+        await ordraApi.activateIdentityMember(
+          session.accessToken,
+          membershipId,
+        );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Member activated.");
+      setMessage(
+        invited
+          ? "A new invitation has been queued. The previous link will no longer work."
+          : "Member activated.",
+      );
     } catch (error) {
       setMessage(errorMessage(error, "Member could not be activated."));
     } finally {
@@ -2622,9 +2747,9 @@ export default function SettingsPage() {
                         </p>
                       )}
                       <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">
-                        These choices come from the backend market profile.
-                        Enabling a provider here does not by itself configure
-                        credentials or guarantee checkout is available.
+                        Select the payment providers your workspace can use. A
+                        provider must also be connected before accepting
+                        payments.
                       </p>
                     </fieldset>
                   </div>
@@ -2637,10 +2762,9 @@ export default function SettingsPage() {
                   title="References issued by Ordra"
                 >
                   <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">
-                    Each document type has its own tenant sequence. The backend
-                    assigns a unique reference when the record is created.
-                    Existing references never change; gaps may occur when a
-                    number is skipped to avoid an older reference.
+                    Each document type has its own numbering. Changes apply to
+                    new records only; existing references stay the same. Some
+                    numbers may be skipped to avoid duplicates.
                   </p>
                   <div className="mt-5 grid gap-3">
                     {data.documentSequences.map((item) => {
@@ -2661,7 +2785,7 @@ export default function SettingsPage() {
                               </strong>
                             </span>
                           </div>
-                          <div className="grid grid-cols-[minmax(0,1fr)_110px_150px_auto] items-end gap-3 max-[850px]:grid-cols-2 max-[520px]:grid-cols-1">
+                          <div className="grid grid-cols-3 items-end gap-3 max-[850px]:grid-cols-2 max-[520px]:grid-cols-1">
                             <FormField
                               label="Prefix"
                               value={draft?.prefix ?? item.prefix}
@@ -2958,6 +3082,9 @@ export default function SettingsPage() {
 
               {activePanel === "documents" ? (
                 <DocumentsPanel
+                  prepareDocumentDownload={prepareDocumentDownload}
+                  documentLinks={documentLinks}
+                  documentActionId={documentActionId}
                   archiveDocumentTemplate={archiveDocumentTemplate}
                   documentRenderForm={documentRenderForm}
                   documentTemplateForm={documentTemplateForm}
@@ -3504,7 +3631,8 @@ function AccessPanel({
                     formState !== "idle" ||
                     !view.canManageMembers ||
                     !inviteForm.email.trim() ||
-                    !inviteForm.displayName.trim()
+                    !inviteForm.displayName.trim() ||
+                    (view.canReadRoles && !inviteForm.roleId)
                   }
                   onClick={inviteMember}
                   type="button"
@@ -3542,7 +3670,10 @@ function AccessPanel({
                         roleId: value,
                       }))
                     }
-                    options={view.roleOptions}
+                    options={[
+                      { label: "Choose a role", value: "" },
+                      ...view.roleOptions,
+                    ]}
                     value={inviteForm.roleId}
                   />
                 ) : null}
@@ -3798,7 +3929,8 @@ function AccessPanel({
                     </div>
                     <StatusPill state={member.status} />
                     <div className="flex justify-end gap-2 max-[920px]:justify-start">
-                      {member.status === "DISABLED" ? (
+                      {member.status === "DISABLED" ||
+                      member.status === "INVITED" ? (
                         <button
                           className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
                           disabled={
@@ -3807,7 +3939,9 @@ function AccessPanel({
                           onClick={() => activateMember(member.id)}
                           type="button"
                         >
-                          Activate
+                          {member.status === "INVITED" || member.needsInvitation
+                            ? "Resend invitation"
+                            : "Activate"}
                         </button>
                       ) : (
                         <button
@@ -4355,6 +4489,9 @@ function FinanceSetupPanel({
 }
 
 function DocumentsPanel({
+  prepareDocumentDownload,
+  documentLinks,
+  documentActionId,
   archiveDocumentTemplate,
   documentRenderForm,
   documentTemplateForm,
@@ -4368,6 +4505,9 @@ function DocumentsPanel({
   setDocumentTemplateForm,
   view,
 }: {
+  prepareDocumentDownload: (fileId: string) => void;
+  documentLinks: Record<string, FileDownloadUrl>;
+  documentActionId: string | null;
   archiveDocumentTemplate: (templateId: string) => void;
   documentRenderForm: DocumentRenderForm;
   documentTemplateForm: DocumentTemplateForm;
@@ -4503,8 +4643,8 @@ function DocumentsPanel({
                   Generate document
                 </h3>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Queue a document output for an invoice, order, receipt, or
-                  dispatch.
+                  Choose an existing invoice, order, receipt or dispatch to
+                  generate its document.
                 </p>
               </div>
               <div className="grid gap-3">
@@ -4562,7 +4702,12 @@ function DocumentsPanel({
             formState={formState}
             templates={view.documentTemplateRows}
           />
-          <RenderList renders={view.documentRenderRows} />
+          <RenderList
+            renders={view.documentRenderRows}
+            prepareDocumentDownload={prepareDocumentDownload}
+            documentLinks={documentLinks}
+            documentActionId={documentActionId}
+          />
         </div>
       </div>
     </PanelShell>
@@ -4629,7 +4774,13 @@ function DocumentList({
 
 function RenderList({
   renders,
+  prepareDocumentDownload,
+  documentLinks,
+  documentActionId,
 }: {
+  prepareDocumentDownload: (fileId: string) => void;
+  documentLinks: Record<string, FileDownloadUrl>;
+  documentActionId: string | null;
   renders: ReturnType<typeof buildSettingsView>["documentRenderRows"];
 }) {
   return (
@@ -4652,6 +4803,32 @@ function RenderList({
               <span className="text-[var(--muted)]">
                 {render.fileName ?? "No file yet"} - {render.createdAt}
               </span>
+              {render.errorMessage && (
+                <p role="status" className="text-sm text-[var(--amber)]">
+                  {render.errorMessage}
+                </p>
+              )}
+              {render.fileId &&
+                (documentLinks[render.fileId] ? (
+                  <a
+                    className="ml-3 underline"
+                    href={documentLinks[render.fileId].downloadUrl}
+                    rel="noreferrer"
+                  >
+                    Download PDF
+                  </a>
+                ) : (
+                  <button
+                    className="ml-3 cursor-pointer underline disabled:opacity-50"
+                    type="button"
+                    disabled={documentActionId === render.fileId}
+                    onClick={() => prepareDocumentDownload(render.fileId!)}
+                  >
+                    {documentActionId === render.fileId
+                      ? "Preparing download…"
+                      : "Prepare download"}
+                  </button>
+                ))}
             </div>
           ))}
         </div>
@@ -4905,6 +5082,10 @@ function OperationsPanel({
                       />
                       Legal hold
                     </label>
+                    <p className="m-0 text-sm text-[var(--muted)]">
+                      A legal hold pauses automatic cleanup across this
+                      workspace until all holds are removed.
+                    </p>
                     <button
                       className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                       disabled={
@@ -5515,7 +5696,7 @@ function CommunicationsPanel({
 
             {view.canManageEmailDispatch ? (
               <OperationList
-                empty="Send an email jobs will appear after emails are queued."
+                empty="Emails will appear here after you send a message."
                 rows={view.emailDispatchRows}
                 title="Recent email dispatches"
               />
@@ -5931,7 +6112,7 @@ function buildSettingsView(data: SettingsData | null) {
       },
       {
         danger: (data?.health?.communication.failedEmailDispatchCount ?? 0) > 0,
-        detail: "Send an emailes that need attention",
+        detail: "Emails that could not be sent",
         label: "Emails needing attention",
         value: String(
           data?.health?.communication.failedEmailDispatchCount ?? 0,
@@ -5972,7 +6153,9 @@ function buildSettingsView(data: SettingsData | null) {
         createdAt: formatDateTime(render.createdAt),
         entityId: render.entityId,
         entityType: humanize(render.entityType),
-        fileName: render.file?.filename,
+        fileName: render.file?.fileName,
+        fileId: render.status === "RENDERED" ? render.fileId : null,
+        errorMessage: render.errorMessage,
         id: render.id,
         status: humanize(render.status),
       })),
@@ -6054,7 +6237,7 @@ function buildSettingsView(data: SettingsData | null) {
     emailDispatchRows: (data?.emailDispatches ?? [])
       .slice(0, 5)
       .map((email) => ({
-        detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
+        detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}${email.errorMessage ? ` · ${email.errorMessage}` : ""}`,
         id: email.id,
         meta: humanize(email.status),
         title: email.subject,
@@ -6151,6 +6334,7 @@ function buildSettingsView(data: SettingsData | null) {
       value: member.id,
     })),
     memberRows: (data?.members ?? []).map((member) => ({
+      needsInvitation: Boolean(member.invitationExpiresAt),
       detail: [
         `${member.roles.length} roles`,
         `${member.branchScopes.length} branches`,
@@ -6249,8 +6433,8 @@ function buildSettingsView(data: SettingsData | null) {
     subscription: data?.currentSubscription
       ? {
           period:
-            data.currentSubscription.currentPeriodStart ===
-            data.currentSubscription.currentPeriodEnd
+            formatDateTime(data.currentSubscription.currentPeriodStart) ===
+            formatDateTime(data.currentSubscription.currentPeriodEnd)
               ? "No billing period scheduled"
               : `${formatDateTime(data.currentSubscription.currentPeriodStart)} – ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
           plan: data.currentSubscription.platformPlan.name,

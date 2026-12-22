@@ -27,6 +27,8 @@ async function handle(
     "platform/auth/login",
     "access-requests",
     "access-requests/accept-invitation",
+    "member-invitations/inspect",
+    "member-invitations/accept",
   ].includes(endpoint);
   const token = req.cookies.get(cookie)?.value;
   const writes = !["GET", "HEAD", "OPTIONS"].includes(req.method);

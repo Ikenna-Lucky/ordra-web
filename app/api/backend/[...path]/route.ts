@@ -54,6 +54,13 @@ async function handle(
     if (value) headers.set(name, value);
   }
   if (!publicRoute && token) headers.set("authorization", `Bearer ${token}`);
+  // The backend limits logins per visitor, so it needs their address, not ours.
+  const secret = process.env.GATEWAY_SECRET;
+  const visitorIp = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
+  if (publicRoute && secret && visitorIp) {
+    headers.set("x-ordra-visitor-ip", visitorIp);
+    headers.set("x-ordra-gateway-secret", secret);
+  }
   try {
     const upstream = await fetch(
       `${backendUrl()}/${endpoint}${req.nextUrl.search}`,

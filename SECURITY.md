@@ -12,7 +12,7 @@ The backend remains responsible for permissions, tenant isolation, location rest
 - Set server-only `API_INTERNAL_URL` to the backend API root, for example `http://ordra-api:4000/api` on a trusted private network. It defaults to the existing `NEXT_PUBLIC_API_BASE_URL` setting, then `http://localhost:4000/api` locally.
 - No cookie domain is set; cookies belong to the frontend host.
 - Existing localStorage logins must sign in again after this migration. The login page removes the legacy browser token.
-- Login throttling sees the gateway's backend connection address. Configure deployment-specific trusted ingress and client-IP forwarding before scaling; do not trust arbitrary incoming forwarding headers. Account-based throttling remains active.
+- Set the same `GATEWAY_SECRET` here and in the backend. The gateway then sends each visitor's address, and login limits count each visitor separately. The address comes from `x-forwarded-for`. Vercel overwrites that header, so visitors cannot fake it there. On another host, check that it does the same.
 - Development provisioning now requires `TENANT_PROVISIONING_TOKEN`, just like production. The browser gateway does not expose that endpoint; use platform approval for normal onboarding.
 
 ## Checks

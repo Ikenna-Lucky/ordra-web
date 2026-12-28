@@ -22,7 +22,7 @@ class MockResponse extends Response {
     return new MockResponse(null, { status: 200 });
   }
 }
-function load(file, fetcher) {
+function load(file, fetcher, env = {}) {
   const output = ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -48,6 +48,7 @@ function load(file, fetcher) {
         };
       throw new Error(name);
     },
+    process: { env },
     Headers,
     Response,
     AbortSignal,
@@ -208,4 +209,39 @@ test("logout forwards revocation and clears its cookie", async () => {
   assert.equal(forwarded.url, "http://backend/api/auth/logout");
   assert.equal(forwarded.options.headers.get("authorization"), "Bearer active");
   assert.equal(response.cookies.values.get("ordra_tenant_session").maxAge, 0);
+});
+
+test("gateway sends the visitor's address with the secret on public routes", async () => {
+  let sent;
+  const route = load(
+    "app/api/backend/[...path]/route.ts",
+    async (url, options) => {
+      sent = options.headers;
+      return Response.json({}, { status: 400 });
+    },
+    { GATEWAY_SECRET: "shared-secret" },
+  );
+  const request = req("POST");
+  request.headers.set("x-forwarded-for", "203.0.113.7, 10.0.0.1");
+  request.headers.set("x-ordra-visitor-ip", "198.51.100.1");
+  request.headers.set("x-ordra-gateway-secret", "forged");
+  await route.POST(request, params("auth", "login"));
+  assert.equal(sent.get("x-ordra-visitor-ip"), "203.0.113.7");
+  assert.equal(sent.get("x-ordra-gateway-secret"), "shared-secret");
+});
+test("gateway sends no visitor address when the secret is not set", async () => {
+  let sent;
+  const route = load(
+    "app/api/backend/[...path]/route.ts",
+    async (url, options) => {
+      sent = options.headers;
+      return Response.json({}, { status: 400 });
+    },
+  );
+  const request = req("POST");
+  request.headers.set("x-forwarded-for", "203.0.113.7");
+  request.headers.set("x-ordra-visitor-ip", "198.51.100.1");
+  await route.POST(request, params("auth", "login"));
+  assert.equal(sent.has("x-ordra-visitor-ip"), false);
+  assert.equal(sent.has("x-ordra-gateway-secret"), false);
 });

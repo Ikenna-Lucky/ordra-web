@@ -34,7 +34,7 @@ export function LoginForm() {
       const next = new URLSearchParams(window.location.search).get("next");
       const safeNext =
         next &&
-        /^\/(dashboard|sales|orders|customers|returns|inventory|products|purchases|suppliers|finance|reports|settings)(\/|\?|$)/.test(
+        /^\/(account|dashboard|sales|orders|customers|returns|inventory|products|purchases|suppliers|finance|reports|settings)(\/|\?|$)/.test(
           next,
         ) &&
         !next.includes("\\")

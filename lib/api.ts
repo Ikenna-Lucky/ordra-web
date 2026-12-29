@@ -1952,6 +1952,11 @@ export const ordraApi = {
       method: "POST",
       body: { email },
     }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    apiFetch<{ message: string }>("/auth/change-password", {
+      method: "POST",
+      body,
+    }),
   resetPassword: (body: { token: string; password: string }) =>
     apiFetch<{ message: string }>("/auth/reset-password", {
       method: "POST",

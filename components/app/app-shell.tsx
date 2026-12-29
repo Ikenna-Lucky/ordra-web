@@ -18,6 +18,7 @@ import {
   Settings,
   ShoppingCart,
   Truck,
+  UserRound,
   Warehouse,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -34,6 +35,7 @@ import { clearSession, readSession } from "@/lib/session";
 
 type AppShellProps = {
   active:
+    | "account"
     | "dashboard"
     | "customers"
     | "finance"
@@ -381,6 +383,12 @@ export function AppShell({ active, children }: AppShellProps) {
                     </span>
                     {shellDisplay.roleLabel}
                   </DropdownMenuLabel>
+                  <DropdownMenuItem asChild className={menuItemClass}>
+                    <Link href="/account">
+                      <UserRound aria-hidden="true" />
+                      Your account
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild className={menuItemClass}>
                     <Link href="/settings">
                       <Settings aria-hidden="true" />

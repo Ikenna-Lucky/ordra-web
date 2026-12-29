@@ -466,7 +466,6 @@ export type CreateMasterDataProductRequest = {
   categoryId?: string;
   currencyCode?: string;
   name: string;
-  productType?: string;
   reorderLevel?: number;
   sellingPriceMinor?: number;
   sku: string;

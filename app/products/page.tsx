@@ -60,7 +60,6 @@ type ProductForm = {
   categoryId: string;
   currencyCode: string;
   name: string;
-  productType: "NON_STOCK" | "SERVICE" | "STOCKED";
   reorderLevel: string;
   sellingPrice: string;
   sku: string;
@@ -92,25 +91,12 @@ type PriceListItemForm = {
   unitPrice: string;
 };
 
-type ProductFilter =
-  | "all"
-  | "stocked"
-  | "service"
-  | "missing-price"
-  | "inactive";
+type ProductFilter = "all" | "missing-price" | "inactive";
 
 const productFilters: Array<{ label: string; value: ProductFilter }> = [
   { label: "All", value: "all" },
-  { label: "Stock-tracked", value: "stocked" },
-  { label: "Service", value: "service" },
   { label: "Missing price", value: "missing-price" },
   { label: "Inactive", value: "inactive" },
-];
-
-const productTypeOptions = [
-  { label: "Stock-tracked", value: "STOCKED" },
-  { label: "Service", value: "SERVICE" },
-  { label: "Not stock-tracked", value: "NON_STOCK" },
 ];
 
 export default function ProductsPage() {
@@ -154,7 +140,6 @@ export default function ProductsPage() {
     categoryId: "",
     currencyCode: "",
     name: "",
-    productType: "STOCKED",
     reorderLevel: "0",
     sellingPrice: "",
     sku: "",
@@ -250,7 +235,6 @@ export default function ProductsPage() {
       categoryId: product.category?.id ?? "",
       currencyCode: product.currencyCode,
       name: product.name,
-      productType: product.productType as ProductForm["productType"],
       reorderLevel: String(product.reorderLevel ?? 0),
       sellingPrice:
         product.sellingPriceMinor === null ||
@@ -292,7 +276,6 @@ export default function ProductsPage() {
         currencyCode:
           productForm.currencyCode.trim().toUpperCase() || undefined,
         name: productForm.name.trim(),
-        productType: productForm.productType,
         reorderLevel: Number(productForm.reorderLevel || 0),
         sellingPriceMinor: productForm.sellingPrice
           ? Math.round(Number(productForm.sellingPrice) * 100)
@@ -718,7 +701,7 @@ export default function ProductsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 max-[980px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1 [&>:last-child]:col-span-full">
             <FormField
               label="Product code (SKU)"
               onChange={(value) =>
@@ -732,17 +715,6 @@ export default function ProductsPage() {
                 setProductForm((current) => ({ ...current, name: value }))
               }
               value={productForm.name}
-            />
-            <FormSelect
-              label="Type"
-              onChange={(value) =>
-                setProductForm((current) => ({
-                  ...current,
-                  productType: value as ProductForm["productType"],
-                }))
-              }
-              options={productTypeOptions}
-              value={productForm.productType}
             />
             <FormSelect
               label="Stock unit"
@@ -853,10 +825,7 @@ export default function ProductsPage() {
             >
               {view.productRows.map((product) => (
                 <div className={recordRow} key={product.id}>
-                  <div>
-                    <strong className="block">{product.sku}</strong>
-                    <span className="text-[var(--muted)]">{product.type}</span>
-                  </div>
+                  <strong>{product.sku}</strong>
                   <div>
                     <strong className="block font-semibold">
                       {product.name}
@@ -1312,7 +1281,7 @@ function buildProductsView(
         Icon: Boxes,
         danger: false,
         label: "Stock-tracked products",
-        note: `${data?.usage.masterData.serviceProducts ?? 0} services`,
+        note: "Physical goods only for now",
         value: String(
           data?.usage.masterData.stockedProducts ?? stockedProducts.length,
         ),
@@ -1350,7 +1319,6 @@ function buildProductsView(
       raw: product,
       sku: product.sku,
       state: productState(product, stockStateByProduct),
-      type: humanize(product.productType),
       unit: product.baseUnit?.code ?? "-",
     })),
     priceListMeta: `${data?.priceLists.length ?? 0} lists`,
@@ -1458,7 +1426,6 @@ function filterProducts(
       [
         product.sku,
         product.name,
-        product.productType,
         product.baseUnit?.code,
         product.category?.name,
         stockStateByProduct.get(product.id),
@@ -1468,14 +1435,6 @@ function filterProducts(
 
     if (!hasSearchMatch) {
       return false;
-    }
-
-    if (filter === "stocked") {
-      return product.productType === "STOCKED";
-    }
-
-    if (filter === "service") {
-      return product.productType === "SERVICE";
     }
 
     if (filter === "missing-price") {
@@ -1517,10 +1476,6 @@ function productState(
 ) {
   if (!product.isActive) {
     return "Inactive";
-  }
-
-  if (product.productType === "SERVICE") {
-    return "Service";
   }
 
   return stockStateByProduct.get(product.id) ?? "No stock recorded";
@@ -1716,8 +1671,7 @@ function Notice({ message }: { message: string }) {
 function StatusPill({ state }: { state: string }) {
   const normalized = state.toLowerCase();
   const calm =
-    ["active", "clear", "service"].includes(normalized) ||
-    normalized.includes("live");
+    ["active", "clear"].includes(normalized) || normalized.includes("live");
 
   return (
     <span
@@ -1744,12 +1698,4 @@ function formatQty(value: string | number) {
   return new Intl.NumberFormat("en", {
     maximumFractionDigits: 2,
   }).format(Number(value));
-}
-
-function humanize(value: string) {
-  return value
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }

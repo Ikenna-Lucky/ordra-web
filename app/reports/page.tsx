@@ -569,8 +569,8 @@ function buildReportsView(data: ReportsData | null) {
     salesExceptionCount + purchasingExceptionCount + lowStockCount;
   const readinessScore =
     totalExceptions === 0 && data?.trialBalance.isBalanced ? "Clean" : "Review";
-  const activeReservations = (data?.reservations ?? []).filter(
-    (row) => row.status !== "RELEASED",
+  const activeReservations = (data?.reservations ?? []).filter((row) =>
+    ["ACTIVE", "PARTIALLY_RELEASED"].includes(row.status),
   ).length;
 
   return {

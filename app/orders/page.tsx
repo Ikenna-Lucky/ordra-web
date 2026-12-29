@@ -10,7 +10,7 @@ import {
   PackageCheck,
   Plus,
   ReceiptText,
-  ShieldCheck,
+  Filter,
   Truck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -165,8 +165,8 @@ export default function OrdersPage() {
                   !data
                     ? "text-[var(--muted)]"
                     : danger
-                      ? "text-[var(--amber)]"
-                      : "text-[#15934a]"
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                 }`}
               >
                 {data ? note : "Available when your workspace is connected"}
@@ -182,7 +182,7 @@ export default function OrdersPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Order work queue
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.queueMeta}
             </span>
           </div>
@@ -207,7 +207,7 @@ export default function OrdersPage() {
                     <span
                       className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
                         tone === "warning"
-                          ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                          ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
                           : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
                       }`}
                     >
@@ -251,10 +251,10 @@ export default function OrdersPage() {
               >
                 All work
               </button>
-              <button className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)]">
-                <ShieldCheck size={16} aria-hidden="true" />
-                {view.filterLabel}
-              </button>
+              <span className="inline-flex min-h-10 items-center gap-2 px-2 text-sm font-semibold text-[var(--muted)]">
+                <Filter size={16} aria-hidden="true" />
+                Showing: {view.filterLabel}
+              </span>
             </div>
           </div>
 
@@ -347,7 +347,7 @@ function ActionPanel({
         <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
           {title}
         </h2>
-        <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
           {meta}
         </span>
       </div>
@@ -363,7 +363,7 @@ function ActionPanel({
                 <span
                   className={`inline-flex size-10 items-center justify-center rounded-[13px] ${
                     tone === "warning"
-                      ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                      ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
                       : "bg-[rgb(0_123_95_/_8%)] text-[var(--green)]"
                   }`}
                 >
@@ -416,7 +416,7 @@ function StatusPill({
   const classes = {
     good: "bg-[rgb(0_123_95_/_9%)] text-[var(--green)]",
     neutral: "bg-[rgb(216_255_82_/_26%)] text-[var(--green-dark)]",
-    warning: "bg-[rgb(185_108_0_/_12%)] text-[var(--amber)]",
+    warning: "bg-[rgb(185_108_0_/_12%)] text-[var(--amber-text)]",
   }[state];
 
   return (

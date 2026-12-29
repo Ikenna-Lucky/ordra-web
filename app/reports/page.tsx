@@ -15,6 +15,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { barWidth } from "@/lib/bar-width";
 import {
   InventoryAvailabilityRow,
   InventoryReservation,
@@ -270,7 +271,7 @@ export default function ReportsPage() {
             </h1>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <div className="grid grid-cols-4 gap-3 max-[1360px]:grid-cols-2 max-[620px]:grid-cols-1">
             {view.metrics.map(({ danger, Icon, label, note, value }) => (
               <article
                 className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
@@ -291,7 +292,9 @@ export default function ReportsPage() {
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                    danger
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                   }`}
                 >
                   {data ? note : "Available when your reports are loaded"}
@@ -311,7 +314,7 @@ export default function ReportsPage() {
                 Whether the numbers are safe enough to discuss.
               </p>
             </div>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
               {view.readinessScore}
             </span>
           </div>
@@ -327,7 +330,7 @@ export default function ReportsPage() {
                     {item.detail}
                   </span>
                 </div>
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
                   {item.state}
                 </span>
               </div>
@@ -443,7 +446,7 @@ export default function ReportsPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Report library
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.savedReports.length} active
             </span>
           </div>
@@ -480,7 +483,7 @@ export default function ReportsPage() {
                       Snapshot
                     </button>
                     <button
-                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                       disabled={workflow.blocked || formState !== "idle"}
                       onClick={() => archiveReport(report.id)}
                       type="button"
@@ -517,7 +520,7 @@ export default function ReportsPage() {
           <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
             Exception queue
           </h2>
-          <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
             {view.exceptions.length} items
           </span>
         </div>
@@ -905,19 +908,19 @@ function AgingComparisonPanel({
                 {row.label}
               </span>
               <span className="grid gap-1">
-                <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
+                <span className="my-1 h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
                   <span
                     className="block h-2 rounded-full bg-[var(--green)]"
                     style={{
-                      width: `${Math.max(5, Math.round((row.receivableRaw / max) * 100))}%`,
+                      width: `${barWidth(row.receivableRaw, max)}%`,
                     }}
                   />
                 </span>
-                <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
+                <span className="my-1 h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
                   <span
                     className="block h-2 rounded-full bg-[var(--amber)]"
                     style={{
-                      width: `${Math.max(5, Math.round((row.payableRaw / max) * 100))}%`,
+                      width: `${barWidth(row.payableRaw, max)}%`,
                     }}
                   />
                 </span>
@@ -992,7 +995,7 @@ function EmptyState({ message }: { message: string }) {
 
 function StatusPill({ state }: { state: string }) {
   return (
-    <span className="rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber)]">
+    <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber-text)]">
       {state}
     </span>
   );
@@ -1011,7 +1014,7 @@ function FormField({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       />
@@ -1034,7 +1037,7 @@ function FormSelect({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >

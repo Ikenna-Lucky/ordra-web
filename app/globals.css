@@ -8,15 +8,22 @@
   --paper: #fffaf0;
   --ivory: #fff6df;
   --line: #d9cdb8;
+  --field-border: #8c9287;
   --muted: #5e665a;
   --green: #007b5f;
   --green-dark: #005743;
   --acid: #d8ff52;
   --amber: #b96c00;
+  --amber-text: #8a5000;
   --danger: #a5392d;
+  /* dark areas set this to --acid */
+  --focus-ring: var(--green-dark);
   --page-gutter: clamp(1.5rem, 5vw, 6.5rem);
-  --font-display: "Segoe UI Variable Display", "Aptos Display", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Segoe UI Variable Text", "Aptos", "Segoe UI", system-ui, sans-serif;
+  --font-display:
+    "Segoe UI Variable Display", "Aptos Display", "Segoe UI", system-ui,
+    sans-serif;
+  --font-body:
+    "Segoe UI Variable Text", "Aptos", "Segoe UI", system-ui, sans-serif;
 }
 
 @theme inline {
@@ -49,8 +56,15 @@
 
   a:focus-visible,
   button:focus-visible {
-    outline: 3px solid var(--acid);
+    outline: 3px solid var(--focus-ring);
     outline-offset: 4px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
   }
 
   button {

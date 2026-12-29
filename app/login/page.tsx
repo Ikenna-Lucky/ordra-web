@@ -15,7 +15,7 @@ export const metadata = {
 
 export default function LoginPage() {
   return (
-    <main className="grid min-h-screen bg-[var(--deep)] text-[var(--ivory)] lg:grid-cols-[minmax(0,0.78fr)_minmax(440px,0.56fr)]">
+    <main className="[--focus-ring:var(--acid)] grid min-h-screen bg-[var(--deep)] text-[var(--ivory)] lg:grid-cols-[minmax(0,0.78fr)_minmax(440px,0.56fr)]">
       <section className="relative isolate flex min-h-[52vh] flex-col justify-between overflow-hidden px-[clamp(1.5rem,5vw,6rem)] py-8 max-lg:min-h-0 max-[560px]:py-6 lg:min-h-screen">
         <Image
           src="/landing/ordra-workspace-dashboard.png"
@@ -64,7 +64,7 @@ export default function LoginPage() {
         </div>
       </section>
 
-      <section className="flex items-center bg-[var(--ivory)] px-[clamp(1.5rem,5vw,5rem)] py-12 text-[var(--ink)] max-[560px]:py-8">
+      <section className="flex items-center [--focus-ring:var(--green-dark)] bg-[var(--ivory)] px-[clamp(1.5rem,5vw,5rem)] py-12 text-[var(--ink)] max-[560px]:py-8">
         <div className="w-full max-w-[520px]">
           <div className="mb-8 inline-flex size-13 items-center justify-center rounded-3xl border border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_8%)] text-[var(--green)] max-[560px]:hidden">
             <LockKeyhole size={25} aria-hidden="true" />

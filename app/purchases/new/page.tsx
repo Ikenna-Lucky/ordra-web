@@ -61,7 +61,7 @@ type FormData = {
 };
 
 const inputClasses =
-  "min-h-11 w-full rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)] focus:ring-2 focus:ring-[rgb(0_123_95_/_10%)]";
+  "min-h-11 w-full rounded-md border border-[var(--field-border)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]";
 const today = new Date().toISOString().slice(0, 10);
 
 export default function NewPurchaseOrderPage() {

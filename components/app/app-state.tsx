@@ -22,7 +22,7 @@ type AppEmptyStateProps = {
 };
 
 const amberNotice =
-  "border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_9%)] text-[var(--amber)]";
+  "border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_9%)] text-[var(--amber-text)]";
 
 const noticeStyles = {
   success: {

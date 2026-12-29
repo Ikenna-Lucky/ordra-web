@@ -553,8 +553,8 @@ export default function ReturnsPage() {
                   !data
                     ? "text-[var(--muted)]"
                     : danger
-                      ? "text-[var(--amber)]"
-                      : "text-[#15934a]"
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                 }`}
               >
                 {data ? note : "Available when your workspace is connected"}
@@ -641,7 +641,7 @@ export default function ReturnsPage() {
                 Restock items that can be sold again. Write off items that
                 cannot be sold, such as damaged goods.
               </p>
-              <div className="grid grid-cols-[minmax(0,1fr)_0.5fr_0.5fr] gap-3 max-[860px]:grid-cols-1">
+              <div className="grid grid-cols-[minmax(0,1fr)_0.5fr_0.5fr] items-end gap-3 max-[860px]:grid-cols-1">
                 <FormSelect
                   label="Returned product"
                   onChange={(value) =>
@@ -1045,7 +1045,7 @@ function FormField({
     <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         min={type === "number" ? 0 : undefined}
         onChange={(event) => onChange(event.target.value)}
         step={type === "number" ? "0.01" : undefined}
@@ -1071,7 +1071,7 @@ function FormSelect({
     <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >

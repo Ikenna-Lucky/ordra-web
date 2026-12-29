@@ -17,7 +17,7 @@ The backend remains responsible for permissions, tenant isolation, location rest
 
 ## Checks
 
-Frontend: `node --test scripts/security.test.cjs scripts/feedback.test.cjs`, `npm run typecheck`, `npm run lint`.
+Frontend: `node --test scripts/security.test.cjs scripts/feedback.test.cjs scripts/bar-width.test.cjs`, `npm run typecheck`, `npm run lint`.
 Backend access guards and provisioning: `npm test -- --runInBand --testPathPatterns="route-policy.guard.spec|access.guard.spec|auth.guard.spec|platform-role.guard.spec|tenants.provisioning.spec"`.
 
 The automated checks cover gateway origin checks, token handling, realm separation, denied anonymous routes and unavailable verification. Database-backed cross-tenant regression tests require a configured test database; do not run them against real tenant data.

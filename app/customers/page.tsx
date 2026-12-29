@@ -20,6 +20,12 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
+  RecordList,
+  recordActions,
+  recordRow,
+} from "@/components/app/record-list";
+import { barWidth } from "@/lib/bar-width";
+import {
   MasterDataCustomer,
   SalesInvoice,
   SalesOrder,
@@ -346,8 +352,8 @@ export default function CustomersPage() {
                     !data
                       ? "text-[var(--muted)]"
                       : danger
-                        ? "text-[var(--amber)]"
-                        : "text-[#15934a]"
+                        ? "text-[var(--amber-text)]"
+                        : "text-[var(--green-dark)]"
                   }`}
                 >
                   {data ? note : "Available when your workspace is connected"}
@@ -362,7 +368,7 @@ export default function CustomersPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Customer details check
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.qualityScore}
             </span>
           </div>
@@ -526,7 +532,7 @@ export default function CustomersPage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
+      <section className="grid grid-cols-[minmax(0,1fr)_330px] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
@@ -543,7 +549,7 @@ export default function CustomersPage() {
           </div>
 
           <div className="mb-4 grid gap-3">
-            <label className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-2 rounded-[12px] border border-[rgb(16_20_15_/_9%)] bg-[#fffdf7] px-3 py-2 text-sm text-[var(--muted)]">
+            <label className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-2 rounded-[12px] border border-[var(--field-border)] bg-[#fffdf7] px-3 py-2 text-sm text-[var(--muted)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]">
               <Search size={16} aria-hidden="true" />
               <input
                 className="min-w-0 bg-transparent text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
@@ -572,12 +578,11 @@ export default function CustomersPage() {
           </div>
 
           {view.customerRows.length > 0 ? (
-            <div className="grid gap-2">
+            <RecordList
+              headings={["Customer", "Contact", "Terms", "Balance", "Status"]}
+            >
               {view.customerRows.map((customer) => (
-                <div
-                  className="grid grid-cols-[minmax(170px,0.9fr)_minmax(0,1fr)_100px_110px_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[1120px]:grid-cols-2 max-[560px]:grid-cols-1"
-                  key={customer.id}
-                >
+                <div className={recordRow} key={customer.id}>
                   <div>
                     <strong className="block">{customer.name}</strong>
                     <span className="text-[var(--muted)]">{customer.code}</span>
@@ -591,9 +596,11 @@ export default function CustomersPage() {
                     </span>
                   </div>
                   <span className="font-semibold">{customer.terms}</span>
-                  <span className="font-semibold">{customer.open}</span>
+                  <span className="font-semibold tabular-nums @min-[660px]:text-right">
+                    {customer.open}
+                  </span>
                   <StatusPill state={customer.state} />
-                  <div className="flex justify-end gap-2 max-[1120px]:justify-start">
+                  <div className={recordActions}>
                     <button
                       className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)]"
                       onClick={() => startEditCustomer(customer.raw)}
@@ -604,7 +611,7 @@ export default function CustomersPage() {
                     </button>
                     {customer.raw.isActive ? (
                       <button
-                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-60"
                         disabled={workflow.blocked || formState !== "idle"}
                         onClick={() => deactivateCustomer(customer.id)}
                         type="button"
@@ -615,7 +622,7 @@ export default function CustomersPage() {
                   </div>
                 </div>
               ))}
-            </div>
+            </RecordList>
           ) : (
             <AppEmptyState
               title={data ? "No records yet" : "Not available yet"}
@@ -639,7 +646,7 @@ export default function CustomersPage() {
                 60 or 90 days.
               </p>
             </div>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
               {view.totalReceivable}
             </span>
           </div>
@@ -733,7 +740,7 @@ function buildCustomersView(
     ].map((bar) => ({
       label: bar.label,
       value: formatMoney(bar.value, currency),
-      weight: Math.max(6, Math.round((bar.value / maxAge) * 100)),
+      weight: barWidth(bar.value, maxAge),
     })),
     customerRows: filteredCustomers.slice(0, 20).map((customer) => {
       const open = exposureByCustomerId.get(customer.id);
@@ -930,7 +937,7 @@ function FormField({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         min={type === "number" ? 0 : undefined}
         onChange={(event) => onChange(event.target.value)}
         type={type}
@@ -960,7 +967,7 @@ function WorkPanel({
         <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
           {title}
         </h2>
-        <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
           {rows.length} items
         </span>
       </div>
@@ -1039,10 +1046,10 @@ function StatusPill({ state }: { state: string }) {
 
   return (
     <span
-      className={`rounded-full px-3 py-1 text-xs font-bold ${
+      className={`justify-self-start whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${
         calm
           ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
-          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
       }`}
     >
       {state}

@@ -11,17 +11,24 @@ import {
   CreditCard,
   Globe2,
   Home,
+  LogOut,
   Menu,
   X,
   Package,
   Settings,
   ShoppingCart,
   Truck,
-  UserRound,
   Warehouse,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { OrdraLogo } from "@/components/brand/ordra-logo";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ApiError, CurrentUserContext, ordraApi, apiFetch } from "@/lib/api";
 import { clearSession, readSession } from "@/lib/session";
 
@@ -41,6 +48,9 @@ type AppShellProps = {
     | "suppliers";
   children: React.ReactNode;
 };
+
+const menuItemClass =
+  "mt-1 min-h-11 cursor-pointer font-medium no-underline focus:bg-[rgb(0_123_95_/_9%)] focus:text-[var(--green-dark)]";
 
 type NavItem = { label: string; href: string; permission?: string };
 const navGroups: Array<{ label: string; icon: LucideIcon; items: NavItem[] }> =
@@ -185,12 +195,26 @@ export function AppShell({ active, children }: AppShellProps) {
 
   const shellDisplay = useMemo(() => workspaceDisplay(workspace), [workspace]);
 
+  async function signOut() {
+    setSigningOut(true);
+    setLogoutError("");
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+      clearSession();
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setLogoutError("We couldn’t confirm sign-out. Please try again.");
+      setSigningOut(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-[#fbf7ed] text-[var(--ink)]">
       <div className="grid min-h-screen grid-cols-[250px_minmax(0,1fr)] max-[980px]:grid-cols-1">
         <aside
           id="workspace-sidebar"
-          className={`sticky top-0 flex h-screen flex-col bg-[linear-gradient(180deg,#071d15_0%,#0d2a20_58%,#071712_100%)] px-7 py-7 text-[var(--ivory)] max-[980px]:fixed max-[980px]:inset-y-0 max-[980px]:left-0 max-[980px]:z-50 max-[980px]:w-[280px] ${mobileNavigation ? "max-[980px]:flex" : "max-[980px]:hidden"}`}
+          className={`sticky top-0 flex h-screen flex-col [--focus-ring:var(--acid)] bg-[linear-gradient(180deg,#071d15_0%,#0d2a20_58%,#071712_100%)] px-7 py-7 text-[var(--ivory)] max-[980px]:fixed max-[980px]:inset-y-0 max-[980px]:left-0 max-[980px]:z-50 max-[980px]:w-[280px] ${mobileNavigation ? "max-[980px]:flex" : "max-[980px]:hidden"}`}
         >
           <button
             type="button"
@@ -301,7 +325,7 @@ export function AppShell({ active, children }: AppShellProps) {
         </aside>
 
         <section className="min-w-0 bg-[#fbf7ed]">
-          <header className="sticky top-0 z-30 grid min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-[rgb(16_20_15_/_8%)] bg-[rgb(251_247_237_/_94%)] px-7 backdrop-blur-xl max-[760px]:grid-cols-1 max-[760px]:items-start max-[760px]:py-4">
+          <header className="sticky top-0 z-30 grid min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-[rgb(16_20_15_/_8%)] bg-[rgb(251_247_237_/_94%)] px-7 backdrop-blur-xl max-[760px]:grid-cols-1 max-[760px]:items-start max-[760px]:gap-1 max-[760px]:px-4 max-[760px]:py-2">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -314,54 +338,64 @@ export function AppShell({ active, children }: AppShellProps) {
                 <Menu size={22} />
               </button>
 
-              <button className="inline-flex min-h-11 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] px-4 text-sm font-semibold text-[var(--ink)] shadow-[0_8px_24px_rgb(37_32_20_/_4%)]">
-                <Building2 size={17} aria-hidden="true" />
-                {shellDisplay.tenantName}
-                <ChevronDown size={15} aria-hidden="true" />
-              </button>
+              <span className="inline-flex min-h-11 min-w-0 items-center gap-2 text-sm font-semibold">
+                <Building2 size={17} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">{shellDisplay.tenantName}</span>
+              </span>
             </div>
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-4 text-sm font-semibold text-[var(--ink)]">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-4 text-sm font-semibold text-[var(--ink)] max-[760px]:justify-start max-[480px]:justify-between max-[480px]:gap-2">
               <span className="inline-flex min-h-10 items-center gap-2">
                 <Globe2 size={16} aria-hidden="true" />
                 {shellDisplay.marketLabel}
-                <ChevronDown size={14} aria-hidden="true" />
               </span>
-              <span className="h-7 w-px bg-[rgb(16_20_15_/_9%)]" />
+              <span className="h-7 w-px bg-[rgb(16_20_15_/_9%)] max-[480px]:hidden" />
               <span className="inline-flex min-h-10 items-center gap-2">
                 <Warehouse size={16} aria-hidden="true" />
                 {shellDisplay.locationLabel}
-                <ChevronDown size={14} aria-hidden="true" />
               </span>
-              <span className="h-7 w-px bg-[rgb(16_20_15_/_9%)]" />
-              <button className="inline-flex min-h-11 items-center gap-3 rounded-full border-0 bg-transparent p-0 text-sm font-semibold text-[var(--ink)]">
-                <UserRound size={17} aria-hidden="true" />
-                {shellDisplay.roleLabel}
-                <ChevronDown size={14} aria-hidden="true" />
-                <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--green-dark)] text-xs text-white">
-                  {shellDisplay.avatarInitial}
-                </span>
-              </button>
-              <button
-                className="rounded-full border border-[#dce3d9] px-4 py-2 text-sm"
-                disabled={signingOut}
-                onClick={async () => {
-                  setSigningOut(true);
-                  setLogoutError("");
-                  try {
-                    await apiFetch("/auth/logout", { method: "POST" });
-                    clearSession();
-                    router.replace("/login");
-                    router.refresh();
-                  } catch {
-                    setLogoutError(
-                      "We couldn’t confirm sign-out. Please try again.",
-                    );
-                    setSigningOut(false);
-                  }
-                }}
-              >
-                {signingOut ? "Signing out…" : "Sign out"}
-              </button>
+              <span className="h-7 w-px bg-[rgb(16_20_15_/_9%)] max-[480px]:hidden" />
+              {/* modal={false} keeps the page scrollbar, so nothing jumps */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full pr-1"
+                  disabled={signingOut}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--green-dark)] text-xs text-white"
+                  >
+                    {shellDisplay.avatarInitial}
+                  </span>
+                  <span className="max-w-[180px] truncate max-[480px]:sr-only">
+                    {signingOut ? "Signing out…" : shellDisplay.userName}
+                  </span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="w-56 rounded-[10px] border-[var(--line)] bg-[#fffdf7] text-[var(--ink)]"
+                >
+                  <DropdownMenuLabel className="border-b border-[rgb(16_20_15_/_9%)] pb-2">
+                    <span className="block text-xs font-medium text-[var(--muted)]">
+                      Your role
+                    </span>
+                    {shellDisplay.roleLabel}
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem asChild className={menuItemClass}>
+                    <Link href="/settings">
+                      <Settings aria-hidden="true" />
+                      Settings
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className={menuItemClass}
+                    onSelect={() => void signOut()}
+                  >
+                    <LogOut aria-hidden="true" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </header>
 
@@ -371,13 +405,13 @@ export function AppShell({ active, children }: AppShellProps) {
             </p>
           )}
           {authState === "signed-out" ? (
-            <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
+            <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber-text)] max-[760px]:px-4">
               Sign in to see your workspace and pick up where you left off.
             </div>
           ) : null}
 
           {authState === "error" ? (
-            <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber)] max-[760px]:px-4">
+            <div className="border-b border-[rgb(185_108_0_/_16%)] bg-[rgb(185_108_0_/_8%)] px-7 py-3 text-sm font-semibold text-[var(--amber-text)] max-[760px]:px-4">
               We couldn’t connect to your workspace. Please refresh to try
               again.
             </div>
@@ -409,11 +443,11 @@ function workspaceDisplay(context: CurrentUserContext | null) {
     roles.find((role) => role.name.toLowerCase().includes("owner"))?.name ??
     roles[0]?.name ??
     "Role";
-  const displayName =
-    context?.user.displayName ?? context?.user.email ?? tenantName;
+  const userName =
+    context?.user.displayName || context?.user.email || "Account";
 
   return {
-    avatarInitial: displayName.trim().charAt(0).toUpperCase() || "A",
+    avatarInitial: userName.trim().charAt(0).toUpperCase(),
     locationLabel:
       scopedLocations === 1
         ? "1 location"
@@ -423,5 +457,6 @@ function workspaceDisplay(context: CurrentUserContext | null) {
     marketLabel: `${market} - ${currency}`,
     roleLabel,
     tenantName,
+    userName,
   };
 }

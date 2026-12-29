@@ -267,7 +267,7 @@
   .mobileNavigation select {
     width: 100%;
     min-height: 48px;
-    border: 1px solid #dce1d5;
+    border: 1px solid var(--field-border);
     background: #fffdf7;
     color: var(--ink);
     border-radius: 10px;

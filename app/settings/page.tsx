@@ -3095,7 +3095,7 @@ export default function SettingsPage() {
                               </button>
                               {row.state === "Active" ? (
                                 <button
-                                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                                   disabled={
                                     workflow.blocked ||
                                     formState !== "idle" ||
@@ -3961,7 +3961,7 @@ function AccessPanel({
                               {role.name}
                               {!member.isCurrent || member.roles.length > 1 ? (
                                 <button
-                                  className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                                  className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber-text)]"
                                   disabled={
                                     formState !== "idle" ||
                                     !view.canManageMembers
@@ -3978,7 +3978,7 @@ function AccessPanel({
                             </span>
                           ))
                         ) : (
-                          <span className="text-xs font-semibold text-[var(--amber)]">
+                          <span className="text-xs font-semibold text-[var(--amber-text)]">
                             No role assigned
                           </span>
                         )}
@@ -4002,7 +4002,7 @@ function AccessPanel({
                         </button>
                       ) : (
                         <button
-                          className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
+                          className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-60"
                           disabled={
                             formState !== "idle" ||
                             !view.canManageMembers ||
@@ -4052,7 +4052,7 @@ function AccessPanel({
                             {permissionLabel(permission)}
                             {view.canManageRoles ? (
                               <button
-                                className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                                className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber-text)]"
                                 disabled={
                                   formState !== "idle" || !view.canManageRoles
                                 }
@@ -4068,7 +4068,7 @@ function AccessPanel({
                           </span>
                         ))
                       ) : (
-                        <span className="text-xs font-semibold text-[var(--amber)]">
+                        <span className="text-xs font-semibold text-[var(--amber-text)]">
                           No permissions granted
                         </span>
                       )}
@@ -4099,7 +4099,7 @@ function AccessPanel({
               <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
                 Permission map
               </h3>
-              <span className="rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] px-3 py-1 text-xs font-bold text-[var(--muted)]">
+              <span className="shrink-0 whitespace-nowrap rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] px-3 py-1 text-xs font-bold text-[var(--muted)]">
                 {view.permissionCount} permissions
               </span>
             </div>
@@ -4192,7 +4192,7 @@ function FinanceSetupPanel({
                     </span>
                   </div>
                   <span
-                    className={`shrink-0 text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber)]"}`}
+                    className={`shrink-0 text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber-text)]"}`}
                   >
                     {account.status === "READY"
                       ? "Ready"
@@ -4203,7 +4203,7 @@ function FinanceSetupPanel({
                   <label className="grid min-w-[180px] flex-1 gap-1 text-xs font-semibold text-[var(--muted)]">
                     Posting account
                     <select
-                      className="min-h-10 w-full rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]"
+                      className="min-h-10 w-full rounded-[10px] border border-[var(--field-border)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]"
                       disabled={
                         !view.canManageFinancePosting || formState !== "idle"
                       }
@@ -4811,7 +4811,7 @@ function DocumentList({
                   Edit
                 </button>
                 <button
-                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                   disabled={formState !== "idle" || !canManageDocuments}
                   onClick={() => archiveDocumentTemplate(template.id)}
                   type="button"
@@ -4861,7 +4861,7 @@ function RenderList({
                 {render.fileName ?? "No file yet"} - {render.createdAt}
               </span>
               {render.errorMessage && (
-                <p role="status" className="text-sm text-[var(--amber)]">
+                <p role="status" className="text-sm text-[var(--amber-text)]">
                   {render.errorMessage}
                 </p>
               )}
@@ -5017,7 +5017,7 @@ function OperationsPanel({
                         Expires at
                       </span>
                       <input
-                        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+                        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
                         onChange={(event) =>
                           setSupportAccessForm((current) => ({
                             ...current,
@@ -5292,7 +5292,7 @@ function ExportJobList({
                   </p>
                 ) : null}
                 {status === "FAILED" ? (
-                  <p className="mt-3 mb-0 text-sm text-[#9a5900]">
+                  <p className="mt-3 mb-0 text-sm text-[var(--amber-text)]">
                     {job.job?.errorMessage ||
                       "The export could not be completed. An administrator may request a new job after the cause is resolved."}
                   </p>
@@ -5304,7 +5304,7 @@ function ExportJobList({
                   </p>
                 ) : null}
                 {status === "COMPLETED" && !downloadable ? (
-                  <p className="mt-3 mb-0 text-sm text-[#9a5900]">
+                  <p className="mt-3 mb-0 text-sm text-[var(--amber-text)]">
                     This job has no persisted file available for download. A
                     completed status alone does not mean tenant data was
                     exported.
@@ -5477,7 +5477,7 @@ function SupportGrantList({
                 <StatusPill state={row.meta} />
                 {row.status === "ACTIVE" ? (
                   <button
-                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                     disabled={formState !== "idle" || !canManageSupportAccess}
                     onClick={() => revokeSupportAccessGrant(row.id)}
                     type="button"
@@ -5809,7 +5809,7 @@ function BillingPanel({
                   Invoices for your Ordra subscription.
                 </p>
               </div>
-              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
                 {view.billingInvoiceRows.length} invoices
               </span>
             </div>
@@ -5959,7 +5959,7 @@ function SettingRow({
           tone === "calm"
             ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
             : tone === "warn"
-              ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+              ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
               : "border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] text-[var(--muted)]"
         }`}
       >
@@ -6930,7 +6930,7 @@ function FormField({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       />
@@ -6953,7 +6953,7 @@ function FormSelect({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -7031,7 +7031,7 @@ function HealthPanel({
             <span
               className={`rounded-full px-3 py-1 text-xs font-bold ${
                 row.danger
-                  ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                  ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
                   : "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
               }`}
             >
@@ -7068,7 +7068,7 @@ function StatusPill({ state }: { state: string }) {
       className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${
         calm
           ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
-          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
       }`}
     >
       {state}

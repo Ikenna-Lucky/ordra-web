@@ -404,7 +404,7 @@ export default function PurchaseOrderDetailPage() {
                   maxLength={80}
                   value={receiptReference}
                   onChange={(event) => setReceiptReference(event.target.value)}
-                  className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3"
+                  className="min-h-11 rounded-md border border-[var(--field-border)] bg-white p-3"
                 />
               </label>
               {view.receiveLines.map((line) => {
@@ -431,7 +431,7 @@ export default function PurchaseOrderDetailPage() {
                           [line.purchaseOrderLineId]: event.target.value,
                         }))
                       }
-                      className="min-h-11 rounded-md border border-[var(--line)] bg-white p-3"
+                      className="min-h-11 rounded-md border border-[var(--field-border)] bg-white p-3"
                     />
                   </label>
                 );
@@ -442,7 +442,7 @@ export default function PurchaseOrderDetailPage() {
                   maxLength={500}
                   value={receiptNote}
                   onChange={(event) => setReceiptNote(event.target.value)}
-                  className="rounded-md border border-[var(--line)] bg-white p-3"
+                  className="rounded-md border border-[var(--field-border)] bg-white p-3"
                 />
               </label>
               <div className="flex flex-wrap gap-3">
@@ -603,7 +603,7 @@ function ActionButton({
     <button
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold shadow-[0_14px_35px_rgb(0_87_67_/_16%)] disabled:cursor-not-allowed disabled:opacity-55 ${
         tone === "warning"
-          ? "border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          ? "border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
           : tone === "secondary"
             ? "border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] text-[var(--green-dark)]"
             : "bg-[var(--green-dark)] text-white"

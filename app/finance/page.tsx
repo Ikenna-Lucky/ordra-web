@@ -20,6 +20,7 @@ import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
+import { barWidth } from "@/lib/bar-width";
 import {
   AccountingPeriod,
   ApiError,
@@ -962,7 +963,9 @@ export default function FinancePage() {
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                    danger
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                   }`}
                 >
                   {data ? note : "Available when your finances are loaded"}
@@ -1200,7 +1203,7 @@ export default function FinancePage() {
                         ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
                         : step.severity === "blocked"
                           ? "bg-[rgb(120_37_16_/_10%)] text-[#8d2d11]"
-                          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
                     }`}
                   >
                     {step.severity === "clear" ? (
@@ -1257,7 +1260,7 @@ export default function FinancePage() {
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
                 Invoices, bills and payments to review
               </h2>
-              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
                 {view.queue.length} items
               </span>
             </div>
@@ -1696,7 +1699,7 @@ export default function FinancePage() {
                                         {humanize(match.matchedEntityType)}
                                       </span>
                                       <button
-                                        className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                                        className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                                         disabled={
                                           workflow.blocked ||
                                           formState !== "idle" ||
@@ -2199,7 +2202,7 @@ function ActivityPanel({
                 className={`inline-flex size-8 items-center justify-center rounded-full ${
                   row.tone === "in"
                     ? "bg-[rgb(0_123_95_/_9%)] text-[var(--green-dark)]"
-                    : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                    : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
                 }`}
               >
                 {row.tone === "in" ? (
@@ -2277,20 +2280,20 @@ function FormField({
   value: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 content-start gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
-      {financeFieldHelp[label] && (
-        <span className="text-xs leading-relaxed text-[var(--muted)]">
-          {financeFieldHelp[label]}
-        </span>
-      )}
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         step={type === "number" ? "0.01" : undefined}
         type={type}
         value={value}
       />
+      {financeFieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {financeFieldHelp[label]}
+        </span>
+      )}
     </label>
   );
 }
@@ -2307,15 +2310,10 @@ function FormSelect({
   value: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 content-start gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
-      {financeFieldHelp[label] && (
-        <span className="text-xs leading-relaxed text-[var(--muted)]">
-          {financeFieldHelp[label]}
-        </span>
-      )}
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -2325,6 +2323,11 @@ function FormSelect({
           </option>
         ))}
       </select>
+      {financeFieldHelp[label] && (
+        <span className="text-xs leading-relaxed text-[var(--muted)]">
+          {financeFieldHelp[label]}
+        </span>
+      )}
     </label>
   );
 }
@@ -2348,7 +2351,7 @@ function StatusPill({ state }: { state: string }) {
       className={`rounded-full px-3 py-1 text-xs font-bold ${
         calm
           ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
-          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
       }`}
     >
       {state}
@@ -2366,7 +2369,7 @@ function RiskPill({
   const styles = {
     blocked: "bg-[rgb(120_37_16_/_10%)] text-[#8d2d11]",
     clear: "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]",
-    review: "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]",
+    review: "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]",
   };
 
   return (
@@ -2456,7 +2459,7 @@ function agingBuckets(
   return values.map((item) => ({
     label: item.label,
     value: formatMoney(item.value, currency),
-    weight: Math.max(6, Math.round((item.value / max) * 100)),
+    weight: barWidth(item.value, max),
   }));
 }
 

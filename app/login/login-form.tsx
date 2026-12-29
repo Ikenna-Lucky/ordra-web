@@ -8,7 +8,7 @@ import { ApiError, ordraApi } from "@/lib/api";
 import { saveSession, clearSession } from "@/lib/session";
 
 const fieldClass =
-  "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-white px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
+  "min-h-12 w-full rounded-full border border-[var(--field-border)] bg-white px-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]";
 
 export function LoginForm() {
   useEffect(() => {
@@ -61,7 +61,7 @@ export function LoginForm() {
           </span>
           <div className="relative">
             <Building2
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -82,7 +82,7 @@ export function LoginForm() {
           </span>
           <div className="relative">
             <Mail
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -102,7 +102,7 @@ export function LoginForm() {
           </span>
           <div className="relative">
             <KeyRound
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -121,7 +121,7 @@ export function LoginForm() {
 
         {error ? (
           <p
-            className="m-0 rounded-2xl border border-[rgb(185_108_0_/_22%)] bg-[rgb(185_108_0_/_8%)] p-3 text-sm leading-[1.5] text-[var(--amber)]"
+            className="m-0 rounded-2xl border border-[rgb(185_108_0_/_22%)] bg-[rgb(185_108_0_/_8%)] p-3 text-sm leading-[1.5] text-[var(--amber-text)]"
             role="alert"
           >
             {error}

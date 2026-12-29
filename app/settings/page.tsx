@@ -4940,48 +4940,67 @@ function OperationsPanel({
   return (
     <PanelShell kicker={view.operationsMeta} title="Data & support">
       <div className="grid gap-4">
-        {view.canManageDataExport || view.canManageSupportAccess ? (
+        {view.canManageDataExport ||
+        view.canReadExports ||
+        view.canManageSupportAccess ? (
           <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-            {view.canManageDataExport ? (
+            {view.canManageDataExport || view.canReadExports ? (
               <details className={s.editor}>
                 <summary>
                   Export business records<span aria-hidden="true">＋</span>
                 </summary>
-                <div className={s.editorBody}>
-                  <div className="mb-4">
-                    <h3 className="m-0 text-base font-semibold">
-                      Export business records
-                    </h3>
-                    <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                      Download business records as JSON. Stored file contents,
-                      user access settings and a restore process are excluded;
-                      this is not a database backup.
-                    </p>
-                  </div>
-                  <div className="grid gap-3">
-                    <FormField
-                      label="Reason"
-                      onChange={(value) =>
-                        setTenantExportForm((current) => ({
-                          ...current,
-                          reason: value,
-                        }))
-                      }
-                      value={tenantExportForm.reason}
+                <div className={`${s.editorBody} grid gap-5`}>
+                  {view.canManageDataExport ? (
+                    <div>
+                      <div className="mb-4">
+                        <h3 className="m-0 text-base font-semibold">
+                          Export business records
+                        </h3>
+                        <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                          Download business records as JSON. Stored file
+                          contents, user access settings and a restore process
+                          are excluded; this is not a database backup.
+                        </p>
+                      </div>
+                      <div className="grid gap-3">
+                        <FormField
+                          label="Reason"
+                          onChange={(value) =>
+                            setTenantExportForm((current) => ({
+                              ...current,
+                              reason: value,
+                            }))
+                          }
+                          value={tenantExportForm.reason}
+                        />
+                        <button
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            formState !== "idle" || !view.canManageDataExport
+                          }
+                          onClick={requestTenantExport}
+                          type="button"
+                        >
+                          {formState === "requesting-tenant-export"
+                            ? "Queueing"
+                            : "Queue export"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {view.canReadExports ? (
+                    <ExportJobList
+                      canReadFiles={view.canReadFiles}
+                      canRequestTenantExport={view.canManageDataExport}
+                      exportActionId={exportActionId}
+                      exportJobs={exportJobs}
+                      exportJobsPage={exportJobsPage}
+                      exportLinks={exportLinks}
+                      prepareExportDownload={prepareExportDownload}
+                      refreshExportJobs={refreshExportJobs}
+                      requestExportAgain={requestExportAgain}
                     />
-                    <button
-                      className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={
-                        formState !== "idle" || !view.canManageDataExport
-                      }
-                      onClick={requestTenantExport}
-                      type="button"
-                    >
-                      {formState === "requesting-tenant-export"
-                        ? "Queueing"
-                        : "Queue export"}
-                    </button>
-                  </div>
+                  ) : null}
                 </div>
               </details>
             ) : null}
@@ -4991,206 +5010,185 @@ function OperationsPanel({
                 <summary>
                   Temporary support access<span aria-hidden="true">＋</span>
                 </summary>
-                <div className={s.editorBody}>
-                  <div className="mb-4">
-                    <h3 className="m-0 text-base font-semibold">
-                      Support access
-                    </h3>
-                    <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                      Allow an Ordra support operator to view your workspace
-                      until the time you choose.
-                    </p>
-                  </div>
-                  <div className="grid gap-3">
-                    <FormField
-                      label="Support email"
-                      onChange={(value) =>
-                        setSupportAccessForm((current) => ({
-                          ...current,
-                          supportOperatorEmail: value,
-                        }))
-                      }
-                      value={supportAccessForm.supportOperatorEmail}
-                    />
-                    <label className="grid gap-1 text-sm">
-                      <span className="font-semibold text-[var(--muted)]">
-                        Expires at
-                      </span>
-                      <input
-                        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
-                        onChange={(event) =>
+                <div className={`${s.editorBody} grid gap-5`}>
+                  <div>
+                    <div className="mb-4">
+                      <h3 className="m-0 text-base font-semibold">
+                        Support access
+                      </h3>
+                      <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                        Allow an Ordra support operator to view your workspace
+                        until the time you choose.
+                      </p>
+                    </div>
+                    <div className="grid gap-3">
+                      <FormField
+                        label="Support email"
+                        onChange={(value) =>
                           setSupportAccessForm((current) => ({
                             ...current,
-                            expiresAt: event.target.value,
+                            supportOperatorEmail: value,
                           }))
                         }
-                        type="datetime-local"
-                        value={supportAccessForm.expiresAt}
+                        value={supportAccessForm.supportOperatorEmail}
                       />
-                    </label>
-                    <FormField
-                      label="Reason"
-                      onChange={(value) =>
-                        setSupportAccessForm((current) => ({
-                          ...current,
-                          reason: value,
-                        }))
-                      }
-                      value={supportAccessForm.reason}
-                    />
-                    <button
-                      className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={
-                        formState !== "idle" ||
-                        !view.canManageSupportAccess ||
-                        !supportAccessForm.expiresAt ||
-                        !supportAccessForm.reason.trim()
-                      }
-                      onClick={createSupportAccessGrant}
-                      type="button"
-                    >
-                      {formState === "creating-support-grant"
-                        ? "Granting"
-                        : "Grant access"}
-                    </button>
-                  </div>
-                </div>
-              </details>
-            ) : null}
-          </div>
-        ) : null}
-
-        {view.canReadExports ||
-        view.canManageSupportAccess ||
-        view.canManageRetention ? (
-          <details className={s.editor}>
-            <summary>
-              Record retention rules<span aria-hidden="true">＋</span>
-            </summary>
-            <div className={s.editorBody}>
-              {view.canManageRetention ? (
-                <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-                  <div className="mb-4">
-                    <h3 className="m-0 text-base font-semibold">
-                      Retention policy
-                    </h3>
-                    <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                      Choose how long records are kept. Review these rules
-                      carefully before saving.
-                    </p>
-                  </div>
-                  <div className="grid gap-3">
-                    <FormSelect
-                      label="Subject"
-                      onChange={(value) =>
-                        setRetentionForm((current) => ({
-                          ...current,
-                          subject: value,
-                        }))
-                      }
-                      options={view.retentionSubjectOptions}
-                      value={retentionForm.subject}
-                    />
-                    <FormField
-                      label="Retain for days"
-                      onChange={(value) =>
-                        setRetentionForm((current) => ({
-                          ...current,
-                          retainForDays: value,
-                        }))
-                      }
-                      value={retentionForm.retainForDays}
-                    />
-                    <FormField
-                      label="Notes"
-                      onChange={(value) =>
-                        setRetentionForm((current) => ({
-                          ...current,
-                          notes: value,
-                        }))
-                      }
-                      value={retentionForm.notes}
-                    />
-                    <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                      <input
-                        checked={retentionForm.isEnabled}
-                        className="size-4 accent-[var(--green-dark)]"
-                        onChange={(event) =>
-                          setRetentionForm((current) => ({
+                      <label className="grid gap-1 text-sm">
+                        <span className="font-semibold text-[var(--muted)]">
+                          Expires at
+                        </span>
+                        <input
+                          className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
+                          onChange={(event) =>
+                            setSupportAccessForm((current) => ({
+                              ...current,
+                              expiresAt: event.target.value,
+                            }))
+                          }
+                          type="datetime-local"
+                          value={supportAccessForm.expiresAt}
+                        />
+                      </label>
+                      <FormField
+                        label="Reason"
+                        onChange={(value) =>
+                          setSupportAccessForm((current) => ({
                             ...current,
-                            isEnabled: event.target.checked,
+                            reason: value,
                           }))
                         }
-                        type="checkbox"
+                        value={supportAccessForm.reason}
                       />
-                      Policy enabled
-                    </label>
-                    <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                      <input
-                        checked={retentionForm.legalHold}
-                        className="size-4 accent-[var(--green-dark)]"
-                        onChange={(event) =>
-                          setRetentionForm((current) => ({
-                            ...current,
-                            legalHold: event.target.checked,
-                          }))
+                      <button
+                        className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={
+                          formState !== "idle" ||
+                          !view.canManageSupportAccess ||
+                          !supportAccessForm.expiresAt ||
+                          !supportAccessForm.reason.trim()
                         }
-                        type="checkbox"
-                      />
-                      Legal hold
-                    </label>
-                    <p className="m-0 text-sm text-[var(--muted)]">
-                      A legal hold pauses automatic cleanup across this
-                      workspace until all holds are removed.
-                    </p>
-                    <button
-                      className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={
-                        formState !== "idle" ||
-                        !view.canManageRetention ||
-                        Number(retentionForm.retainForDays) < 30
-                      }
-                      onClick={saveRetentionPolicy}
-                      type="button"
-                    >
-                      {formState === "saving-retention-policy"
-                        ? "Saving"
-                        : "Save policy"}
-                    </button>
+                        onClick={createSupportAccessGrant}
+                        type="button"
+                      >
+                        {formState === "creating-support-grant"
+                          ? "Granting"
+                          : "Grant access"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ) : null}
-
-              <div className="grid gap-4">
-                {view.canReadExports ? (
-                  <ExportJobList
-                    canReadFiles={view.canReadFiles}
-                    canRequestTenantExport={view.canManageDataExport}
-                    exportActionId={exportActionId}
-                    exportJobs={exportJobs}
-                    exportJobsPage={exportJobsPage}
-                    exportLinks={exportLinks}
-                    prepareExportDownload={prepareExportDownload}
-                    refreshExportJobs={refreshExportJobs}
-                    requestExportAgain={requestExportAgain}
-                  />
-                ) : null}
-                {view.canManageSupportAccess ? (
                   <SupportGrantList
                     canManageSupportAccess={view.canManageSupportAccess}
                     formState={formState}
                     revokeSupportAccessGrant={revokeSupportAccessGrant}
                     rows={view.supportGrantRows}
                   />
-                ) : null}
-                {view.canManageRetention ? (
-                  <OperationList
-                    empty="Retention policies will appear after one is saved."
-                    rows={view.retentionRows}
-                    title="Retention policies"
+                </div>
+              </details>
+            ) : null}
+          </div>
+        ) : null}
+
+        {view.canManageRetention ? (
+          <details className={s.editor}>
+            <summary>
+              Record retention rules<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={`${s.editorBody} grid gap-5`}>
+              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+                <div className="mb-4">
+                  <h3 className="m-0 text-base font-semibold">
+                    Retention policy
+                  </h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Choose how long records are kept. Review these rules
+                    carefully before saving.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <FormSelect
+                    label="Subject"
+                    onChange={(value) =>
+                      setRetentionForm((current) => ({
+                        ...current,
+                        subject: value,
+                      }))
+                    }
+                    options={view.retentionSubjectOptions}
+                    value={retentionForm.subject}
                   />
-                ) : null}
+                  <FormField
+                    label="Retain for days"
+                    onChange={(value) =>
+                      setRetentionForm((current) => ({
+                        ...current,
+                        retainForDays: value,
+                      }))
+                    }
+                    value={retentionForm.retainForDays}
+                  />
+                  <FormField
+                    label="Notes"
+                    onChange={(value) =>
+                      setRetentionForm((current) => ({
+                        ...current,
+                        notes: value,
+                      }))
+                    }
+                    value={retentionForm.notes}
+                  />
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={retentionForm.isEnabled}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          isEnabled: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Policy enabled
+                  </label>
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={retentionForm.legalHold}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          legalHold: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Legal hold
+                  </label>
+                  <p className="m-0 text-sm text-[var(--muted)]">
+                    A legal hold pauses automatic cleanup across this workspace
+                    until all holds are removed.
+                  </p>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !view.canManageRetention ||
+                      Number(retentionForm.retainForDays) < 30
+                    }
+                    onClick={saveRetentionPolicy}
+                    type="button"
+                  >
+                    {formState === "saving-retention-policy"
+                      ? "Saving"
+                      : "Save policy"}
+                  </button>
+                </div>
               </div>
+
+              <OperationList
+                empty="Retention policies will appear after one is saved."
+                rows={view.retentionRows}
+                title="Retention policies"
+              />
             </div>
           </details>
         ) : null}

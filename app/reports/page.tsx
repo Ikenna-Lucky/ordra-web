@@ -19,6 +19,7 @@ import { barWidth } from "@/lib/bar-width";
 import {
   InventoryAvailabilityRow,
   InventoryReservation,
+  MonthlySales,
   PayablesAging,
   PurchasingControlSummary,
   PurchasingExceptions,
@@ -42,6 +43,7 @@ const displayFont =
 
 type ReportsData = {
   availability: InventoryAvailabilityRow[];
+  monthlySales: MonthlySales;
   payables: PayablesAging;
   purchasingExceptions: PurchasingExceptions;
   purchasingSummary: PurchasingControlSummary;
@@ -341,7 +343,8 @@ export default function ReportsPage() {
 
       <ReportVisuals
         available={data !== null}
-        sales={view.salesChart.slice(0, 3)}
+        currency={resolveCurrency(data)}
+        monthlySales={data?.monthlySales}
         issues={view.exceptionChart}
       />
 
@@ -1054,6 +1057,7 @@ function FormSelect({
 async function loadReports(accessToken: string): Promise<ReportsData> {
   const [
     salesSummary,
+    monthlySales,
     salesExceptions,
     receivables,
     purchasingSummary,
@@ -1066,6 +1070,7 @@ async function loadReports(accessToken: string): Promise<ReportsData> {
     savedReports,
   ] = await Promise.all([
     ordraApi.salesControlSummary(accessToken),
+    ordraApi.monthlySales(accessToken),
     ordraApi.salesFulfilmentExceptions(accessToken),
     ordraApi.salesReceivablesAging(accessToken),
     ordraApi.purchasingControlSummary(accessToken),
@@ -1080,6 +1085,7 @@ async function loadReports(accessToken: string): Promise<ReportsData> {
 
   return {
     availability,
+    monthlySales,
     payables,
     purchasingExceptions,
     purchasingSummary,

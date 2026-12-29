@@ -828,6 +828,14 @@ export type SalesControlSummary = {
   overdueInvoiceCount: number;
 };
 
+export type MonthlySales = {
+  months: Array<{
+    month: string;
+    invoicedMinor: number;
+    collectedMinor: number;
+  }>;
+};
+
 export type SalesPartner = {
   id: string;
   name: string;
@@ -2383,6 +2391,8 @@ export const ordraApi = {
       accessToken,
       query,
     }),
+  monthlySales: (accessToken: string) =>
+    apiFetch<MonthlySales>("/sales/reports/monthly", { accessToken }),
   salesOrders: (accessToken: string) =>
     apiFetch<SalesOrder[]>("/sales/orders", { accessToken }),
   salesOrder: (accessToken: string, orderId: string) =>

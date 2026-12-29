@@ -1,15 +1,19 @@
+import { SalesTrend } from "@/components/app/sales-trend";
+import type { MonthlySales } from "@/lib/api";
+
 type Row = { label: string; raw: number; value: string };
 const colors = ["#14745b", "#b87832", "#657cad"];
 export function ReportVisuals({
-  sales,
+  currency,
+  monthlySales,
   issues,
   available,
 }: {
-  sales: Row[];
+  currency: string;
+  monthlySales?: MonthlySales;
   issues: Row[];
   available: boolean;
 }) {
-  const maximum = Math.max(...sales.map((row) => row.raw), 1);
   const total = issues.reduce((sum, row) => sum + row.raw, 0);
   return (
     <section
@@ -17,53 +21,17 @@ export function ReportVisuals({
       aria-label="Report charts"
     >
       <article className="min-w-0 rounded-[14px] border border-black/10 bg-[#fffaf1] p-5">
-        <h2 className="text-lg font-semibold">Sales amounts at a glance</h2>
+        <h2 className="text-lg font-semibold">
+          Invoiced and collected by month
+        </h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          Current report totals. These amounts overlap and are not parts of one
-          total.
+          Posted invoices and payments received in the last 6 months.
         </p>
-        {available ? (
-          <div className="mt-6">
-            <div
-              className="grid h-56 grid-cols-3 items-end gap-4 border-b border-black/15"
-              role="img"
-              aria-label={sales
-                .map((row) => `${row.label}: ${row.value}`)
-                .join("; ")}
-            >
-              {sales.map((row, index) => (
-                <div
-                  key={row.label}
-                  className="flex h-full min-w-0 flex-col justify-end gap-2 text-center"
-                >
-                  <strong className="break-all text-sm tabular-nums">
-                    {row.value}
-                  </strong>
-                  <div
-                    title={`${row.label}: ${row.value}`}
-                    className="mx-auto w-full max-w-20 rounded-t-md"
-                    style={{
-                      height: `${row.raw > 0 ? Math.max(1, (row.raw / maximum) * 78) : 0}%`,
-                      background: colors[index],
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-4 text-center text-sm">
-              {sales.map((row) => (
-                <span key={row.label}>{row.label}</span>
-              ))}
-            </div>
-            {sales.every((row) => row.raw === 0) && (
-              <p className="mt-4 text-sm text-[var(--muted)]">
-                No sales amounts recorded yet.
-              </p>
-            )}
-          </div>
+        {monthlySales ? (
+          <SalesTrend currency={currency} months={monthlySales.months} />
         ) : (
           <p className="mt-8 text-sm text-[var(--muted)]">
-            Your sales chart will appear when report data is available.
+            Your sales graph will appear when report data is available.
           </p>
         )}
       </article>

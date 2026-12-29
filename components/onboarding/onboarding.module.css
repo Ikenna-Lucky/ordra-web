@@ -819,7 +819,8 @@
 .workspaceFormPanel .input {
   border-radius: 999px;
 }
-.workspaceFormPanel .primary {
+.workspaceFormPanel .primary,
+.workspaceFormPanel .secondary {
   border-radius: 999px;
 }
 @media (max-width: 1024px) {

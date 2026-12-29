@@ -119,6 +119,13 @@ export function LoginForm() {
           </div>
         </label>
 
+        <Link
+          className="justify-self-end text-sm font-black text-[var(--green)] no-underline hover:underline"
+          href="/forgot-password"
+        >
+          Forgot password?
+        </Link>
+
         {error ? (
           <p
             className="m-0 rounded-2xl border border-[rgb(185_108_0_/_22%)] bg-[rgb(185_108_0_/_8%)] p-3 text-sm leading-[1.5] text-[var(--amber-text)]"

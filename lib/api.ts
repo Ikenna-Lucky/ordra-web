@@ -1947,6 +1947,16 @@ export type UsageSummary = {
 export const ordraApi = {
   login: (body: LoginRequest) =>
     apiFetch<LoginResponse>("/auth/login", { method: "POST", body }),
+  forgotPassword: (email: string) =>
+    apiFetch<{ message: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: { email },
+    }),
+  resetPassword: (body: { token: string; password: string }) =>
+    apiFetch<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body,
+    }),
   me: (accessToken: string) =>
     apiFetch<CurrentUserContext>("/auth/me", { accessToken }),
   accessPermissions: (accessToken: string) =>

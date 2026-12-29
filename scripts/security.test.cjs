@@ -95,6 +95,19 @@ test("gateway blocks forged and missing origins on mutations", async () => {
       403,
     );
 });
+test("password reset works for someone who is signed out", async () => {
+  const sent = [];
+  const route = load("app/api/backend/[...path]/route.ts", async (url) => {
+    sent.push(new URL(url).pathname.split("/").pop());
+    return Response.json({ message: "ok" });
+  });
+  for (const path of ["forgot-password", "reset-password"])
+    assert.equal(
+      (await route.POST(req("POST"), params("auth", path))).status,
+      200,
+    );
+  assert.deepEqual(sent, ["forgot-password", "reset-password"]);
+});
 test("login stores token only in HttpOnly cookie, never response JSON", async () => {
   const route = load("app/api/backend/[...path]/route.ts", async () =>
     Response.json({

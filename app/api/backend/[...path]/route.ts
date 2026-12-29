@@ -24,6 +24,8 @@ async function handle(
   const cookie = platform ? PLATFORM_COOKIE : TENANT_COOKIE;
   const publicRoute = [
     "auth/login",
+    "auth/forgot-password",
+    "auth/reset-password",
     "platform/auth/login",
     "access-requests",
     "access-requests/accept-invitation",

@@ -27,10 +27,14 @@ import {
   MasterDataTaxCode,
   MasterDataUnit,
   UsageSummary,
-  ApiError,
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -119,10 +123,7 @@ export default function ProductsPage() {
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
-  const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">(
-    "warning",
-  );
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [categoryForm, setCategoryForm] = useState<CategoryForm>({
     code: "",
     name: "",
@@ -252,8 +253,7 @@ export default function ProductsPage() {
           : String(product.sellingPriceMinor / 100),
       sku: product.sku,
     });
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
   }
 
   function cancelEditProduct() {
@@ -277,8 +277,7 @@ export default function ProductsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-product");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       const body = {
@@ -314,12 +313,14 @@ export default function ProductsPage() {
         sellingPrice: "",
         sku: "",
       }));
-      setMessage(editingProductId ? "Product updated." : "Product created.");
-      setMessageTone("success");
+      setFeedback(
+        successFeedback(
+          editingProductId ? "Product updated." : "Product created.",
+        ),
+      );
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t save this product. Check the details and try again.",
         ),
@@ -340,8 +341,7 @@ export default function ProductsPage() {
 
     if (!workflow.begin()) return;
     setFormState("deactivating-product");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.deactivateMasterDataProduct(
@@ -352,12 +352,10 @@ export default function ProductsPage() {
       if (editingProductId === productId) {
         cancelEditProduct();
       }
-      setMessage("Product deactivated.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Product deactivated."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t deactivate this product. Please try again.",
         ),
@@ -378,8 +376,7 @@ export default function ProductsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-unit");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataUnit(session.accessToken, {
@@ -389,12 +386,10 @@ export default function ProductsPage() {
       });
       await workflow.refresh(() => refreshProducts(session.accessToken));
       setUnitForm({ baseDimension: "quantity", code: "", name: "" });
-      setMessage("Unit of measure added.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Unit of measure added."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t add this unit of measure. Please check the details and try again.",
         ),
@@ -415,8 +410,7 @@ export default function ProductsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-category");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataProductCategory(session.accessToken, {
@@ -425,12 +419,10 @@ export default function ProductsPage() {
       });
       await workflow.refresh(() => refreshProducts(session.accessToken));
       setCategoryForm({ code: "", name: "" });
-      setMessage("Product category created.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Product category created."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t add this category. Check its name and code, then try again.",
         ),
@@ -451,8 +443,7 @@ export default function ProductsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-price-list");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       const priceList = await ordraApi.createMasterDataPriceList(
@@ -476,12 +467,10 @@ export default function ProductsPage() {
         ...current,
         priceListId: priceList.id,
       }));
-      setMessage("Price list created.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Price list created."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t create this price list. Check the details and try again.",
         ),
@@ -502,8 +491,7 @@ export default function ProductsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-price-list-item");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataPriceListItem(
@@ -522,12 +510,10 @@ export default function ProductsPage() {
         effectiveTo: "",
         unitPrice: "",
       }));
-      setMessage("Product price added to the price list.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Product price added to the price list."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t add this product price. Please check the details and try again.",
         ),
@@ -544,7 +530,7 @@ export default function ProductsPage() {
         <Notice message="We couldn’t load your products. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(320px,0.38fr)_minmax(0,0.62fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -1714,16 +1700,8 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
-}
-
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function StatusPill({ state }: { state: string }) {

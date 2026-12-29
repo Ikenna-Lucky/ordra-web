@@ -26,7 +26,6 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
   AccessPermission,
@@ -62,6 +61,13 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  errorFeedback,
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -123,7 +129,9 @@ type StructureForm = {
 };
 
 type EditingStructure =
-  { id: string; kind: "Branch" } | { id: string; kind: "Warehouse" } | null;
+  | { id: string; kind: "Branch" }
+  | { id: string; kind: "Warehouse" }
+  | null;
 
 type InviteForm = {
   branchId: string;
@@ -493,7 +501,7 @@ export default function SettingsPage() {
   const [numberingForms, setNumberingForms] = useState<
     Record<string, NumberingForm>
   >({});
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [retryingSection, setRetryingSection] = useState(false);
   const [editingStructure, setEditingStructure] =
     useState<EditingStructure>(null);
@@ -677,10 +685,12 @@ export default function SettingsPage() {
           );
       } catch (error) {
         if (mounted)
-          setMessage(
-            errorMessage(
-              error,
-              "We couldn’t refresh the progress. Please check your connection and try again.",
+          setFeedback(
+            errorFeedback(
+              errorMessage(
+                error,
+                "We couldn’t refresh the progress. Please check your connection and try again.",
+              ),
             ),
           );
       } finally {
@@ -698,7 +708,7 @@ export default function SettingsPage() {
       return true;
     }
 
-    setMessage(message);
+    setFeedback(errorFeedback(message));
     return false;
   }
 
@@ -722,13 +732,17 @@ export default function SettingsPage() {
     try {
       const settings = await loadSettings(session.accessToken, false, true);
       applyLoadedSettings(settings);
-      setMessage("");
+      setFeedback(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setLoadState("signed-out");
         setData(null);
       } else {
-        setMessage(errorMessage(error, "Settings could not be refreshed."));
+        setFeedback(
+          errorFeedback(
+            errorMessage(error, "Settings could not be refreshed."),
+          ),
+        );
       }
     } finally {
       setRetryingSection(false);
@@ -756,7 +770,9 @@ export default function SettingsPage() {
       (item) => item.code === marketForm.marketCode,
     );
     if (!profile) {
-      setMessage("Choose an active market profile before saving.");
+      setFeedback(
+        warningFeedback("Choose an active market profile before saving."),
+      );
       return;
     }
 
@@ -778,7 +794,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-market");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateTenantMarketSettings(session.accessToken, {
@@ -792,9 +808,11 @@ export default function SettingsPage() {
         timezone: marketForm.timezone.trim(),
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Market settings saved.");
+      setFeedback(successFeedback("Market settings saved."));
     } catch (error) {
-      setMessage(errorMessage(error, "Market settings could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Market settings could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -827,8 +845,10 @@ export default function SettingsPage() {
       nextValue < item.nextValue ||
       nextValue > 2147483647
     ) {
-      setMessage(
-        "Use a prefix of up to 20 letters, digits or hyphens, padding from 3 to 12, and a next number that does not decrease.",
+      setFeedback(
+        warningFeedback(
+          "Use a prefix of up to 20 letters, digits or hyphens, padding from 3 to 12, and a next number that does not decrease.",
+        ),
       );
       return;
     }
@@ -843,7 +863,7 @@ export default function SettingsPage() {
       return;
     if (!workflow.begin()) return;
     setFormState("saving-numbering");
-    setMessage("");
+    setFeedback(null);
     try {
       await ordraApi.updateDocumentSequence(
         session.accessToken,
@@ -851,9 +871,11 @@ export default function SettingsPage() {
         { prefix, padding, nextValue },
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage(`${humanize(item.documentType)} numbering saved.`);
+      setFeedback(
+        successFeedback(`${humanize(item.documentType)} numbering saved.`),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Numbering could not be saved."));
+      setFeedback(failureFeedback(error, "Numbering could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -879,7 +901,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-branch");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createTenantBranch(session.accessToken, {
@@ -892,9 +914,9 @@ export default function SettingsPage() {
         branchCode: "",
         branchName: "",
       }));
-      setMessage("Branch created.");
+      setFeedback(successFeedback("Branch created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Branch could not be created."));
+      setFeedback(failureFeedback(error, "Branch could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -925,7 +947,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("updating-branch");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateTenantBranch(
@@ -938,9 +960,9 @@ export default function SettingsPage() {
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
-      setMessage("Branch updated.");
+      setFeedback(successFeedback("Branch updated."));
     } catch (error) {
-      setMessage(errorMessage(error, "Branch could not be updated."));
+      setFeedback(failureFeedback(error, "Branch could not be updated."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -966,7 +988,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-warehouse");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createTenantWarehouse(session.accessToken, {
@@ -980,9 +1002,9 @@ export default function SettingsPage() {
         warehouseCode: "",
         warehouseName: "",
       }));
-      setMessage("Warehouse created.");
+      setFeedback(successFeedback("Warehouse created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Warehouse could not be created."));
+      setFeedback(failureFeedback(error, "Warehouse could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1013,7 +1035,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("updating-warehouse");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateTenantWarehouse(
@@ -1027,9 +1049,9 @@ export default function SettingsPage() {
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
-      setMessage("Warehouse updated.");
+      setFeedback(successFeedback("Warehouse updated."));
     } catch (error) {
-      setMessage(errorMessage(error, "Warehouse could not be updated."));
+      setFeedback(failureFeedback(error, "Warehouse could not be updated."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1056,7 +1078,7 @@ export default function SettingsPage() {
       warehouseName:
         row.kind === "Warehouse" ? row.name : current.warehouseName,
     }));
-    setMessage("");
+    setFeedback(null);
   }
 
   function resetStructureForm() {
@@ -1103,7 +1125,7 @@ export default function SettingsPage() {
     setFormState(
       row.kind === "Branch" ? "deactivating-branch" : "deactivating-warehouse",
     );
-    setMessage("");
+    setFeedback(null);
 
     try {
       if (row.kind === "Branch") {
@@ -1114,9 +1136,11 @@ export default function SettingsPage() {
 
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
-      setMessage(`${row.kind} deactivated.`);
+      setFeedback(successFeedback(`${row.kind} deactivated.`));
     } catch (error) {
-      setMessage(errorMessage(error, `${row.kind} could not be deactivated.`));
+      setFeedback(
+        failureFeedback(error, `${row.kind} could not be deactivated.`),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1142,7 +1166,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-account");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataChartAccount(session.accessToken, {
@@ -1157,9 +1181,11 @@ export default function SettingsPage() {
         accountCode: "",
         accountName: "",
       }));
-      setMessage("Chart account created.");
+      setFeedback(successFeedback("Chart account created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Chart account could not be created."));
+      setFeedback(
+        failureFeedback(error, "Chart account could not be created."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1197,13 +1223,17 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("mapping-posting-account");
-    setMessage("");
+    setFeedback(null);
     try {
       await ordraApi.setPostingAccount(session.accessToken, role, account.id);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage(`${requirement.name} posting account saved.`);
+      setFeedback(
+        successFeedback(`${requirement.name} posting account saved.`),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Posting account could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Posting account could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1229,7 +1259,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-tax-code");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataTaxCode(session.accessToken, {
@@ -1248,9 +1278,9 @@ export default function SettingsPage() {
         taxName: "",
         taxRatePercent: "",
       }));
-      setMessage("Tax code created.");
+      setFeedback(successFeedback("Tax code created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Tax code could not be created."));
+      setFeedback(failureFeedback(error, "Tax code could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1276,7 +1306,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-bank-account");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataBankAccount(session.accessToken, {
@@ -1295,9 +1325,9 @@ export default function SettingsPage() {
         bankName: "",
         bankProviderName: "",
       }));
-      setMessage("Bank account created.");
+      setFeedback(successFeedback("Bank account created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Bank account could not be created."));
+      setFeedback(failureFeedback(error, "Bank account could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1346,7 +1376,7 @@ export default function SettingsPage() {
         ? "updating-document-template"
         : "creating-document-template",
     );
-    setMessage("");
+    setFeedback(null);
 
     try {
       const body = {
@@ -1370,13 +1400,17 @@ export default function SettingsPage() {
       }
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetDocumentTemplateForm();
-      setMessage(
-        editingTemplateId
-          ? "Document template updated."
-          : "Document template created.",
+      setFeedback(
+        successFeedback(
+          editingTemplateId
+            ? "Document template updated."
+            : "Document template created.",
+        ),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Document template could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Document template could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1413,7 +1447,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("archiving-document-template");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.archiveDocumentTemplate(session.accessToken, templateId);
@@ -1421,10 +1455,10 @@ export default function SettingsPage() {
       if (editingTemplateId === templateId) {
         resetDocumentTemplateForm();
       }
-      setMessage("Document template archived.");
+      setFeedback(successFeedback("Document template archived."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Document template could not be archived."),
+      setFeedback(
+        failureFeedback(error, "Document template could not be archived."),
       );
     } finally {
       workflow.finish();
@@ -1451,7 +1485,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-document-render");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.requestDocumentRender(session.accessToken, {
@@ -1460,9 +1494,11 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setDocumentRenderForm((current) => ({ ...current, entityId: "" }));
-      setMessage("Document render queued.");
+      setFeedback(successFeedback("Document render queued."));
     } catch (error) {
-      setMessage(errorMessage(error, "Document render could not be queued."));
+      setFeedback(
+        failureFeedback(error, "Document render could not be queued."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1499,7 +1535,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-tenant-export");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.requestTenantExport(session.accessToken, {
@@ -1508,11 +1544,13 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setTenantExportForm(emptyTenantExportForm);
-      setMessage(
-        "Business-record export queued. Stored file contents and restore instructions are not included.",
+      setFeedback(
+        successFeedback(
+          "Business-record export queued. Stored file contents and restore instructions are not included.",
+        ),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Tenant export could not be queued."));
+      setFeedback(failureFeedback(error, "Tenant export could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1547,10 +1585,12 @@ export default function SettingsPage() {
           ? { ...current, exportJobs: jobs.items, exportJobsPage: jobs }
           : current,
       );
-      setMessage("Export statuses refreshed.");
+      setFeedback(successFeedback("Export statuses refreshed."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Export statuses could not be refreshed."),
+      setFeedback(
+        errorFeedback(
+          errorMessage(error, "Export statuses could not be refreshed."),
+        ),
       );
     } finally {
       setExportActionId(null);
@@ -1571,7 +1611,7 @@ export default function SettingsPage() {
     )
       return;
     if (!job.fileId) {
-      setMessage("This export has no file to retrieve.");
+      setFeedback(warningFeedback("This export has no file to retrieve."));
       return;
     }
     setExportActionId(job.id);
@@ -1584,16 +1624,20 @@ export default function SettingsPage() {
         link.provider !== "s3_compatible" ||
         !/^https:\/\//i.test(link.downloadUrl)
       ) {
-        setMessage(
-          "This export has no usable download link. File storage must be configured.",
+        setFeedback(
+          warningFeedback(
+            "This export has no usable download link. File storage must be configured.",
+          ),
         );
         return;
       }
       setExportLinks((current) => ({ ...current, [job.id]: link }));
-      setMessage("A short-lived download link is ready.");
+      setFeedback(successFeedback("A short-lived download link is ready."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "The export file could not be retrieved."),
+      setFeedback(
+        errorFeedback(
+          errorMessage(error, "The export file could not be retrieved."),
+        ),
       );
     } finally {
       setExportActionId(null);
@@ -1630,10 +1674,10 @@ export default function SettingsPage() {
         includeFiles: false,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("A new business-record export was queued.");
+      setFeedback(successFeedback("A new business-record export was queued."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Another tenant export could not be queued."),
+      setFeedback(
+        failureFeedback(error, "Another tenant export could not be queued."),
       );
     } finally {
       workflow.finish();
@@ -1671,7 +1715,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-support-grant");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createSupportAccessGrant(session.accessToken, {
@@ -1682,10 +1726,10 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setSupportAccessForm(emptySupportAccessForm);
-      setMessage("Support access grant created.");
+      setFeedback(successFeedback("Support access grant created."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Support access grant could not be created."),
+      setFeedback(
+        failureFeedback(error, "Support access grant could not be created."),
       );
     } finally {
       workflow.finish();
@@ -1723,17 +1767,17 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("revoking-support-grant");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.revokeSupportAccessGrant(session.accessToken, grantId, {
         reason: "Revoked from operations settings.",
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Support access grant revoked.");
+      setFeedback(successFeedback("Support access grant revoked."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Support access grant could not be revoked."),
+      setFeedback(
+        failureFeedback(error, "Support access grant could not be revoked."),
       );
     } finally {
       workflow.finish();
@@ -1771,7 +1815,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-retention-policy");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.upsertRetentionPolicy(session.accessToken, {
@@ -1783,9 +1827,11 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setRetentionForm((current) => ({ ...current, notes: "" }));
-      setMessage("Retention policy saved.");
+      setFeedback(successFeedback("Retention policy saved."));
     } catch (error) {
-      setMessage(errorMessage(error, "Retention policy could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Retention policy could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1811,7 +1857,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-notification-preference");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateNotificationPreference(session.accessToken, {
@@ -1820,10 +1866,10 @@ export default function SettingsPage() {
         notificationType: notificationPreferenceForm.notificationType,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Notification preference saved.");
+      setFeedback(successFeedback("Notification preference saved."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Notification preference could not be saved."),
+      setFeedback(
+        failureFeedback(error, "Notification preference could not be saved."),
       );
     } finally {
       workflow.finish();
@@ -1850,14 +1896,16 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("marking-notification");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.markNotificationRead(session.accessToken, notificationId);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Notification marked read.");
+      setFeedback(successFeedback("Notification marked read."));
     } catch (error) {
-      setMessage(errorMessage(error, "Notification could not be marked read."));
+      setFeedback(
+        failureFeedback(error, "Notification could not be marked read."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1883,15 +1931,15 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("marking-notification");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.markAllNotificationsRead(session.accessToken);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("All notifications marked read.");
+      setFeedback(successFeedback("All notifications marked read."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Notifications could not be marked read."),
+      setFeedback(
+        failureFeedback(error, "Notifications could not be marked read."),
       );
     } finally {
       workflow.finish();
@@ -1918,7 +1966,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-email-dispatch");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.requestEmailDispatch(session.accessToken, {
@@ -1930,9 +1978,9 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setEmailDispatchForm(emptyEmailDispatchForm);
-      setMessage("Send an email queued.");
+      setFeedback(successFeedback("Send an email queued."));
     } catch (error) {
-      setMessage(errorMessage(error, "Send an email could not be queued."));
+      setFeedback(failureFeedback(error, "Send an email could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1958,7 +2006,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-payment-link");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const link = await ordraApi.initializePlatformInvoicePayment(
@@ -1966,9 +2014,11 @@ export default function SettingsPage() {
         invoiceId,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken, true));
-      setMessage(`Payment link ready: ${link.authorizationUrl}`);
+      setFeedback(
+        successFeedback(`Payment link ready: ${link.authorizationUrl}`),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Payment link could not be created."));
+      setFeedback(failureFeedback(error, "Payment link could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1994,7 +2044,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("verifying-payment");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const result = await ordraApi.verifyPlatformInvoicePayment(
@@ -2002,13 +2052,13 @@ export default function SettingsPage() {
         invoiceId,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken, true));
-      setMessage(
+      setFeedback(
         result.confirmed
-          ? "Subscription payment confirmed."
-          : `Payment checked: ${result.status}.`,
+          ? successFeedback("Subscription payment confirmed.")
+          : warningFeedback(`Payment checked: ${result.status}.`),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Payment could not be verified."));
+      setFeedback(failureFeedback(error, "Payment could not be verified."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2034,7 +2084,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("inviting-member");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.inviteIdentityMember(session.accessToken, {
@@ -2057,11 +2107,13 @@ export default function SettingsPage() {
         roleId: current.roleId,
         warehouseId: current.warehouseId,
       }));
-      setMessage(
-        "Invitation queued. They’ll receive an email with a link to join your workspace.",
+      setFeedback(
+        successFeedback(
+          "Invitation queued. They’ll receive an email with a link to join your workspace.",
+        ),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Member could not be invited."));
+      setFeedback(failureFeedback(error, "Member could not be invited."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2087,7 +2139,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("assigning-role");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.assignIdentityMemberRole(
@@ -2096,9 +2148,9 @@ export default function SettingsPage() {
         { roleId: roleAssignmentForm.roleId },
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Role assigned.");
+      setFeedback(successFeedback("Role assigned."));
     } catch (error) {
-      setMessage(errorMessage(error, "Role could not be assigned."));
+      setFeedback(failureFeedback(error, "Role could not be assigned."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2124,7 +2176,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-role");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createAccessRole(session.accessToken, {
@@ -2142,9 +2194,9 @@ export default function SettingsPage() {
         description: "",
         name: "",
       }));
-      setMessage("Role created.");
+      setFeedback(successFeedback("Role created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Role could not be created."));
+      setFeedback(failureFeedback(error, "Role could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2180,7 +2232,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("granting-permission");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.grantAccessRolePermission(
@@ -2189,9 +2241,9 @@ export default function SettingsPage() {
         { permissionKey: permissionGrantForm.permissionKey },
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Permission granted.");
+      setFeedback(successFeedback("Permission granted."));
     } catch (error) {
-      setMessage(errorMessage(error, "Permission could not be granted."));
+      setFeedback(failureFeedback(error, "Permission could not be granted."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2228,7 +2280,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("revoking-role-permission");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.revokeAccessRolePermission(
@@ -2237,9 +2289,9 @@ export default function SettingsPage() {
         permissionKey,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Permission revoked.");
+      setFeedback(successFeedback("Permission revoked."));
     } catch (error) {
-      setMessage(errorMessage(error, "Permission could not be revoked."));
+      setFeedback(failureFeedback(error, "Permission could not be revoked."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2277,7 +2329,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("removing-member-role");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.removeIdentityMemberRole(
@@ -2286,9 +2338,9 @@ export default function SettingsPage() {
         roleId,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Member role removed.");
+      setFeedback(successFeedback("Member role removed."));
     } catch (error) {
-      setMessage(errorMessage(error, "Member role could not be removed."));
+      setFeedback(failureFeedback(error, "Member role could not be removed."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2314,10 +2366,12 @@ export default function SettingsPage() {
         );
       setDocumentLinks((current) => ({ ...current, [fileId]: link }));
     } catch (error) {
-      setMessage(
-        errorMessage(
-          error,
-          "We couldn’t prepare your document download. Please try again.",
+      setFeedback(
+        errorFeedback(
+          errorMessage(
+            error,
+            "We couldn’t prepare your document download. Please try again.",
+          ),
         ),
       );
     } finally {
@@ -2344,7 +2398,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("activating-member");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const invited = data?.members.some(
@@ -2363,13 +2417,15 @@ export default function SettingsPage() {
           membershipId,
         );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage(
-        invited
-          ? "A new invitation has been queued. The previous link will no longer work."
-          : "Member activated.",
+      setFeedback(
+        successFeedback(
+          invited
+            ? "A new invitation has been queued. The previous link will no longer work."
+            : "Member activated.",
+        ),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Member could not be activated."));
+      setFeedback(failureFeedback(error, "Member could not be activated."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2406,14 +2462,14 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("disabling-member");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.disableIdentityMember(session.accessToken, membershipId);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Member disabled.");
+      setFeedback(successFeedback("Member disabled."));
     } catch (error) {
-      setMessage(errorMessage(error, "Member could not be disabled."));
+      setFeedback(failureFeedback(error, "Member could not be disabled."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2433,12 +2489,13 @@ export default function SettingsPage() {
     return (
       <AppShell active="settings">
         {confirmationDialog}
-        <Notice
+        <AppNotice
           message={
             loadState === "signed-out"
               ? "Sign in to load workspace settings."
               : "We couldn’t load your workspace settings. Please refresh to try again."
           }
+          tone={loadState === "signed-out" ? "warning" : "error"}
         />
       </AppShell>
     );
@@ -2451,7 +2508,7 @@ export default function SettingsPage() {
   return (
     <AppShell active="settings">
       {confirmationDialog}
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <header className={s.header}>
@@ -6985,10 +7042,6 @@ function HealthPanel({
       </div>
     </article>
   );
-}
-
-function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
 }
 
 function EmptyState({ message }: { message: string }) {

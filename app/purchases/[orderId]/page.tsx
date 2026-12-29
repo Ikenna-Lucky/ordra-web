@@ -23,10 +23,8 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
-  ApiError,
   CurrentUserContext,
   PurchaseOrder,
   SupplierBill,
@@ -34,6 +32,12 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -55,7 +59,7 @@ export default function PurchaseOrderDetailPage() {
   const [data, setData] = useState<DetailData | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [actionState, setActionState] = useState<ActionState>("idle");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [decisionNote, setDecisionNote] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptQuantities, setReceiptQuantities] = useState<
@@ -115,8 +119,10 @@ export default function PurchaseOrderDetailPage() {
       ) ||
       !lines.some((line) => line.receivedQty > 0)
     ) {
-      setMessage(
-        "Enter a receipt reference and at least one quantity within the remaining amount. Leave quantities blank or zero for products that have not arrived.",
+      setFeedback(
+        warningFeedback(
+          "Enter a receipt reference and at least one quantity within the remaining amount. Leave quantities blank or zero for products that have not arrived.",
+        ),
       );
       return;
     }
@@ -154,7 +160,9 @@ export default function PurchaseOrderDetailPage() {
 
     if (!session) {
       setActionState("error");
-      setMessage("Sign in before changing this purchase order.");
+      setFeedback(
+        warningFeedback("Sign in before changing this purchase order."),
+      );
       return;
     }
 
@@ -182,21 +190,17 @@ export default function PurchaseOrderDetailPage() {
 
     if (!workflow.begin()) return;
     setActionState("running");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await action(session.accessToken, submittedNote.trim() || undefined);
       if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
       await workflow.refresh(() => loadOrder(true));
       setActionState("success");
-      setMessage(`${label} completed.`);
+      setFeedback(successFeedback(`${label} completed.`));
     } catch (error) {
       setActionState("error");
-      setMessage(
-        error instanceof ApiError
-          ? error.message
-          : `${label} could not be completed.`,
-      );
+      setFeedback(failureFeedback(error, `${label} could not be completed.`));
     } finally {
       workflow.finish();
     }
@@ -215,10 +219,13 @@ export default function PurchaseOrderDetailPage() {
     <AppShell active="purchases">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="We couldn’t load this purchase order. Please refresh to try again." />
+        <AppNotice
+          message="We couldn’t load this purchase order. Please refresh to try again."
+          tone="error"
+        />
       ) : null}
 
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
@@ -636,16 +643,6 @@ function Timeline({
       ))}
     </div>
   );
-}
-
-function Notice({
-  message,
-  tone = "warning",
-}: {
-  message: string;
-  tone?: "success" | "warning";
-}) {
-  return <AppNotice message={message} tone={tone} />;
 }
 
 function EmptyState({ message }: { message: string }) {

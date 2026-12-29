@@ -24,10 +24,8 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import { Panel } from "@/components/app/panel";
 import {
-  ApiError,
   CurrentUserContext,
   SalesFulfilmentExceptions,
   SalesInvoice,
@@ -35,6 +33,12 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -56,32 +60,35 @@ export default function OrderDetailPage() {
   const [data, setData] = useState<DetailData | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [actionState, setActionState] = useState<ActionState>("idle");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [decisionNote, setDecisionNote] = useState("");
 
-  const loadOrder = useCallback(async (afterAction = false) => {
-    const session = readSession();
+  const loadOrder = useCallback(
+    async (afterAction = false) => {
+      const session = readSession();
 
-    if (!session) {
-      setLoadState("signed-out");
-      return false;
-    }
+      if (!session) {
+        setLoadState("signed-out");
+        return false;
+      }
 
-    try {
-      const [context, nextOrder, invoices, exceptions] = await Promise.all([
-        ordraApi.me(session.accessToken),
-        ordraApi.salesOrder(session.accessToken, orderId),
-        ordraApi.salesInvoices(session.accessToken),
-        ordraApi.salesFulfilmentExceptions(session.accessToken),
-      ]);
-      setData({ context, exceptions, invoices, order: nextOrder });
-      setLoadState("ready");
-      return true;
-    } catch {
-      if (!afterAction) setLoadState("error");
-      return false;
-    }
-  }, [orderId]);
+      try {
+        const [context, nextOrder, invoices, exceptions] = await Promise.all([
+          ordraApi.me(session.accessToken),
+          ordraApi.salesOrder(session.accessToken, orderId),
+          ordraApi.salesInvoices(session.accessToken),
+          ordraApi.salesFulfilmentExceptions(session.accessToken),
+        ]);
+        setData({ context, exceptions, invoices, order: nextOrder });
+        setLoadState("ready");
+        return true;
+      } catch {
+        if (!afterAction) setLoadState("error");
+        return false;
+      }
+    },
+    [orderId],
+  );
 
   useEffect(() => {
     void Promise.resolve().then(() => loadOrder());
@@ -98,7 +105,7 @@ export default function OrderDetailPage() {
 
     if (!session) {
       setActionState("error");
-      setMessage("Sign in before changing this order.");
+      setFeedback(warningFeedback("Sign in before changing this order."));
       return;
     }
 
@@ -108,10 +115,15 @@ export default function OrderDetailPage() {
       !(await confirm({
         confirmLabel: label,
         description: confirmation,
-        decisionNote: ["Approve", "Return", "Reject"].includes(label) ? {
-          initialValue: decisionNote,
-          onChange: (value) => { submittedNote = value; setDecisionNote(value); },
-        } : undefined,
+        decisionNote: ["Approve", "Return", "Reject"].includes(label)
+          ? {
+              initialValue: decisionNote,
+              onChange: (value) => {
+                submittedNote = value;
+                setDecisionNote(value);
+              },
+            }
+          : undefined,
         title: `${label} order`,
         tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
       }))
@@ -121,21 +133,17 @@ export default function OrderDetailPage() {
 
     if (!workflow.begin()) return;
     setActionState("running");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await action(session.accessToken, submittedNote.trim() || undefined);
       if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
       await workflow.refresh(() => loadOrder(true));
       setActionState("success");
-      setMessage(`${label} completed.`);
+      setFeedback(successFeedback(`${label} completed.`));
     } catch (error) {
       setActionState("error");
-      setMessage(
-        error instanceof ApiError
-          ? error.message
-          : `${label} could not be completed.`,
-      );
+      setFeedback(failureFeedback(error, `${label} could not be completed.`));
     } finally {
       workflow.finish();
     }
@@ -154,14 +162,17 @@ export default function OrderDetailPage() {
     <AppShell active="orders">
       {confirmationDialog}
       {loadState === "error" ? (
-        <Notice message="This order could not be loaded from the backend." />
+        <AppNotice
+          message="This order could not be loaded from the backend."
+          tone="error"
+        />
       ) : null}
 
       {loadState === "signed-out" ? (
-        <Notice message="Sign in to view and work this order." />
+        <AppNotice message="Sign in to view and work this order." />
       ) : null}
 
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[900px]:grid-cols-1">
@@ -215,8 +226,10 @@ export default function OrderDetailPage() {
               label="Cancel"
               tone="warning"
               onClick={() =>
-                runAction("Cancel", (accessToken) =>
-                  ordraApi.cancelSalesOrder(accessToken, orderId),
+                runAction(
+                  "Cancel",
+                  (accessToken) =>
+                    ordraApi.cancelSalesOrder(accessToken, orderId),
                   `Cancel ${view.reference}? This stops the order workflow.`,
                 )
               }
@@ -228,10 +241,12 @@ export default function OrderDetailPage() {
               icon={ShieldCheck}
               label="Approve"
               onClick={() =>
-                runAction("Approve", (accessToken, note) =>
-                  ordraApi.approveSalesOrder(accessToken, orderId, {
-                    decisionNote: note,
-                  }),
+                runAction(
+                  "Approve",
+                  (accessToken, note) =>
+                    ordraApi.approveSalesOrder(accessToken, orderId, {
+                      decisionNote: note,
+                    }),
                   `Approve ${view.reference}? Stock reservation and dispatch can follow after this.`,
                 )
               }
@@ -244,10 +259,12 @@ export default function OrderDetailPage() {
               label="Return"
               tone="secondary"
               onClick={() =>
-                runAction("Return", (accessToken, note) =>
-                  ordraApi.returnSalesOrder(accessToken, orderId, {
-                    decisionNote: note,
-                  }),
+                runAction(
+                  "Return",
+                  (accessToken, note) =>
+                    ordraApi.returnSalesOrder(accessToken, orderId, {
+                      decisionNote: note,
+                    }),
                   `Return ${view.reference} for changes? The draft owner will need to revise it.`,
                 )
               }
@@ -260,10 +277,12 @@ export default function OrderDetailPage() {
               label="Reject"
               tone="warning"
               onClick={() =>
-                runAction("Reject", (accessToken, note) =>
-                  ordraApi.rejectSalesOrder(accessToken, orderId, {
-                    decisionNote: note,
-                  }),
+                runAction(
+                  "Reject",
+                  (accessToken, note) =>
+                    ordraApi.rejectSalesOrder(accessToken, orderId, {
+                      decisionNote: note,
+                    }),
                   `Reject ${view.reference}? This records a negative approval decision.`,
                 )
               }
@@ -275,8 +294,10 @@ export default function OrderDetailPage() {
               icon={PackageCheck}
               label="Reserve"
               onClick={() =>
-                runAction("Reserve stock", (accessToken) =>
-                  ordraApi.reserveSalesOrder(accessToken, orderId),
+                runAction(
+                  "Reserve stock",
+                  (accessToken) =>
+                    ordraApi.reserveSalesOrder(accessToken, orderId),
                   `Reserve stock for ${view.reference}? Available inventory will be committed to this order.`,
                 )
               }
@@ -288,11 +309,13 @@ export default function OrderDetailPage() {
               icon={Truck}
               label="Dispatch"
               onClick={() =>
-                runAction("Dispatch", (accessToken) =>
-                  ordraApi.dispatchSalesOrder(accessToken, orderId, {
-                    note: "Dispatched from Ordra workspace.",
-                    reference: suggestedDispatchReference(view.reference),
-                  }),
+                runAction(
+                  "Dispatch",
+                  (accessToken) =>
+                    ordraApi.dispatchSalesOrder(accessToken, orderId, {
+                      note: "Dispatched from Ordra workspace.",
+                      reference: suggestedDispatchReference(view.reference),
+                    }),
                   `Dispatch ${view.reference}? This posts stock movement out of the warehouse.`,
                 )
               }
@@ -304,12 +327,14 @@ export default function OrderDetailPage() {
               icon={ReceiptText}
               label="Generate invoice"
               onClick={() =>
-                runAction("Generate invoice", (accessToken) =>
-                  ordraApi.generateInvoiceFromDispatch(
-                    accessToken,
-                    view.dispatchToInvoiceId,
-                    {},
-                  ),
+                runAction(
+                  "Generate invoice",
+                  (accessToken) =>
+                    ordraApi.generateInvoiceFromDispatch(
+                      accessToken,
+                      view.dispatchToInvoiceId,
+                      {},
+                    ),
                   `Generate an invoice for ${view.reference}? Finance will own posting and payment after this.`,
                 )
               }
@@ -406,10 +431,15 @@ export default function OrderDetailPage() {
             {view.approvalEvents.length > 0 ? (
               <div className="grid gap-4">
                 {view.approvalEvents.map((event) => (
-                  <div className="grid grid-cols-[12px_1fr] gap-3" key={event.id}>
+                  <div
+                    className="grid grid-cols-[12px_1fr] gap-3"
+                    key={event.id}
+                  >
                     <span className="mt-2 size-2.5 rounded-full bg-[var(--green)]" />
                     <div>
-                      <strong className="block text-sm">{event.decision}</strong>
+                      <strong className="block text-sm">
+                        {event.decision}
+                      </strong>
                       <span className="text-sm text-[var(--muted)]">
                         {event.note}
                       </span>
@@ -480,7 +510,9 @@ export default function OrderDetailPage() {
               <div className="grid grid-cols-[12px_1fr] gap-3" key={step.title}>
                 <span
                   className={`mt-2 size-2.5 rounded-full ${
-                    step.active ? "bg-[var(--green)]" : "bg-[rgb(16_20_15_/_22%)]"
+                    step.active
+                      ? "bg-[var(--green)]"
+                      : "bg-[rgb(16_20_15_/_22%)]"
                   }`}
                 />
                 <div>
@@ -529,16 +561,6 @@ function ActionButton({
   );
 }
 
-function Notice({
-  message,
-  tone = "warning",
-}: {
-  message: string;
-  tone?: "success" | "warning";
-}) {
-  return <AppNotice message={message} tone={tone} />;
-}
-
 function EmptyState({ message }: { message: string }) {
   return <AppEmptyState message={message} />;
 }
@@ -554,7 +576,8 @@ function buildOrderView(data: DetailData | null) {
   const lines = order?.lines ?? [];
   const approvalEvents = order?.approvalEvents ?? [];
   const invoicesForOrder =
-    data?.invoices.filter((invoice) => invoice.salesOrder.id === order?.id) ?? [];
+    data?.invoices.filter((invoice) => invoice.salesOrder.id === order?.id) ??
+    [];
   const shippedNotInvoiced =
     data?.exceptions.shippedNotInvoiced.find(
       (dispatch) => dispatch.orderReference === order?.reference,

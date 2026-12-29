@@ -20,9 +20,7 @@ import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
-  ApiError,
   CurrentUserContext,
   InventoryAvailabilityRow,
   InventoryReservation,
@@ -33,6 +31,13 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  errorFeedback,
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -107,7 +112,7 @@ export default function InventoryPage() {
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [quarantineForm, setQuarantineForm] = useState<QuarantineForm>({
     productId: "",
     quantity: "1",
@@ -291,8 +296,10 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to post stock adjustments. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to post stock adjustments. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -310,7 +317,7 @@ export default function InventoryPage() {
 
     if (!workflow.begin()) return;
     setFormState("posting-adjustment");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.postStockAdjustment(session.accessToken, {
@@ -327,9 +334,11 @@ export default function InventoryPage() {
         quantityDelta: "",
         reason: "",
       }));
-      setMessage("Stock adjustment posted.");
+      setFeedback(successFeedback("Stock adjustment posted."));
     } catch (error) {
-      setMessage(errorMessage(error, "Stock adjustment could not be posted."));
+      setFeedback(
+        failureFeedback(error, "Stock adjustment could not be posted."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -345,15 +354,17 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to create stock transfers. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to create stock transfers. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!workflow.begin()) return;
     setFormState("creating-transfer");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createStockTransfer(session.accessToken, {
@@ -375,9 +386,11 @@ export default function InventoryPage() {
         quantity: "1",
         reference: suggestedTransferReference(),
       }));
-      setMessage("Stock transfer created.");
+      setFeedback(successFeedback("Stock transfer created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Stock transfer could not be created."));
+      setFeedback(
+        failureFeedback(error, "Stock transfer could not be created."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -396,8 +409,10 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to dispatch or receive transfers. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to dispatch or receive transfers. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -422,7 +437,7 @@ export default function InventoryPage() {
     setFormState(
       action === "dispatch" ? "dispatching-transfer" : "receiving-transfer",
     );
-    setMessage("");
+    setFeedback(null);
 
     try {
       if (action === "dispatch") {
@@ -431,12 +446,14 @@ export default function InventoryPage() {
         await ordraApi.receiveStockTransfer(session.accessToken, transferId);
       }
       await workflow.refresh(() => refreshInventory(session.accessToken));
-      setMessage(
-        action === "dispatch" ? "Transfer dispatched." : "Transfer received.",
+      setFeedback(
+        successFeedback(
+          action === "dispatch" ? "Transfer dispatched." : "Transfer received.",
+        ),
       );
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Transfer action could not be completed."),
+      setFeedback(
+        failureFeedback(error, "Transfer action could not be completed."),
       );
     } finally {
       workflow.finish();
@@ -453,15 +470,17 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to open stock counts. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to open stock counts. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!workflow.begin()) return;
     setFormState("starting-count");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const count = await ordraApi.createStockCount(session.accessToken, {
@@ -477,9 +496,9 @@ export default function InventoryPage() {
         reason: "",
         reference: suggestedCountReference(),
       }));
-      setMessage("Stock count opened.");
+      setFeedback(successFeedback("Stock count opened."));
     } catch (error) {
-      setMessage(errorMessage(error, "Stock count could not be opened."));
+      setFeedback(failureFeedback(error, "Stock count could not be opened."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -498,22 +517,26 @@ export default function InventoryPage() {
     }
 
     if (!selectedLine || !("countId" in selectedLine)) {
-      setMessage(
-        "Choose a product from an open stock count before entering the quantity.",
+      setFeedback(
+        warningFeedback(
+          "Choose a product from an open stock count before entering the quantity.",
+        ),
       );
       return;
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to record count lines. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to record count lines. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!workflow.begin()) return;
     setFormState("recording-count");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.recordStockCountLine(
@@ -532,10 +555,10 @@ export default function InventoryPage() {
         physicalQty: "",
         reason: "",
       }));
-      setMessage("Counted quantity saved.");
+      setFeedback(successFeedback("Counted quantity saved."));
     } catch (error) {
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t save the counted quantity. Please try again.",
         ),
@@ -555,8 +578,10 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to submit or post stock counts. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to submit or post stock counts. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -576,7 +601,7 @@ export default function InventoryPage() {
 
     if (!workflow.begin()) return;
     setFormState(action === "submit" ? "submitting-count" : "posting-count");
-    setMessage("");
+    setFeedback(null);
 
     try {
       if (action === "submit") {
@@ -585,12 +610,16 @@ export default function InventoryPage() {
         await ordraApi.postStockCount(session.accessToken, countId);
       }
       await workflow.refresh(() => refreshInventory(session.accessToken));
-      setMessage(
-        action === "submit" ? "Stock count submitted." : "Stock count posted.",
+      setFeedback(
+        successFeedback(
+          action === "submit"
+            ? "Stock count submitted."
+            : "Stock count posted.",
+        ),
       );
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Stock count action could not be completed."),
+      setFeedback(
+        failureFeedback(error, "Stock count action could not be completed."),
       );
     } finally {
       workflow.finish();
@@ -607,8 +636,10 @@ export default function InventoryPage() {
     }
 
     if (!canManageInventory(data)) {
-      setMessage(
-        "Your role doesn’t allow you to manage quarantine stock. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to manage quarantine stock. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -633,7 +664,7 @@ export default function InventoryPage() {
     setFormState(
       action === "quarantine" ? "posting-quarantine" : "releasing-quarantine",
     );
-    setMessage("");
+    setFeedback(null);
 
     try {
       const body = {
@@ -655,14 +686,16 @@ export default function InventoryPage() {
         quantity: "1",
         reason: "",
       }));
-      setMessage(
-        action === "quarantine"
-          ? "Stock moved into quarantine."
-          : "Stock released from quarantine.",
+      setFeedback(
+        successFeedback(
+          action === "quarantine"
+            ? "Stock moved into quarantine."
+            : "Stock released from quarantine.",
+        ),
       );
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Quarantine action could not be completed."),
+      setFeedback(
+        failureFeedback(error, "Quarantine action could not be completed."),
       );
     } finally {
       workflow.finish();
@@ -686,7 +719,7 @@ export default function InventoryPage() {
         <Notice message="We couldn’t load your inventory. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -1482,7 +1515,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -1996,12 +2029,4 @@ function firstOpenCountLine(counts: InventoryStockCount[]) {
         value: line.id,
       })),
     )[0];
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
 }

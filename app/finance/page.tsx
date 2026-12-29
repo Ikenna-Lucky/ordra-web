@@ -20,7 +20,6 @@ import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   AccountingPeriod,
   ApiError,
@@ -41,6 +40,13 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  errorFeedback,
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -161,7 +167,7 @@ export default function FinancePage() {
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [paymentForm, setPaymentForm] = useState<PaymentForm>({
     amount: "",
     bankAccountId: "",
@@ -252,15 +258,17 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to open accounting periods. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to open accounting periods. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!workflow.begin()) return;
     setFormState("creating-period");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createAccountingPeriod(session.accessToken, {
@@ -270,9 +278,11 @@ export default function FinancePage() {
       });
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setPeriodForm({ name: "", periodEnd: "", periodStart: "" });
-      setMessage("Accounting period opened.");
+      setFeedback(successFeedback("Accounting period opened."));
     } catch (error) {
-      setMessage(errorMessage(error, "Accounting period could not be opened."));
+      setFeedback(
+        failureFeedback(error, "Accounting period could not be opened."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -288,8 +298,10 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to lock accounting periods. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to lock accounting periods. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -307,14 +319,16 @@ export default function FinancePage() {
 
     if (!workflow.begin()) return;
     setFormState("locking-period");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.lockAccountingPeriod(session.accessToken, periodId);
       await workflow.refresh(() => refreshFinance(session.accessToken));
-      setMessage("Accounting period locked.");
+      setFeedback(successFeedback("Accounting period locked."));
     } catch (error) {
-      setMessage(errorMessage(error, "Accounting period could not be locked."));
+      setFeedback(
+        failureFeedback(error, "Accounting period could not be locked."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -330,15 +344,17 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to create manual journals. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to create manual journals. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!workflow.begin()) return;
     setFormState("creating-journal");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const amountMinor = Math.round(Number(journalForm.amount) * 100);
@@ -367,9 +383,11 @@ export default function FinancePage() {
         memo: "",
         reference: suggestedJournalReference(),
       }));
-      setMessage("Manual journal created.");
+      setFeedback(successFeedback("Manual journal created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Manual journal could not be created."));
+      setFeedback(
+        failureFeedback(error, "Manual journal could not be created."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -388,8 +406,10 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to post or reverse journals. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to post or reverse journals. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -399,8 +419,10 @@ export default function FinancePage() {
         (row) => row.journalId === journalId && row.action === action,
       )
     ) {
-      setMessage(
-        "This journal is not eligible for that action. Refresh its status before continuing.",
+      setFeedback(
+        warningFeedback(
+          "This journal is not eligible for that action. Refresh its status before continuing.",
+        ),
       );
       return;
     }
@@ -420,7 +442,7 @@ export default function FinancePage() {
 
     if (!workflow.begin()) return;
     setFormState(action === "post" ? "posting-journal" : "reversing-journal");
-    setMessage("");
+    setFeedback(null);
 
     try {
       if (action === "post") {
@@ -433,9 +455,15 @@ export default function FinancePage() {
         });
       }
       await workflow.refresh(() => refreshFinance(session.accessToken));
-      setMessage(action === "post" ? "Journal posted." : "Journal reversed.");
+      setFeedback(
+        successFeedback(
+          action === "post" ? "Journal posted." : "Journal reversed.",
+        ),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Journal action could not be completed."));
+      setFeedback(
+        failureFeedback(error, "Journal action could not be completed."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -453,7 +481,7 @@ export default function FinancePage() {
       paymentDate: today,
       reference: suggestedPaymentReference(item.reference),
     });
-    setMessage("");
+    setFeedback(null);
   }
 
   async function runFinanceQueueAction(item: FinanceQueueItem) {
@@ -465,8 +493,10 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to work this finance queue. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to work this finance queue. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -476,8 +506,10 @@ export default function FinancePage() {
         (row) => row.id === item.id && row.action === item.action,
       )
     ) {
-      setMessage(
-        "This document is no longer eligible for that action. Refresh the finance queue.",
+      setFeedback(
+        warningFeedback(
+          "This document is no longer eligible for that action. Refresh the finance queue.",
+        ),
       );
       return;
     }
@@ -502,7 +534,7 @@ export default function FinancePage() {
 
     if (!workflow.begin()) return;
     setFormState("posting-document");
-    setMessage("");
+    setFeedback(null);
 
     try {
       if (item.action === "post-invoice") {
@@ -514,10 +546,10 @@ export default function FinancePage() {
       }
 
       await workflow.refresh(() => refreshFinance(session.accessToken));
-      setMessage(`${item.actionLabel} completed.`);
+      setFeedback(successFeedback(`${item.actionLabel} completed.`));
     } catch (error) {
-      setMessage(
-        errorMessage(error, `${item.actionLabel} could not be completed.`),
+      setFeedback(
+        failureFeedback(error, `${item.actionLabel} could not be completed.`),
       );
     } finally {
       workflow.finish();
@@ -534,28 +566,38 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to record payments. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to record payments. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!selectedPaymentItem) {
-      setMessage(
-        "Choose an invoice or supplier bill before recording a payment.",
+      setFeedback(
+        warningFeedback(
+          "Choose an invoice or supplier bill before recording a payment.",
+        ),
       );
       return;
     }
 
     if (!paymentForm.reference.trim()) {
-      setMessage("Enter a reference to identify this payment.");
+      setFeedback(
+        warningFeedback("Enter a reference to identify this payment."),
+      );
       return;
     }
 
     const amountMinor = moneyToMinor(paymentForm.amount);
 
     if (amountMinor <= 0 || amountMinor > selectedPaymentItem.amountMinor) {
-      setMessage("Enter a payment amount within the outstanding balance.");
+      setFeedback(
+        warningFeedback(
+          "Enter a payment amount within the outstanding balance.",
+        ),
+      );
       return;
     }
 
@@ -571,7 +613,7 @@ export default function FinancePage() {
 
     if (!workflow.begin()) return;
     setFormState("recording-payment");
-    setMessage("");
+    setFeedback(null);
 
     const body = {
       amountMinor,
@@ -609,9 +651,9 @@ export default function FinancePage() {
         paymentDate: today,
         reference: "",
       });
-      setMessage("Payment recorded.");
+      setFeedback(successFeedback("Payment recorded."));
     } catch (error) {
-      setMessage(errorMessage(error, "Payment could not be recorded."));
+      setFeedback(failureFeedback(error, "Payment could not be recorded."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -627,15 +669,17 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to import bank statements. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to import bank statements. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
 
     if (!workflow.begin()) return;
     setFormState("importing-bank-statement");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createBankStatement(session.accessToken, {
@@ -671,9 +715,11 @@ export default function FinancePage() {
         externalReference: "",
         reference: suggestedBankStatementReference(),
       }));
-      setMessage("Bank statement imported.");
+      setFeedback(successFeedback("Bank statement imported."));
     } catch (error) {
-      setMessage(errorMessage(error, "Bank statement could not be imported."));
+      setFeedback(
+        failureFeedback(error, "Bank statement could not be imported."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -690,7 +736,7 @@ export default function FinancePage() {
 
     const lineKey = `${statementId}:${lineId}`;
     setSuggestionLineKey(lineKey);
-    setMessage("");
+    setFeedback(null);
 
     try {
       const response = await ordraApi.bankStatementLineSuggestions(
@@ -700,17 +746,21 @@ export default function FinancePage() {
         { toleranceDays: 7 },
       );
       setSuggestions(response);
-      setMessage(
+      setFeedback(
         response.suggestions.length > 0
-          ? "Match suggestions loaded."
-          : "No exact payment suggestions found for this line.",
+          ? successFeedback("Match suggestions loaded.")
+          : warningFeedback(
+              "No exact payment suggestions found for this line.",
+            ),
       );
     } catch (error) {
       setSuggestions(null);
-      setMessage(
-        errorMessage(
-          error,
-          "We couldn’t find matching payments. Please try again.",
+      setFeedback(
+        errorFeedback(
+          errorMessage(
+            error,
+            "We couldn’t find matching payments. Please try again.",
+          ),
         ),
       );
     }
@@ -729,8 +779,10 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to match bank statement lines. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to match bank statement lines. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -747,7 +799,7 @@ export default function FinancePage() {
 
     if (!workflow.begin()) return;
     setFormState("matching-bank-line");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.matchBankStatementLine(
@@ -764,10 +816,10 @@ export default function FinancePage() {
       await workflow.refresh(() => refreshFinance(session.accessToken));
       setSuggestions(null);
       setSuggestionLineKey("");
-      setMessage("Bank transaction matched to the payment.");
+      setFeedback(successFeedback("Bank transaction matched to the payment."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Bank statement line could not be matched."),
+      setFeedback(
+        failureFeedback(error, "Bank statement line could not be matched."),
       );
     } finally {
       workflow.finish();
@@ -788,8 +840,10 @@ export default function FinancePage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "Your role doesn’t allow you to reverse bank matches. Ask your workspace administrator for access.",
+      setFeedback(
+        errorFeedback(
+          "Your role doesn’t allow you to reverse bank matches. Ask your workspace administrator for access.",
+        ),
       );
       return;
     }
@@ -808,7 +862,7 @@ export default function FinancePage() {
 
     if (!workflow.begin()) return;
     setFormState("reversing-bank-match");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.reverseBankReconciliationMatch(
@@ -819,10 +873,13 @@ export default function FinancePage() {
         { reason: "Reversed from finance reconciliation desk." },
       );
       await workflow.refresh(() => refreshFinance(session.accessToken));
-      setMessage("Bank reconciliation match reversed.");
+      setFeedback(successFeedback("Bank reconciliation match reversed."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "We couldn’t undo this match. Please try again."),
+      setFeedback(
+        failureFeedback(
+          error,
+          "We couldn’t undo this match. Please try again.",
+        ),
       );
     } finally {
       workflow.finish();
@@ -846,7 +903,7 @@ export default function FinancePage() {
         <Notice message="We couldn’t load your finances. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -2273,7 +2330,7 @@ function FormSelect({
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {

@@ -20,7 +20,6 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
-  ApiError,
   MasterDataCustomer,
   SalesInvoice,
   SalesOrder,
@@ -30,6 +29,11 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -98,10 +102,7 @@ export default function CustomersPage() {
     taxIdentifier: "",
   });
   const [customerFilter, setCustomerFilter] = useState<CustomerFilter>("all");
-  const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">(
-    "warning",
-  );
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [customerQuery, setCustomerQuery] = useState("");
 
   function applyCustomersData(loadedData: CustomersData) {
@@ -182,8 +183,7 @@ export default function CustomersPage() {
       state: customer.state ?? "",
       taxIdentifier: customer.taxIdentifier ?? "",
     });
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
   }
 
   function cancelEditCustomer() {
@@ -212,8 +212,7 @@ export default function CustomersPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-customer");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       const body = {
@@ -255,11 +254,13 @@ export default function CustomersPage() {
         state: "",
         taxIdentifier: "",
       }));
-      setMessage(editingCustomerId ? "Customer updated." : "Customer created.");
-      setMessageTone("success");
+      setFeedback(
+        successFeedback(
+          editingCustomerId ? "Customer updated." : "Customer created.",
+        ),
+      );
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Customer could not be saved."));
+      setFeedback(failureFeedback(error, "Customer could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -276,8 +277,7 @@ export default function CustomersPage() {
 
     if (!workflow.begin()) return;
     setFormState("deactivating-customer");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.deactivateMasterDataCustomer(
@@ -288,11 +288,9 @@ export default function CustomersPage() {
       if (editingCustomerId === customerId) {
         cancelEditCustomer();
       }
-      setMessage("Customer deactivated.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Customer deactivated."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Customer could not be deactivated."));
+      setFeedback(failureFeedback(error, "Customer could not be deactivated."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -305,7 +303,7 @@ export default function CustomersPage() {
         <Notice message="We couldn’t load your customers. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -1027,16 +1025,8 @@ function customerExposure(
     .sort((a, b) => b.total - a.total);
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
-}
-
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {

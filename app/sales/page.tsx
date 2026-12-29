@@ -543,7 +543,7 @@ async function loadSalesData(accessToken: string): Promise<SalesData> {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {

@@ -16,7 +16,6 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
-  ApiError,
   InventoryAvailabilityRow,
   InventoryReservation,
   PayablesAging,
@@ -31,6 +30,11 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -69,10 +73,7 @@ export default function ReportsPage() {
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
-  const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">(
-    "warning",
-  );
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [reportForm, setReportForm] = useState<SavedReportForm>({
     isShared: true,
     name: "",
@@ -156,8 +157,7 @@ export default function ReportsPage() {
 
     if (!workflow.begin()) return;
     setFormState(editingReportId ? "updating-report" : "saving-report");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       const body = {
@@ -178,13 +178,13 @@ export default function ReportsPage() {
       }
       await workflow.refresh(() => refreshReports(session.accessToken));
       resetReportForm();
-      setMessage(
-        editingReportId ? "Saved report updated." : "Saved report created.",
+      setFeedback(
+        successFeedback(
+          editingReportId ? "Saved report updated." : "Saved report created.",
+        ),
       );
-      setMessageTone("success");
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Saved report could not be saved."));
+      setFeedback(failureFeedback(error, "Saved report could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -201,8 +201,7 @@ export default function ReportsPage() {
 
     if (!workflow.begin()) return;
     setFormState("archiving");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.archiveSavedReport(session.accessToken, reportId);
@@ -210,11 +209,11 @@ export default function ReportsPage() {
       if (editingReportId === reportId) {
         resetReportForm();
       }
-      setMessage("Saved report archived.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Saved report archived."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Saved report could not be archived."));
+      setFeedback(
+        failureFeedback(error, "Saved report could not be archived."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -231,19 +230,18 @@ export default function ReportsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-snapshot");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.requestReportSnapshot(session.accessToken, reportId, {
         filters: {},
       });
       await workflow.refresh(() => refreshReports(session.accessToken));
-      setMessage("Report snapshot queued.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Report snapshot queued."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Report snapshot could not be queued."));
+      setFeedback(
+        failureFeedback(error, "Report snapshot could not be queued."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -256,7 +254,7 @@ export default function ReportsPage() {
         <Notice message="We couldn’t load your reports. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -985,7 +983,7 @@ function buildAgingComparison(data: ReportsData | null, currency: string) {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -1136,14 +1134,6 @@ function formatCompactMoney(amountMinor: number, currency: string) {
     notation: "compact",
     style: "currency",
   }).format(amountMinor / 100);
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
 }
 
 function humanize(value: string) {

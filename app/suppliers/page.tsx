@@ -22,7 +22,6 @@ import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
-  ApiError,
   MasterDataSupplier,
   PayablesAging,
   PurchaseOrder,
@@ -33,6 +32,11 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -102,10 +106,7 @@ export default function SuppliersPage() {
     taxIdentifier: "",
   });
   const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>("all");
-  const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">(
-    "warning",
-  );
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [supplierQuery, setSupplierQuery] = useState("");
 
   function applySuppliersData(loadedData: SuppliersData) {
@@ -186,8 +187,7 @@ export default function SuppliersPage() {
       state: supplier.state ?? "",
       taxIdentifier: supplier.taxIdentifier ?? "",
     });
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
   }
 
   function cancelEditSupplier() {
@@ -216,8 +216,7 @@ export default function SuppliersPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-supplier");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       const body = {
@@ -259,12 +258,14 @@ export default function SuppliersPage() {
         state: "",
         taxIdentifier: "",
       }));
-      setMessage(editingSupplierId ? "Supplier updated." : "Supplier created.");
-      setMessageTone("success");
+      setFeedback(
+        successFeedback(
+          editingSupplierId ? "Supplier updated." : "Supplier created.",
+        ),
+      );
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t save this supplier. Check the details and try again.",
         ),
@@ -285,8 +286,7 @@ export default function SuppliersPage() {
 
     if (!workflow.begin()) return;
     setFormState("deactivating-supplier");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.deactivateMasterDataSupplier(
@@ -297,12 +297,10 @@ export default function SuppliersPage() {
       if (editingSupplierId === supplierId) {
         cancelEditSupplier();
       }
-      setMessage("Supplier deactivated.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Supplier deactivated."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(
-        errorMessage(
+      setFeedback(
+        failureFeedback(
           error,
           "We couldn’t deactivate this supplier. Please try again.",
         ),
@@ -319,7 +317,7 @@ export default function SuppliersPage() {
         <Notice message="We couldn’t load your suppliers. Please refresh to try again." />
       ) : null}
 
-      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(320px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -1108,7 +1106,7 @@ function supplierExposure(bills: PayablesAging["bills"], currency: string) {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -1171,12 +1169,4 @@ function humanize(value: string) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
 }

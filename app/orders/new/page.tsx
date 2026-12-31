@@ -18,7 +18,6 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import {
-  ApiError,
   MasterDataCustomer,
   MasterDataProduct,
   MasterDataTaxCode,
@@ -26,6 +25,12 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -84,7 +89,7 @@ export default function NewOrderPage() {
   const [submitState, setSubmitState] = useState<
     "idle" | "submitting" | "created" | "error"
   >("idle");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -99,7 +104,9 @@ export default function NewOrderPage() {
       return;
     }
 
-    const orderIdToEdit = new URLSearchParams(window.location.search).get("edit");
+    const orderIdToEdit = new URLSearchParams(window.location.search).get(
+      "edit",
+    );
 
     Promise.all([
       ordraApi.masterDataCustomers(session.accessToken),
@@ -116,7 +123,9 @@ export default function NewOrderPage() {
           return;
         }
 
-        const firstBranch = structure.branches.find((branch) => branch.isActive);
+        const firstBranch = structure.branches.find(
+          (branch) => branch.isActive,
+        );
         const firstWarehouse = structure.warehouses.find(
           (warehouse) => warehouse.isActive,
         );
@@ -131,7 +140,8 @@ export default function NewOrderPage() {
           currencyCode: orderToEdit?.currencyCode ?? me.tenant.baseCurrency,
           customerId: orderToEdit?.customerId ?? activeCustomer?.id ?? "",
           dueDate: dateInputValue(orderToEdit?.dueDate),
-          orderDate: dateInputValue(orderToEdit?.orderDate) || current.orderDate,
+          orderDate:
+            dateInputValue(orderToEdit?.orderDate) || current.orderDate,
           reference: orderToEdit?.reference ?? current.reference,
           warehouseId: orderToEdit?.warehouseId ?? firstWarehouse?.id ?? "",
         }));
@@ -147,7 +157,9 @@ export default function NewOrderPage() {
           );
           if (orderToEdit.status !== "DRAFT") {
             setSubmitState("error");
-            setMessage("Only draft sales orders can be edited.");
+            setFeedback(
+              warningFeedback("Only draft sales orders can be edited."),
+            );
           }
         } else {
           setLines((current) =>
@@ -175,7 +187,10 @@ export default function NewOrderPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildOrderFormView(data, form, lines), [data, form, lines]);
+  const view = useMemo(
+    () => buildOrderFormView(data, form, lines),
+    [data, form, lines],
+  );
 
   if (loadState === "loading") {
     return (
@@ -190,26 +205,30 @@ export default function NewOrderPage() {
 
     if (!session) {
       setSubmitState("error");
-      setMessage("Sign in before creating an order.");
+      setFeedback(warningFeedback("Sign in before creating an order."));
       return;
     }
 
     if (!form.customerId || !form.branchId || !form.warehouseId) {
       setSubmitState("error");
-      setMessage("Choose a customer, branch, and warehouse first.");
+      setFeedback(
+        warningFeedback("Choose a customer, branch, and warehouse first."),
+      );
       return;
     }
 
-    const validLines = lines.filter((line) => line.productId && line.quantity > 0);
+    const validLines = lines.filter(
+      (line) => line.productId && line.quantity > 0,
+    );
 
     if (validLines.length === 0) {
       setSubmitState("error");
-      setMessage("Add at least one product line.");
+      setFeedback(warningFeedback("Add at least one product line."));
       return;
     }
 
     setSubmitState("submitting");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const body = {
@@ -228,23 +247,30 @@ export default function NewOrderPage() {
         warehouseId: form.warehouseId,
       };
       const order = editingOrderId
-        ? await ordraApi.updateSalesOrder(session.accessToken, editingOrderId, body)
+        ? await ordraApi.updateSalesOrder(
+            session.accessToken,
+            editingOrderId,
+            body,
+          )
         : await ordraApi.createSalesOrder(session.accessToken, body);
 
       setSubmitState("created");
-      setMessage(
-        editingOrderId
-          ? `${order.reference} was updated.`
-          : `${order.reference} was created as a draft order.`,
+      setFeedback(
+        successFeedback(
+          editingOrderId
+            ? `${order.reference} was updated.`
+            : `${order.reference} was created as a draft order.`,
+        ),
       );
     } catch (error) {
       setSubmitState("error");
-      setMessage(
-        error instanceof ApiError
-          ? error.message
-              : editingOrderId
-                ? "The order could not be updated."
-                : "The order could not be created.",
+      setFeedback(
+        failureFeedback(
+          error,
+          editingOrderId
+            ? "The order could not be updated."
+            : "The order could not be created.",
+        ),
       );
     }
   }
@@ -252,11 +278,14 @@ export default function NewOrderPage() {
   return (
     <AppShell active="orders">
       {loadState === "error" ? (
-        <Notice message="Order setup data could not be loaded from the backend." />
+        <AppNotice
+          message="Order setup data could not be loaded from the backend."
+          tone="error"
+        />
       ) : null}
 
       {loadState === "signed-out" ? (
-        <Notice message="Sign in to create a sales order." />
+        <AppNotice message="Sign in to create a sales order." />
       ) : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
@@ -295,12 +324,7 @@ export default function NewOrderPage() {
         </button>
       </section>
 
-      {message ? (
-        <Notice
-          message={message}
-          tone={submitState === "created" ? "success" : "warning"}
-        />
-      ) : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_minmax(320px,0.36fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -318,7 +342,9 @@ export default function NewOrderPage() {
               <input
                 className={inputClasses}
                 readOnly
-                value={editingOrderId ? form.reference : "Assigned when created"}
+                value={
+                  editingOrderId ? form.reference : "Assigned when created"
+                }
               />
             </Field>
             <Field label="Customer" icon={UserRound}>
@@ -349,7 +375,8 @@ export default function NewOrderPage() {
                     branchId: event.target.value,
                     warehouseId:
                       view.warehouses.find(
-                        (warehouse) => warehouse.branchId === event.target.value,
+                        (warehouse) =>
+                          warehouse.branchId === event.target.value,
                       )?.id ?? "",
                   }))
                 }
@@ -422,8 +449,14 @@ export default function NewOrderPage() {
           </h2>
           <div className="mt-5 grid gap-3">
             <SummaryRow label="Lines" value={String(view.lineCount)} />
-            <SummaryRow label="Subtotal" value={formatMoney(view.subtotalMinor, view.currency)} />
-            <SummaryRow label="Discount" value={formatMoney(view.discountMinor, view.currency)} />
+            <SummaryRow
+              label="Subtotal"
+              value={formatMoney(view.subtotalMinor, view.currency)}
+            />
+            <SummaryRow
+              label="Discount"
+              value={formatMoney(view.discountMinor, view.currency)}
+            />
             <div className="border-t border-[rgb(16_20_15_/_10%)] pt-3">
               <SummaryRow
                 label="Draft total"
@@ -433,8 +466,8 @@ export default function NewOrderPage() {
             </div>
           </div>
           <p className="mt-5 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-            Taxes are accepted by the backend but current order totals use
-            line price and discount. Posting documents will handle the finance
+            Taxes are accepted by the backend but current order totals use line
+            price and discount. Posting documents will handle the finance
             controls later in the workflow.
           </p>
         </aside>
@@ -601,7 +634,7 @@ function dateInputValue(value?: string | null) {
 }
 
 const inputClasses =
-  "min-h-11 w-full rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)] focus:ring-2 focus:ring-[rgb(0_123_95_/_10%)]";
+  "min-h-11 w-full rounded-md border border-[var(--field-border)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]";
 
 function Field({
   children,
@@ -638,16 +671,6 @@ function MiniField({
       {children}
     </label>
   );
-}
-
-function Notice({
-  message,
-  tone = "warning",
-}: {
-  message: string;
-  tone?: "success" | "warning";
-}) {
-  return <AppNotice message={message} tone={tone} />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -687,7 +710,9 @@ function buildOrderFormView(
   const products = data?.products.filter((product) => product.isActive) ?? [];
   const subtotalMinor = lines.reduce(
     (total, line) =>
-      total + Math.round(line.quantity * line.unitPriceMinor) - line.discountMinor,
+      total +
+      Math.round(line.quantity * line.unitPriceMinor) -
+      line.discountMinor,
     0,
   );
   const discountMinor = lines.reduce(
@@ -696,17 +721,20 @@ function buildOrderFormView(
   );
 
   return {
-    branches: data?.structure.branches.filter((branch) => branch.isActive) ?? [],
+    branches:
+      data?.structure.branches.filter((branch) => branch.isActive) ?? [],
     currency: form.currencyCode || "USD",
     customers: data?.customers.filter((customer) => customer.isActive) ?? [],
     discountMinor,
     grandTotalMinor: Math.max(0, subtotalMinor),
-    lineCount: lines.filter((line) => line.productId && line.quantity > 0).length,
+    lineCount: lines.filter((line) => line.productId && line.quantity > 0)
+      .length,
     products,
     subtotalMinor: Math.max(0, subtotalMinor + discountMinor),
     taxCodes: data?.taxCodes.filter((taxCode) => taxCode.isActive) ?? [],
     warehouses:
-      data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ?? [],
+      data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ??
+      [],
   };
 }
 

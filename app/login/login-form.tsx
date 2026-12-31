@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, KeyRound, Mail } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ApiError, ordraApi } from "@/lib/api";
-import { saveSession } from "@/lib/session";
+import { saveSession, clearSession } from "@/lib/session";
 
 const fieldClass =
-  "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-white px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
+  "min-h-12 w-full rounded-full border border-[var(--field-border)] bg-white px-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]";
 
 export function LoginForm() {
+  useEffect(() => {
+    clearSession();
+  }, []);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,7 +31,16 @@ export function LoginForm() {
     try {
       const session = await ordraApi.login({ tenantSlug, email, password });
       saveSession(session);
-      router.push("/dashboard");
+      const next = new URLSearchParams(window.location.search).get("next");
+      const safeNext =
+        next &&
+        /^\/(account|dashboard|sales|orders|customers|returns|inventory|products|purchases|suppliers|finance|reports|settings)(\/|\?|$)/.test(
+          next,
+        ) &&
+        !next.includes("\\")
+          ? next
+          : "/dashboard";
+      router.replace(safeNext);
     } catch (caughtError) {
       const message =
         caughtError instanceof ApiError
@@ -49,7 +61,7 @@ export function LoginForm() {
           </span>
           <div className="relative">
             <Building2
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -70,7 +82,7 @@ export function LoginForm() {
           </span>
           <div className="relative">
             <Mail
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -90,7 +102,7 @@ export function LoginForm() {
           </span>
           <div className="relative">
             <KeyRound
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -107,9 +119,16 @@ export function LoginForm() {
           </div>
         </label>
 
+        <Link
+          className="justify-self-end text-sm font-black text-[var(--green)] no-underline hover:underline"
+          href="/forgot-password"
+        >
+          Forgot password?
+        </Link>
+
         {error ? (
           <p
-            className="m-0 rounded-2xl border border-[rgb(185_108_0_/_22%)] bg-[rgb(185_108_0_/_8%)] p-3 text-sm leading-[1.5] text-[var(--amber)]"
+            className="m-0 rounded-2xl border border-[rgb(185_108_0_/_22%)] bg-[rgb(185_108_0_/_8%)] p-3 text-sm leading-[1.5] text-[var(--amber-text)]"
             role="alert"
           >
             {error}

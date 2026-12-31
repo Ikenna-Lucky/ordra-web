@@ -15,10 +15,11 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { barWidth } from "@/lib/bar-width";
 import {
-  ApiError,
   InventoryAvailabilityRow,
   InventoryReservation,
+  MonthlySales,
   PayablesAging,
   PurchasingControlSummary,
   PurchasingExceptions,
@@ -31,12 +32,18 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
 type ReportsData = {
   availability: InventoryAvailabilityRow[];
+  monthlySales: MonthlySales;
   payables: PayablesAging;
   purchasingExceptions: PurchasingExceptions;
   purchasingSummary: PurchasingControlSummary;
@@ -69,10 +76,7 @@ export default function ReportsPage() {
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
-  const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "warning">(
-    "warning",
-  );
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [reportForm, setReportForm] = useState<SavedReportForm>({
     isShared: true,
     name: "",
@@ -156,8 +160,7 @@ export default function ReportsPage() {
 
     if (!workflow.begin()) return;
     setFormState(editingReportId ? "updating-report" : "saving-report");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       const body = {
@@ -178,13 +181,13 @@ export default function ReportsPage() {
       }
       await workflow.refresh(() => refreshReports(session.accessToken));
       resetReportForm();
-      setMessage(
-        editingReportId ? "Saved report updated." : "Saved report created.",
+      setFeedback(
+        successFeedback(
+          editingReportId ? "Saved report updated." : "Saved report created.",
+        ),
       );
-      setMessageTone("success");
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Saved report could not be saved."));
+      setFeedback(failureFeedback(error, "Saved report could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -201,8 +204,7 @@ export default function ReportsPage() {
 
     if (!workflow.begin()) return;
     setFormState("archiving");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.archiveSavedReport(session.accessToken, reportId);
@@ -210,11 +212,11 @@ export default function ReportsPage() {
       if (editingReportId === reportId) {
         resetReportForm();
       }
-      setMessage("Saved report archived.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Saved report archived."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Saved report could not be archived."));
+      setFeedback(
+        failureFeedback(error, "Saved report could not be archived."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -231,19 +233,18 @@ export default function ReportsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-snapshot");
-    setMessage("");
-    setMessageTone("warning");
+    setFeedback(null);
 
     try {
       await ordraApi.requestReportSnapshot(session.accessToken, reportId, {
         filters: {},
       });
       await workflow.refresh(() => refreshReports(session.accessToken));
-      setMessage("Report snapshot queued.");
-      setMessageTone("success");
+      setFeedback(successFeedback("Report snapshot queued."));
     } catch (error) {
-      setMessageTone("warning");
-      setMessage(errorMessage(error, "Report snapshot could not be queued."));
+      setFeedback(
+        failureFeedback(error, "Report snapshot could not be queued."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -256,7 +257,7 @@ export default function ReportsPage() {
         <Notice message="We couldn’t load your reports. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <AppNotice message={message} tone={messageTone} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid grid-cols-[minmax(0,0.66fr)_minmax(320px,0.34fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -272,7 +273,7 @@ export default function ReportsPage() {
             </h1>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1">
+          <div className="grid grid-cols-4 gap-3 max-[1360px]:grid-cols-2 max-[620px]:grid-cols-1">
             {view.metrics.map(({ danger, Icon, label, note, value }) => (
               <article
                 className={`min-h-[112px] rounded-[12px] border px-4 py-3 ${
@@ -293,7 +294,9 @@ export default function ReportsPage() {
                 </strong>
                 <p
                   className={`mt-2 mb-0 text-sm font-semibold ${
-                    danger ? "text-[var(--amber)]" : "text-[#15934a]"
+                    danger
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                   }`}
                 >
                   {data ? note : "Available when your reports are loaded"}
@@ -313,7 +316,7 @@ export default function ReportsPage() {
                 Whether the numbers are safe enough to discuss.
               </p>
             </div>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
               {view.readinessScore}
             </span>
           </div>
@@ -329,7 +332,7 @@ export default function ReportsPage() {
                     {item.detail}
                   </span>
                 </div>
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
                   {item.state}
                 </span>
               </div>
@@ -340,7 +343,8 @@ export default function ReportsPage() {
 
       <ReportVisuals
         available={data !== null}
-        sales={view.salesChart.slice(0, 3)}
+        currency={resolveCurrency(data)}
+        monthlySales={data?.monthlySales}
         issues={view.exceptionChart}
       />
 
@@ -445,7 +449,7 @@ export default function ReportsPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Report library
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.savedReports.length} active
             </span>
           </div>
@@ -482,7 +486,7 @@ export default function ReportsPage() {
                       Snapshot
                     </button>
                     <button
-                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                      className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                       disabled={workflow.blocked || formState !== "idle"}
                       onClick={() => archiveReport(report.id)}
                       type="button"
@@ -519,7 +523,7 @@ export default function ReportsPage() {
           <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
             Exception queue
           </h2>
-          <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
             {view.exceptions.length} items
           </span>
         </div>
@@ -569,8 +573,8 @@ function buildReportsView(data: ReportsData | null) {
     salesExceptionCount + purchasingExceptionCount + lowStockCount;
   const readinessScore =
     totalExceptions === 0 && data?.trialBalance.isBalanced ? "Clean" : "Review";
-  const activeReservations = (data?.reservations ?? []).filter(
-    (row) => row.status !== "RELEASED",
+  const activeReservations = (data?.reservations ?? []).filter((row) =>
+    ["ACTIVE", "PARTIALLY_RELEASED"].includes(row.status),
   ).length;
 
   return {
@@ -907,19 +911,19 @@ function AgingComparisonPanel({
                 {row.label}
               </span>
               <span className="grid gap-1">
-                <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
+                <span className="my-1 h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
                   <span
                     className="block h-2 rounded-full bg-[var(--green)]"
                     style={{
-                      width: `${Math.max(5, Math.round((row.receivableRaw / max) * 100))}%`,
+                      width: `${barWidth(row.receivableRaw, max)}%`,
                     }}
                   />
                 </span>
-                <span className="h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
+                <span className="my-1 h-2 rounded-full bg-[rgb(16_20_15_/_7%)]">
                   <span
                     className="block h-2 rounded-full bg-[var(--amber)]"
                     style={{
-                      width: `${Math.max(5, Math.round((row.payableRaw / max) * 100))}%`,
+                      width: `${barWidth(row.payableRaw, max)}%`,
                     }}
                   />
                 </span>
@@ -985,7 +989,7 @@ function buildAgingComparison(data: ReportsData | null, currency: string) {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -994,7 +998,7 @@ function EmptyState({ message }: { message: string }) {
 
 function StatusPill({ state }: { state: string }) {
   return (
-    <span className="rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber)]">
+    <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(185_108_0_/_10%)] px-3 py-1 text-xs font-bold text-[var(--amber-text)]">
       {state}
     </span>
   );
@@ -1013,7 +1017,7 @@ function FormField({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       />
@@ -1036,7 +1040,7 @@ function FormSelect({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -1053,6 +1057,7 @@ function FormSelect({
 async function loadReports(accessToken: string): Promise<ReportsData> {
   const [
     salesSummary,
+    monthlySales,
     salesExceptions,
     receivables,
     purchasingSummary,
@@ -1065,6 +1070,7 @@ async function loadReports(accessToken: string): Promise<ReportsData> {
     savedReports,
   ] = await Promise.all([
     ordraApi.salesControlSummary(accessToken),
+    ordraApi.monthlySales(accessToken),
     ordraApi.salesFulfilmentExceptions(accessToken),
     ordraApi.salesReceivablesAging(accessToken),
     ordraApi.purchasingControlSummary(accessToken),
@@ -1079,6 +1085,7 @@ async function loadReports(accessToken: string): Promise<ReportsData> {
 
   return {
     availability,
+    monthlySales,
     payables,
     purchasingExceptions,
     purchasingSummary,
@@ -1136,14 +1143,6 @@ function formatCompactMoney(amountMinor: number, currency: string) {
     notation: "compact",
     style: "currency",
   }).format(amountMinor / 100);
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
 }
 
 function humanize(value: string) {

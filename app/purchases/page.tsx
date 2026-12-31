@@ -147,8 +147,8 @@ export default function PurchasesPage() {
                   !data
                     ? "text-[var(--muted)]"
                     : danger
-                      ? "text-[var(--amber)]"
-                      : "text-[#15934a]"
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                 }`}
               >
                 {data ? note : "Available when your workspace is connected"}
@@ -170,7 +170,7 @@ export default function PurchasesPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Recent purchase orders
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.orderMeta}
             </span>
           </div>
@@ -219,7 +219,7 @@ export default function PurchasesPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Payables
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.payablesMeta}
             </span>
           </div>
@@ -287,7 +287,7 @@ function Lane({ lane }: { lane: LaneView }) {
             {lane.title}
           </h2>
         </div>
-        <span className="rounded-full bg-[#fffdf7] px-3 py-1 text-xs font-black text-[var(--green-dark)]">
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#fffdf7] px-3 py-1 text-xs font-black text-[var(--green-dark)]">
           {lane.count}
         </span>
       </header>
@@ -319,7 +319,7 @@ function Lane({ lane }: { lane: LaneView }) {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function StatusPill({
@@ -332,7 +332,7 @@ function StatusPill({
   const classes = {
     good: "bg-[rgb(0_123_95_/_9%)] text-[var(--green)]",
     neutral: "bg-[rgb(216_255_82_/_26%)] text-[var(--green-dark)]",
-    warning: "bg-[rgb(185_108_0_/_12%)] text-[var(--amber)]",
+    warning: "bg-[rgb(185_108_0_/_12%)] text-[var(--amber-text)]",
   }[state];
 
   return (

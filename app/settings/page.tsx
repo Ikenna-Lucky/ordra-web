@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import s from "./settings.module.css";
 import {
   CheckCircle2,
   CreditCard,
@@ -25,7 +26,6 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
   ApiError,
   AccessPermission,
@@ -61,6 +61,13 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  errorFeedback,
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -74,7 +81,10 @@ type SettingsData = {
   documentTemplates: DocumentTemplate[];
   emailDispatches: EmailDispatch[];
   exportJobs: ExportJob[];
-  exportJobsPage: Pick<PaginatedResponse<ExportJob>, "page" | "pageSize" | "total" | "totalPages">;
+  exportJobsPage: Pick<
+    PaginatedResponse<ExportJob>,
+    "page" | "pageSize" | "total" | "totalPages"
+  >;
   health: TenantHealthSummary | null;
   bankAccounts: MasterDataBankAccount[];
   chartAccounts: MasterDataChartAccount[];
@@ -315,7 +325,7 @@ const settingsPanels: Array<{
     detail: "Country, currency, tax, payment route",
     Icon: Globe2,
     key: "market",
-    label: "Market profile",
+    label: "Country & currency",
   },
   {
     detail: "Sales, purchasing, and invoice references",
@@ -327,7 +337,7 @@ const settingsPanels: Array<{
     detail: "Branches, warehouses, operating reach",
     Icon: MapPinned,
     key: "structure",
-    label: "Structure",
+    label: "Locations",
   },
   {
     detail: "Accounts, tax codes, bank records",
@@ -345,7 +355,7 @@ const settingsPanels: Array<{
     detail: "Exports, support grants, retention",
     Icon: HardDriveDownload,
     key: "operations",
-    label: "Operations",
+    label: "Data & support",
   },
   {
     detail: "Inbox, preferences, email jobs",
@@ -363,7 +373,7 @@ const settingsPanels: Array<{
     detail: "Roles, scopes, permissions, session",
     Icon: UsersRound,
     key: "access",
-    label: "Roles & access",
+    label: "Team & permissions",
   },
   {
     detail: "Who changed what, and when",
@@ -430,23 +440,55 @@ export default function SettingsPage() {
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
     null,
   );
-  const [tenantExportForm, setTenantExportForm] =
-    useState<TenantExportForm>(emptyTenantExportForm);
-  const [exportLinks, setExportLinks] = useState<Record<string, FileDownloadUrl>>({});
+  const [tenantExportForm, setTenantExportForm] = useState<TenantExportForm>(
+    emptyTenantExportForm,
+  );
+  const [exportLinks, setExportLinks] = useState<
+    Record<string, FileDownloadUrl>
+  >({});
   const [exportActionId, setExportActionId] = useState<string | null>(null);
-  const [supportAccessForm, setSupportAccessForm] =
-    useState<SupportAccessForm>(emptySupportAccessForm);
+  const [documentLinks, setDocumentLinks] = useState<
+    Record<string, FileDownloadUrl>
+  >({});
+  const [documentActionId, setDocumentActionId] = useState<string | null>(null);
+  useEffect(() => {
+    const links = Object.values(documentLinks);
+    if (!links.length) return;
+    const timer = setTimeout(
+      () => {
+        setDocumentLinks((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(
+              ([, link]) => Date.parse(link.expiresAt) > Date.now(),
+            ),
+          ),
+        );
+      },
+      Math.max(
+        0,
+        Math.min(...links.map((link) => Date.parse(link.expiresAt))) -
+          Date.now(),
+      ),
+    );
+    return () => clearTimeout(timer);
+  }, [documentLinks]);
+  const [supportAccessForm, setSupportAccessForm] = useState<SupportAccessForm>(
+    emptySupportAccessForm,
+  );
   const [retentionForm, setRetentionForm] =
     useState<RetentionForm>(emptyRetentionForm);
-  const [emailDispatchForm, setEmailDispatchForm] =
-    useState<EmailDispatchForm>(emptyEmailDispatchForm);
+  const [emailDispatchForm, setEmailDispatchForm] = useState<EmailDispatchForm>(
+    emptyEmailDispatchForm,
+  );
   const [notificationPreferenceForm, setNotificationPreferenceForm] =
     useState<NotificationPreferenceForm>(emptyNotificationPreferenceForm);
   const [inviteForm, setInviteForm] = useState<InviteForm>(emptyInviteForm);
   const [financeSetupForm, setFinanceSetupForm] = useState<FinanceSetupForm>(
     emptyFinanceSetupForm,
   );
-  const [postingSelections, setPostingSelections] = useState<Record<string, string>>({});
+  const [postingSelections, setPostingSelections] = useState<
+    Record<string, string>
+  >({});
   const [marketForm, setMarketForm] = useState<MarketForm>({
     baseCurrency: "",
     countryCode: "",
@@ -456,8 +498,10 @@ export default function SettingsPage() {
     taxLabel: "",
     timezone: "",
   });
-  const [numberingForms, setNumberingForms] = useState<Record<string, NumberingForm>>({});
-  const [message, setMessage] = useState("");
+  const [numberingForms, setNumberingForms] = useState<
+    Record<string, NumberingForm>
+  >({});
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [retryingSection, setRetryingSection] = useState(false);
   const [editingStructure, setEditingStructure] =
     useState<EditingStructure>(null);
@@ -482,21 +526,38 @@ export default function SettingsPage() {
   function applyLoadedSettings(settings: SettingsData) {
     setData(settings);
     const requestedPanel = window.location.hash.slice(1);
-    const destination = settingsPanels.find(panel => panel.key === requestedPanel)?.key;
+    const destination = settingsPanels.find(
+      (panel) => panel.key === requestedPanel,
+    )?.key;
     setActivePanel((current) =>
-      isSettingsPanelAvailable(settings.context.permissions, destination ?? current)
-        ? destination ?? current
+      isSettingsPanelAvailable(
+        settings.context.permissions,
+        destination ?? current,
+      )
+        ? (destination ?? current)
         : "workspace",
     );
-    setPostingSelections(Object.fromEntries(
-      settings.postingAccountReadiness.map((entry) => [entry.role, entry.accountId ?? ""]),
-    ));
+    setPostingSelections(
+      Object.fromEntries(
+        settings.postingAccountReadiness.map((entry) => [
+          entry.role,
+          entry.accountId ?? "",
+        ]),
+      ),
+    );
     setMarketForm(marketFormFromSettings(settings));
-    setNumberingForms(Object.fromEntries(settings.documentSequences.map((item) => [item.documentType, {
-      prefix: item.prefix,
-      padding: String(item.padding),
-      nextValue: String(item.nextValue),
-    }])));
+    setNumberingForms(
+      Object.fromEntries(
+        settings.documentSequences.map((item) => [
+          item.documentType,
+          {
+            prefix: item.prefix,
+            padding: String(item.padding),
+            nextValue: String(item.nextValue),
+          },
+        ]),
+      ),
+    );
     setStructureForm((current) => ({
       ...current,
       warehouseBranchId:
@@ -505,7 +566,7 @@ export default function SettingsPage() {
     setInviteForm((current) => ({
       ...current,
       branchId: current.branchId || settings.structure?.branches[0]?.id || "",
-      roleId: current.roleId || settings.roles[0]?.id || "",
+      roleId: current.roleId,
       warehouseId:
         current.warehouseId || settings.structure?.warehouses[0]?.id || "",
     }));
@@ -526,7 +587,10 @@ export default function SettingsPage() {
     setFinanceSetupForm((current) => ({
       ...current,
       bankCurrencyCode:
-        current.bankCurrencyCode || settings.market?.baseCurrency || settings.context.tenant.baseCurrency || "",
+        current.bankCurrencyCode ||
+        settings.market?.baseCurrency ||
+        settings.context.tenant.baseCurrency ||
+        "",
       bankLedgerAccountId:
         current.bankLedgerAccountId ||
         settings.chartAccounts.find((account) => account.isPosting)?.id ||
@@ -571,7 +635,11 @@ export default function SettingsPage() {
       })
       .catch((error) => {
         if (isMounted) {
-          setLoadState(error instanceof ApiError && error.status === 401 ? "signed-out" : "error");
+          setLoadState(
+            error instanceof ApiError && error.status === 401
+              ? "signed-out"
+              : "error",
+          );
         }
       });
 
@@ -581,13 +649,66 @@ export default function SettingsPage() {
   }, []);
 
   const view = useMemo(() => buildSettingsView(data), [data]);
+  const waitingForDocuments = Boolean(
+    data?.documentRenders.some((render) => render.status === "QUEUED"),
+  );
+  const waitingForEmails = Boolean(
+    data?.emailDispatches.some(
+      (email) => email.status === "QUEUED" || email.status === "SENDING",
+    ),
+  );
+  useEffect(() => {
+    const documents = activePanel === "documents" && waitingForDocuments;
+    const emails = activePanel === "communications" && waitingForEmails;
+    if (!documents && !emails) return;
+    let mounted = true;
+    let pending = false;
+    const timer = setInterval(async () => {
+      if (pending) return;
+      const session = readSession();
+      if (!session) return;
+      pending = true;
+      try {
+        const [renders, dispatches] = await Promise.all([
+          documents ? ordraApi.documentRenders(session.accessToken) : null,
+          emails ? ordraApi.emailDispatches(session.accessToken) : null,
+        ]);
+        if (mounted)
+          setData((current) =>
+            current
+              ? {
+                  ...current,
+                  documentRenders: renders ?? current.documentRenders,
+                  emailDispatches: dispatches ?? current.emailDispatches,
+                }
+              : current,
+          );
+      } catch (error) {
+        if (mounted)
+          setFeedback(
+            errorFeedback(
+              errorMessage(
+                error,
+                "We couldn’t refresh the progress. Please check your connection and try again.",
+              ),
+            ),
+          );
+      } finally {
+        pending = false;
+      }
+    }, 5000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, [activePanel, waitingForDocuments, waitingForEmails]);
 
   function requirePermission(permission: string, message: string) {
     if (hasPermission(data?.context.permissions ?? [], permission)) {
       return true;
     }
 
-    setMessage(message);
+    setFeedback(errorFeedback(message));
     return false;
   }
 
@@ -611,13 +732,17 @@ export default function SettingsPage() {
     try {
       const settings = await loadSettings(session.accessToken, false, true);
       applyLoadedSettings(settings);
-      setMessage("");
+      setFeedback(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setLoadState("signed-out");
         setData(null);
       } else {
-        setMessage(errorMessage(error, "Settings could not be refreshed."));
+        setFeedback(
+          errorFeedback(
+            errorMessage(error, "Settings could not be refreshed."),
+          ),
+        );
       }
     } finally {
       setRetryingSection(false);
@@ -641,9 +766,13 @@ export default function SettingsPage() {
       return;
     }
 
-    const profile = data?.marketProfiles.find((item) => item.code === marketForm.marketCode);
+    const profile = data?.marketProfiles.find(
+      (item) => item.code === marketForm.marketCode,
+    );
     if (!profile) {
-      setMessage("Choose an active market profile before saving.");
+      setFeedback(
+        warningFeedback("Choose an active market profile before saving."),
+      );
       return;
     }
 
@@ -651,10 +780,12 @@ export default function SettingsPage() {
       data?.market &&
       (data.market.market?.code !== profile.code ||
         data.market.baseCurrency !== profile.defaultCurrency ||
-        data.market.countryCode !== marketForm.countryCode.trim().toUpperCase()) &&
+        data.market.countryCode !==
+          marketForm.countryCode.trim().toUpperCase()) &&
       !(await confirm({
         title: "Change operating market?",
-        description: "Changing market or country can affect future transactions. Existing records are not converted, and the backend will reject this change if operational records already exist.",
+        description:
+          "Changing market or country can affect future transactions. Existing records are not converted, and the backend will reject this change if operational records already exist.",
         confirmLabel: "Change market",
       }))
     ) {
@@ -663,7 +794,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-market");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateTenantMarketSettings(session.accessToken, {
@@ -677,9 +808,11 @@ export default function SettingsPage() {
         timezone: marketForm.timezone.trim(),
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Market settings saved.");
+      setFeedback(successFeedback("Market settings saved."));
     } catch (error) {
-      setMessage(errorMessage(error, "Market settings could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Market settings could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -688,30 +821,61 @@ export default function SettingsPage() {
 
   async function saveDocumentSequence(item: DocumentSequence) {
     const session = readSession();
-    if (!session) { setLoadState("signed-out"); return; }
-    if (!requirePermission("tenant.structure.manage", "You need tenant structure permission to manage numbering.")) return;
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+    if (
+      !requirePermission(
+        "tenant.structure.manage",
+        "You need tenant structure permission to manage numbering.",
+      )
+    )
+      return;
     const draft = numberingForms[item.documentType];
     const padding = Number(draft?.padding);
     const nextValue = Number(draft?.nextValue);
     const prefix = draft?.prefix.trim().toUpperCase() ?? "";
-    if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(prefix) || !Number.isInteger(padding) || padding < 3 || padding > 12 || !Number.isSafeInteger(nextValue) || nextValue < item.nextValue || nextValue > 2147483647) {
-      setMessage("Use a prefix of up to 20 letters, digits or hyphens, padding from 3 to 12, and a next number that does not decrease.");
+    if (
+      !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(prefix) ||
+      !Number.isInteger(padding) ||
+      padding < 3 ||
+      padding > 12 ||
+      !Number.isSafeInteger(nextValue) ||
+      nextValue < item.nextValue ||
+      nextValue > 2147483647
+    ) {
+      setFeedback(
+        warningFeedback(
+          "Use a prefix of up to 20 letters, digits or hyphens, padding from 3 to 12, and a next number that does not decrease.",
+        ),
+      );
       return;
     }
-    if (!(await confirm({
-      title: "Update document numbering?",
-      description: "Only future documents use this format. Issued references stay unchanged, and skipped numbers are not reused.",
-      confirmLabel: "Save numbering",
-    }))) return;
+    if (
+      !(await confirm({
+        title: "Update document numbering?",
+        description:
+          "Only future documents use this format. Issued references stay unchanged, and skipped numbers are not reused.",
+        confirmLabel: "Save numbering",
+      }))
+    )
+      return;
     if (!workflow.begin()) return;
     setFormState("saving-numbering");
-    setMessage("");
+    setFeedback(null);
     try {
-      await ordraApi.updateDocumentSequence(session.accessToken, item.documentType, { prefix, padding, nextValue });
+      await ordraApi.updateDocumentSequence(
+        session.accessToken,
+        item.documentType,
+        { prefix, padding, nextValue },
+      );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage(`${humanize(item.documentType)} numbering saved.`);
+      setFeedback(
+        successFeedback(`${humanize(item.documentType)} numbering saved.`),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Numbering could not be saved."));
+      setFeedback(failureFeedback(error, "Numbering could not be saved."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -737,7 +901,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-branch");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createTenantBranch(session.accessToken, {
@@ -750,9 +914,9 @@ export default function SettingsPage() {
         branchCode: "",
         branchName: "",
       }));
-      setMessage("Branch created.");
+      setFeedback(successFeedback("Branch created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Branch could not be created."));
+      setFeedback(failureFeedback(error, "Branch could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -783,18 +947,22 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("updating-branch");
-    setMessage("");
+    setFeedback(null);
 
     try {
-      await ordraApi.updateTenantBranch(session.accessToken, editingStructure.id, {
-        code: structureForm.branchCode.trim().toUpperCase(),
-        name: structureForm.branchName.trim(),
-      });
+      await ordraApi.updateTenantBranch(
+        session.accessToken,
+        editingStructure.id,
+        {
+          code: structureForm.branchCode.trim().toUpperCase(),
+          name: structureForm.branchName.trim(),
+        },
+      );
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
-      setMessage("Branch updated.");
+      setFeedback(successFeedback("Branch updated."));
     } catch (error) {
-      setMessage(errorMessage(error, "Branch could not be updated."));
+      setFeedback(failureFeedback(error, "Branch could not be updated."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -820,7 +988,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-warehouse");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createTenantWarehouse(session.accessToken, {
@@ -834,9 +1002,9 @@ export default function SettingsPage() {
         warehouseCode: "",
         warehouseName: "",
       }));
-      setMessage("Warehouse created.");
+      setFeedback(successFeedback("Warehouse created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Warehouse could not be created."));
+      setFeedback(failureFeedback(error, "Warehouse could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -867,7 +1035,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("updating-warehouse");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateTenantWarehouse(
@@ -881,16 +1049,18 @@ export default function SettingsPage() {
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
-      setMessage("Warehouse updated.");
+      setFeedback(successFeedback("Warehouse updated."));
     } catch (error) {
-      setMessage(errorMessage(error, "Warehouse could not be updated."));
+      setFeedback(failureFeedback(error, "Warehouse could not be updated."));
     } finally {
       workflow.finish();
       setFormState("idle");
     }
   }
 
-  function editStructureRow(row: ReturnType<typeof buildSettingsView>["structureRows"][number]) {
+  function editStructureRow(
+    row: ReturnType<typeof buildSettingsView>["structureRows"][number],
+  ) {
     setEditingStructure({
       id: row.id,
       kind: row.kind as "Branch" | "Warehouse",
@@ -900,11 +1070,15 @@ export default function SettingsPage() {
       branchCode: row.kind === "Branch" ? row.code : current.branchCode,
       branchName: row.kind === "Branch" ? row.name : current.branchName,
       warehouseBranchId:
-        row.kind === "Warehouse" ? row.branchId ?? "" : current.warehouseBranchId,
-      warehouseCode: row.kind === "Warehouse" ? row.code : current.warehouseCode,
-      warehouseName: row.kind === "Warehouse" ? row.name : current.warehouseName,
+        row.kind === "Warehouse"
+          ? (row.branchId ?? "")
+          : current.warehouseBranchId,
+      warehouseCode:
+        row.kind === "Warehouse" ? row.code : current.warehouseCode,
+      warehouseName:
+        row.kind === "Warehouse" ? row.name : current.warehouseName,
     }));
-    setMessage("");
+    setFeedback(null);
   }
 
   function resetStructureForm() {
@@ -951,7 +1125,7 @@ export default function SettingsPage() {
     setFormState(
       row.kind === "Branch" ? "deactivating-branch" : "deactivating-warehouse",
     );
-    setMessage("");
+    setFeedback(null);
 
     try {
       if (row.kind === "Branch") {
@@ -962,9 +1136,11 @@ export default function SettingsPage() {
 
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetStructureForm();
-      setMessage(`${row.kind} deactivated.`);
+      setFeedback(successFeedback(`${row.kind} deactivated.`));
     } catch (error) {
-      setMessage(errorMessage(error, `${row.kind} could not be deactivated.`));
+      setFeedback(
+        failureFeedback(error, `${row.kind} could not be deactivated.`),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -990,7 +1166,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-account");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataChartAccount(session.accessToken, {
@@ -1005,9 +1181,11 @@ export default function SettingsPage() {
         accountCode: "",
         accountName: "",
       }));
-      setMessage("Chart account created.");
+      setFeedback(successFeedback("Chart account created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Chart account could not be created."));
+      setFeedback(
+        failureFeedback(error, "Chart account could not be created."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1020,27 +1198,42 @@ export default function SettingsPage() {
       setLoadState("signed-out");
       return;
     }
-    if (!requirePermission("finance.ledger.manage", "You need finance permission to change posting accounts.")) return;
+    if (
+      !requirePermission(
+        "finance.ledger.manage",
+        "You need finance permission to change posting accounts.",
+      )
+    )
+      return;
 
     const accountId = postingSelections[role];
     const account = data?.chartAccounts.find((item) => item.id === accountId);
-    const requirement = data?.postingAccountReadiness.find((item) => item.role === role);
+    const requirement = data?.postingAccountReadiness.find(
+      (item) => item.role === role,
+    );
     if (!account || !requirement) return;
-    if (!(await confirm({
-      confirmLabel: "Save mapping",
-      description: `Future ${requirement.name.toLowerCase()} postings will use ${account.code} — ${account.name}. Existing journals will not change.`,
-      title: "Change posting account",
-    }))) return;
+    if (
+      !(await confirm({
+        confirmLabel: "Save mapping",
+        description: `Future ${requirement.name.toLowerCase()} postings will use ${account.code} — ${account.name}. Existing journals will not change.`,
+        title: "Change posting account",
+      }))
+    )
+      return;
 
     if (!workflow.begin()) return;
     setFormState("mapping-posting-account");
-    setMessage("");
+    setFeedback(null);
     try {
       await ordraApi.setPostingAccount(session.accessToken, role, account.id);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage(`${requirement.name} posting account saved.`);
+      setFeedback(
+        successFeedback(`${requirement.name} posting account saved.`),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Posting account could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Posting account could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1066,7 +1259,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-tax-code");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataTaxCode(session.accessToken, {
@@ -1085,9 +1278,9 @@ export default function SettingsPage() {
         taxName: "",
         taxRatePercent: "",
       }));
-      setMessage("Tax code created.");
+      setFeedback(successFeedback("Tax code created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Tax code could not be created."));
+      setFeedback(failureFeedback(error, "Tax code could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1113,7 +1306,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-bank-account");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createMasterDataBankAccount(session.accessToken, {
@@ -1132,9 +1325,9 @@ export default function SettingsPage() {
         bankName: "",
         bankProviderName: "",
       }));
-      setMessage("Bank account created.");
+      setFeedback(successFeedback("Bank account created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Bank account could not be created."));
+      setFeedback(failureFeedback(error, "Bank account could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1179,9 +1372,11 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState(
-      editingTemplateId ? "updating-document-template" : "creating-document-template",
+      editingTemplateId
+        ? "updating-document-template"
+        : "creating-document-template",
     );
-    setMessage("");
+    setFeedback(null);
 
     try {
       const body = {
@@ -1205,13 +1400,17 @@ export default function SettingsPage() {
       }
       await workflow.refresh(() => refreshSettings(session.accessToken));
       resetDocumentTemplateForm();
-      setMessage(
-        editingTemplateId
-          ? "Document template updated."
-          : "Document template created.",
+      setFeedback(
+        successFeedback(
+          editingTemplateId
+            ? "Document template updated."
+            : "Document template created.",
+        ),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Document template could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Document template could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1248,7 +1447,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("archiving-document-template");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.archiveDocumentTemplate(session.accessToken, templateId);
@@ -1256,10 +1455,10 @@ export default function SettingsPage() {
       if (editingTemplateId === templateId) {
         resetDocumentTemplateForm();
       }
-      setMessage("Document template archived.");
+      setFeedback(successFeedback("Document template archived."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Document template could not be archived."),
+      setFeedback(
+        failureFeedback(error, "Document template could not be archived."),
       );
     } finally {
       workflow.finish();
@@ -1286,7 +1485,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-document-render");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.requestDocumentRender(session.accessToken, {
@@ -1295,9 +1494,11 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setDocumentRenderForm((current) => ({ ...current, entityId: "" }));
-      setMessage("Document render queued.");
+      setFeedback(successFeedback("Document render queued."));
     } catch (error) {
-      setMessage(errorMessage(error, "Document render could not be queued."));
+      setFeedback(
+        failureFeedback(error, "Document render could not be queued."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1324,7 +1525,8 @@ export default function SettingsPage() {
     if (
       !(await confirm({
         confirmLabel: "Queue export",
-        description: "This produces tenant business records as JSON. Stored file contents and restore instructions are not included.",
+        description:
+          "This produces tenant business records as JSON. Stored file contents and restore instructions are not included.",
         title: "Export business records",
       }))
     ) {
@@ -1333,7 +1535,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-tenant-export");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.requestTenantExport(session.accessToken, {
@@ -1342,9 +1544,13 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setTenantExportForm(emptyTenantExportForm);
-      setMessage("Business-record export queued. Stored file contents and restore instructions are not included.");
+      setFeedback(
+        successFeedback(
+          "Business-record export queued. Stored file contents and restore instructions are not included.",
+        ),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Tenant export could not be queued."));
+      setFeedback(failureFeedback(error, "Tenant export could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1353,18 +1559,39 @@ export default function SettingsPage() {
 
   async function refreshExportJobs(page = data?.exportJobsPage.page ?? 1) {
     const session = readSession();
-    if (!session) { setLoadState("signed-out"); return; }
-    const canReadAllExports = hasPermission(data?.context.permissions ?? [], "exports.manage");
-    if (!canReadAllExports && !requirePermission("operations.data_export.manage", "You need data export permission to refresh jobs.")) return;
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+    const canReadAllExports = hasPermission(
+      data?.context.permissions ?? [],
+      "exports.manage",
+    );
+    if (
+      !canReadAllExports &&
+      !requirePermission(
+        "operations.data_export.manage",
+        "You need data export permission to refresh jobs.",
+      )
+    )
+      return;
     setExportActionId("refresh");
     try {
       const jobs = canReadAllExports
         ? await ordraApi.exportJobsPage(session.accessToken, page)
         : await ordraApi.tenantExportJobsPage(session.accessToken, page);
-      setData((current) => current ? { ...current, exportJobs: jobs.items, exportJobsPage: jobs } : current);
-      setMessage("Export statuses refreshed.");
+      setData((current) =>
+        current
+          ? { ...current, exportJobs: jobs.items, exportJobsPage: jobs }
+          : current,
+      );
+      setFeedback(successFeedback("Export statuses refreshed."));
     } catch (error) {
-      setMessage(errorMessage(error, "Export statuses could not be refreshed."));
+      setFeedback(
+        errorFeedback(
+          errorMessage(error, "Export statuses could not be refreshed."),
+        ),
+      );
     } finally {
       setExportActionId(null);
     }
@@ -1372,20 +1599,46 @@ export default function SettingsPage() {
 
   async function prepareExportDownload(job: ExportJob) {
     const session = readSession();
-    if (!session) { setLoadState("signed-out"); return; }
-    if (!requirePermission("files.read", "You need file read permission to retrieve exports.")) return;
-    if (!job.fileId) { setMessage("This export has no file to retrieve."); return; }
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+    if (
+      !requirePermission(
+        "files.read",
+        "You need file read permission to retrieve exports.",
+      )
+    )
+      return;
+    if (!job.fileId) {
+      setFeedback(warningFeedback("This export has no file to retrieve."));
+      return;
+    }
     setExportActionId(job.id);
     try {
-      const link = await ordraApi.fileDownloadUrl(session.accessToken, job.fileId);
-      if (link.provider !== "s3_compatible" || !/^https:\/\//i.test(link.downloadUrl)) {
-        setMessage("This export has no usable download link. File storage must be configured.");
+      const link = await ordraApi.fileDownloadUrl(
+        session.accessToken,
+        job.fileId,
+      );
+      if (
+        link.provider !== "s3_compatible" ||
+        !/^https:\/\//i.test(link.downloadUrl)
+      ) {
+        setFeedback(
+          warningFeedback(
+            "This export has no usable download link. File storage must be configured.",
+          ),
+        );
         return;
       }
       setExportLinks((current) => ({ ...current, [job.id]: link }));
-      setMessage("A short-lived download link is ready.");
+      setFeedback(successFeedback("A short-lived download link is ready."));
     } catch (error) {
-      setMessage(errorMessage(error, "The export file could not be retrieved."));
+      setFeedback(
+        errorFeedback(
+          errorMessage(error, "The export file could not be retrieved."),
+        ),
+      );
     } finally {
       setExportActionId(null);
     }
@@ -1393,14 +1646,27 @@ export default function SettingsPage() {
 
   async function requestExportAgain(job: ExportJob) {
     const session = readSession();
-    if (!session) { setLoadState("signed-out"); return; }
-    if (!requirePermission("operations.data_export.manage", "You need data export permission to request another export.")) return;
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+    if (
+      !requirePermission(
+        "operations.data_export.manage",
+        "You need data export permission to request another export.",
+      )
+    )
+      return;
     if (job.exportType !== "TENANT_EXPORT") return;
-    if (!(await confirm({
-      title: "Request another business-record export?",
-      description: "This queues a new export of all tenant business records. The failed or expired job stays in the history.",
-      confirmLabel: "Queue new export",
-    }))) return;
+    if (
+      !(await confirm({
+        title: "Request another business-record export?",
+        description:
+          "This queues a new export of all tenant business records. The failed or expired job stays in the history.",
+        confirmLabel: "Queue new export",
+      }))
+    )
+      return;
     if (!workflow.begin()) return;
     setExportActionId(job.id);
     try {
@@ -1408,9 +1674,11 @@ export default function SettingsPage() {
         includeFiles: false,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("A new business-record export was queued.");
+      setFeedback(successFeedback("A new business-record export was queued."));
     } catch (error) {
-      setMessage(errorMessage(error, "Another tenant export could not be queued."));
+      setFeedback(
+        failureFeedback(error, "Another tenant export could not be queued."),
+      );
     } finally {
       workflow.finish();
       setExportActionId(null);
@@ -1447,7 +1715,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-support-grant");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createSupportAccessGrant(session.accessToken, {
@@ -1458,10 +1726,10 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setSupportAccessForm(emptySupportAccessForm);
-      setMessage("Support access grant created.");
+      setFeedback(successFeedback("Support access grant created."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Support access grant could not be created."),
+      setFeedback(
+        failureFeedback(error, "Support access grant could not be created."),
       );
     } finally {
       workflow.finish();
@@ -1499,17 +1767,17 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("revoking-support-grant");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.revokeSupportAccessGrant(session.accessToken, grantId, {
         reason: "Revoked from operations settings.",
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Support access grant revoked.");
+      setFeedback(successFeedback("Support access grant revoked."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Support access grant could not be revoked."),
+      setFeedback(
+        failureFeedback(error, "Support access grant could not be revoked."),
       );
     } finally {
       workflow.finish();
@@ -1537,7 +1805,8 @@ export default function SettingsPage() {
     if (
       !(await confirm({
         confirmLabel: "Save policy",
-        description: "This controls how long tenant records are retained.",
+        description:
+          "When automatic cleanup is enabled, records older than this policy may be permanently removed. Financial source records are kept.",
         title: "Save retention policy",
       }))
     ) {
@@ -1546,7 +1815,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-retention-policy");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.upsertRetentionPolicy(session.accessToken, {
@@ -1558,9 +1827,11 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setRetentionForm((current) => ({ ...current, notes: "" }));
-      setMessage("Retention policy saved.");
+      setFeedback(successFeedback("Retention policy saved."));
     } catch (error) {
-      setMessage(errorMessage(error, "Retention policy could not be saved."));
+      setFeedback(
+        failureFeedback(error, "Retention policy could not be saved."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1586,7 +1857,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("saving-notification-preference");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.updateNotificationPreference(session.accessToken, {
@@ -1595,10 +1866,10 @@ export default function SettingsPage() {
         notificationType: notificationPreferenceForm.notificationType,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Notification preference saved.");
+      setFeedback(successFeedback("Notification preference saved."));
     } catch (error) {
-      setMessage(
-        errorMessage(error, "Notification preference could not be saved."),
+      setFeedback(
+        failureFeedback(error, "Notification preference could not be saved."),
       );
     } finally {
       workflow.finish();
@@ -1625,14 +1896,16 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("marking-notification");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.markNotificationRead(session.accessToken, notificationId);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Notification marked read.");
+      setFeedback(successFeedback("Notification marked read."));
     } catch (error) {
-      setMessage(errorMessage(error, "Notification could not be marked read."));
+      setFeedback(
+        failureFeedback(error, "Notification could not be marked read."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1658,14 +1931,16 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("marking-notification");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.markAllNotificationsRead(session.accessToken);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("All notifications marked read.");
+      setFeedback(successFeedback("All notifications marked read."));
     } catch (error) {
-      setMessage(errorMessage(error, "Notifications could not be marked read."));
+      setFeedback(
+        failureFeedback(error, "Notifications could not be marked read."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1691,7 +1966,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("requesting-email-dispatch");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.requestEmailDispatch(session.accessToken, {
@@ -1703,9 +1978,9 @@ export default function SettingsPage() {
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setEmailDispatchForm(emptyEmailDispatchForm);
-      setMessage("Email dispatch queued.");
+      setFeedback(successFeedback("Send an email queued."));
     } catch (error) {
-      setMessage(errorMessage(error, "Email dispatch could not be queued."));
+      setFeedback(failureFeedback(error, "Send an email could not be queued."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1731,7 +2006,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-payment-link");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const link = await ordraApi.initializePlatformInvoicePayment(
@@ -1739,9 +2014,11 @@ export default function SettingsPage() {
         invoiceId,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken, true));
-      setMessage(`Payment link ready: ${link.authorizationUrl}`);
+      setFeedback(
+        successFeedback(`Payment link ready: ${link.authorizationUrl}`),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Payment link could not be created."));
+      setFeedback(failureFeedback(error, "Payment link could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1767,7 +2044,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("verifying-payment");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const result = await ordraApi.verifyPlatformInvoicePayment(
@@ -1775,13 +2052,13 @@ export default function SettingsPage() {
         invoiceId,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken, true));
-      setMessage(
+      setFeedback(
         result.confirmed
-          ? "Subscription payment confirmed."
-          : `Payment checked: ${result.status}.`,
+          ? successFeedback("Subscription payment confirmed.")
+          : warningFeedback(`Payment checked: ${result.status}.`),
       );
     } catch (error) {
-      setMessage(errorMessage(error, "Payment could not be verified."));
+      setFeedback(failureFeedback(error, "Payment could not be verified."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1807,16 +2084,18 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("inviting-member");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.inviteIdentityMember(session.accessToken, {
         branchIds: inviteForm.branchId ? [inviteForm.branchId] : undefined,
         displayName: inviteForm.displayName.trim(),
         email: inviteForm.email.trim().toLowerCase(),
-        roleIds: hasPermission(data?.context.permissions ?? [], "access.roles.read") && inviteForm.roleId
-          ? [inviteForm.roleId]
-          : undefined,
+        roleIds:
+          hasPermission(data?.context.permissions ?? [], "access.roles.read") &&
+          inviteForm.roleId
+            ? [inviteForm.roleId]
+            : undefined,
         warehouseIds: inviteForm.warehouseId
           ? [inviteForm.warehouseId]
           : undefined,
@@ -1828,9 +2107,13 @@ export default function SettingsPage() {
         roleId: current.roleId,
         warehouseId: current.warehouseId,
       }));
-      setMessage("Member invited.");
+      setFeedback(
+        successFeedback(
+          "Invitation queued. They’ll receive an email with a link to join your workspace.",
+        ),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Member could not be invited."));
+      setFeedback(failureFeedback(error, "Member could not be invited."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1856,7 +2139,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("assigning-role");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.assignIdentityMemberRole(
@@ -1865,9 +2148,9 @@ export default function SettingsPage() {
         { roleId: roleAssignmentForm.roleId },
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Role assigned.");
+      setFeedback(successFeedback("Role assigned."));
     } catch (error) {
-      setMessage(errorMessage(error, "Role could not be assigned."));
+      setFeedback(failureFeedback(error, "Role could not be assigned."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1893,15 +2176,17 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-role");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createAccessRole(session.accessToken, {
         description: roleForm.description.trim() || undefined,
         name: roleForm.name.trim(),
-        permissionKeys: hasPermission(data?.context.permissions ?? [], "access.roles.read") && roleForm.permissionKey
-          ? [roleForm.permissionKey]
-          : undefined,
+        permissionKeys:
+          hasPermission(data?.context.permissions ?? [], "access.roles.read") &&
+          roleForm.permissionKey
+            ? [roleForm.permissionKey]
+            : undefined,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
       setRoleForm((current) => ({
@@ -1909,9 +2194,9 @@ export default function SettingsPage() {
         description: "",
         name: "",
       }));
-      setMessage("Role created.");
+      setFeedback(successFeedback("Role created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Role could not be created."));
+      setFeedback(failureFeedback(error, "Role could not be created."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1947,7 +2232,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("granting-permission");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.grantAccessRolePermission(
@@ -1956,9 +2241,9 @@ export default function SettingsPage() {
         { permissionKey: permissionGrantForm.permissionKey },
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Permission granted.");
+      setFeedback(successFeedback("Permission granted."));
     } catch (error) {
-      setMessage(errorMessage(error, "Permission could not be granted."));
+      setFeedback(failureFeedback(error, "Permission could not be granted."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1995,7 +2280,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("revoking-role-permission");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.revokeAccessRolePermission(
@@ -2004,9 +2289,9 @@ export default function SettingsPage() {
         permissionKey,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Permission revoked.");
+      setFeedback(successFeedback("Permission revoked."));
     } catch (error) {
-      setMessage(errorMessage(error, "Permission could not be revoked."));
+      setFeedback(failureFeedback(error, "Permission could not be revoked."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2033,7 +2318,8 @@ export default function SettingsPage() {
     if (
       !(await confirm({
         confirmLabel: "Remove role",
-        description: "This member will lose access granted by the selected role.",
+        description:
+          "This member will lose access granted by the selected role.",
         title: "Remove member role",
         tone: "danger",
       }))
@@ -2043,7 +2329,7 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("removing-member-role");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.removeIdentityMemberRole(
@@ -2052,12 +2338,44 @@ export default function SettingsPage() {
         roleId,
       );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Member role removed.");
+      setFeedback(successFeedback("Member role removed."));
     } catch (error) {
-      setMessage(errorMessage(error, "Member role could not be removed."));
+      setFeedback(failureFeedback(error, "Member role could not be removed."));
     } finally {
       workflow.finish();
       setFormState("idle");
+    }
+  }
+
+  async function prepareDocumentDownload(fileId: string) {
+    const session = readSession();
+    if (
+      !session ||
+      !requirePermission(
+        "files.read",
+        "You need permission to download documents.",
+      )
+    )
+      return;
+    setDocumentActionId(fileId);
+    try {
+      const link = await ordraApi.fileDownloadUrl(session.accessToken, fileId);
+      if (!/^https:\/\//i.test(link.downloadUrl))
+        throw new Error(
+          "The download link is unavailable. Please check file storage.",
+        );
+      setDocumentLinks((current) => ({ ...current, [fileId]: link }));
+    } catch (error) {
+      setFeedback(
+        errorFeedback(
+          errorMessage(
+            error,
+            "We couldn’t prepare your document download. Please try again.",
+          ),
+        ),
+      );
+    } finally {
+      setDocumentActionId(null);
     }
   }
 
@@ -2080,14 +2398,34 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("activating-member");
-    setMessage("");
+    setFeedback(null);
 
     try {
-      await ordraApi.activateIdentityMember(session.accessToken, membershipId);
+      const invited = data?.members.some(
+        (member) =>
+          member.id === membershipId &&
+          (member.status === "INVITED" || Boolean(member.invitationExpiresAt)),
+      );
+      if (invited)
+        await ordraApi.resendMemberInvitation(
+          session.accessToken,
+          membershipId,
+        );
+      else
+        await ordraApi.activateIdentityMember(
+          session.accessToken,
+          membershipId,
+        );
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Member activated.");
+      setFeedback(
+        successFeedback(
+          invited
+            ? "A new invitation has been queued. The previous link will no longer work."
+            : "Member activated.",
+        ),
+      );
     } catch (error) {
-      setMessage(errorMessage(error, "Member could not be activated."));
+      setFeedback(failureFeedback(error, "Member could not be activated."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2124,14 +2462,14 @@ export default function SettingsPage() {
 
     if (!workflow.begin()) return;
     setFormState("disabling-member");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.disableIdentityMember(session.accessToken, membershipId);
       await workflow.refresh(() => refreshSettings(session.accessToken));
-      setMessage("Member disabled.");
+      setFeedback(successFeedback("Member disabled."));
     } catch (error) {
-      setMessage(errorMessage(error, "Member could not be disabled."));
+      setFeedback(failureFeedback(error, "Member could not be disabled."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -2151,9 +2489,14 @@ export default function SettingsPage() {
     return (
       <AppShell active="settings">
         {confirmationDialog}
-        <Notice message={loadState === "signed-out"
-          ? "Sign in to load workspace settings."
-          : "Workspace identity could not be loaded from the backend."} />
+        <AppNotice
+          message={
+            loadState === "signed-out"
+              ? "Sign in to load workspace settings."
+              : "We couldn’t load your workspace settings. Please refresh to try again."
+          }
+          tone={loadState === "signed-out" ? "warning" : "error"}
+        />
       </AppShell>
     );
   }
@@ -2165,78 +2508,103 @@ export default function SettingsPage() {
   return (
     <AppShell active="settings">
       {confirmationDialog}
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
-      <section className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 max-[860px]:grid-cols-1">
-          <div>
-            <p className="m-0 text-[0.75rem] font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Admin settings
-            </p>
-            <h1
-              className={`${displayFont} mt-3 mb-0 max-w-[920px] text-[2.22rem] font-[390] leading-[1.08] tracking-normal max-[760px]:text-[1.85rem]`}
-            >
-              Control the workspace rules behind every location, role, document,
-              approval, and money movement.
-            </h1>
-          </div>
-          <div className="grid min-w-[250px] gap-2 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3 text-sm max-[860px]:min-w-0">
-            <StatusLine label="Workspace" value={view.workspaceName} />
-            <StatusLine label="Status" value={view.accessStatus} />
-            <StatusLine label="Market" value={view.marketSummary} />
-          </div>
+      <header className={s.header}>
+        <div>
+          <p className={s.eyebrow}>Your workspace</p>
+          <h1>Settings</h1>
+          <p>Manage your business details, team and workspace preferences.</p>
         </div>
-      </section>
-
-      <section className="grid grid-cols-[286px_minmax(0,1fr)] gap-4 max-[980px]:grid-cols-1">
-        <aside className="sticky top-24 h-fit rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-3 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-3 px-2">
-            <p className="m-0 text-xs font-black uppercase tracking-[0.12em] text-[var(--muted)]">
-              Settings
-            </p>
-          </div>
-          <nav className="grid gap-1" aria-label="Settings sections">
-            {settingsPanels.filter(({ key }) => isSettingsPanelAvailable(data.context.permissions, key)).map(({ detail, Icon, key, label }) => {
-              const active = activePanel === key;
-
+        <div className={s.identity}>
+          <strong>{view.workspaceName}</strong>
+          <span>{view.marketSummary}</span>
+        </div>
+      </header>
+      <section className={s.layout}>
+        <label className={s.mobileNavigation}>
+          Settings section
+          <select
+            value={activePanel}
+            onChange={(event) => {
+              const key = event.target.value as SettingsPanel;
+              setActivePanel(key);
+              window.history.replaceState(null, "", `#${key}`);
+            }}
+          >
+            {settingsPanels
+              .filter((panel) =>
+                isSettingsPanelAvailable(data.context.permissions, panel.key),
+              )
+              .map((panel) => (
+                <option key={panel.key} value={panel.key}>
+                  {panel.label}
+                </option>
+              ))}
+          </select>
+        </label>
+        <aside className={s.navigation}>
+          <nav aria-label="Settings sections">
+            {[
+              {
+                label: "Workspace",
+                keys: ["workspace", "market", "structure"],
+              },
+              {
+                label: "People & billing",
+                keys: ["access", "communications", "billing"],
+              },
+              {
+                label: "Business setup",
+                keys: ["finance", "numbering", "documents"],
+              },
+              {
+                label: "Administration",
+                keys: ["operations", "audit", "health"],
+              },
+            ].map((group) => {
+              const panels = group.keys
+                .map((key) => settingsPanels.find((panel) => panel.key === key))
+                .filter(
+                  (panel) =>
+                    panel &&
+                    isSettingsPanelAvailable(
+                      data.context.permissions,
+                      panel.key,
+                    ),
+                );
+              if (!panels.length) return null;
               return (
-                <button
-                  aria-current={active ? "page" : undefined}
-                  className={`grid min-h-[66px] cursor-pointer grid-cols-[36px_minmax(0,1fr)] items-center gap-3 rounded-[10px] px-3 text-left transition ${
-                    active
-                      ? "bg-[var(--green-dark)] text-white shadow-[0_10px_24px_rgb(0_48_34_/_18%)]"
-                      : "text-[var(--ink)] hover:bg-[#fff6e4]"
-                  }`}
-                  key={key}
-                  onClick={() => setActivePanel(key)}
-                  type="button"
-                >
-                  <span
-                    className={`grid size-9 place-items-center rounded-[9px] ${
-                      active ? "bg-white/12" : "bg-[rgb(0_123_95_/_7%)]"
-                    }`}
-                  >
-                    <Icon size={18} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <strong className="block text-sm">{label}</strong>
-                    <span
-                      className={`mt-0.5 block truncate text-xs ${
-                        active
-                          ? "text-[rgb(255_246_223_/_72%)]"
-                          : "text-[var(--muted)]"
-                      }`}
-                    >
-                      {data.sectionErrors[key] ? "Load failed — retry inside" : detail}
-                    </span>
-                  </span>
-                </button>
+                <div key={group.label} className={s.navGroup}>
+                  <p>{group.label}</p>
+                  {panels.map((panel) => {
+                    if (!panel) return null;
+                    const { Icon, key, label } = panel;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-current={activePanel === key ? "page" : undefined}
+                        className={s.navItem}
+                        onClick={() => {
+                          setActivePanel(key);
+                          window.history.replaceState(null, "", `#${key}`);
+                        }}
+                      >
+                        <Icon size={17} aria-hidden="true" />
+                        <span>{label}</span>
+                        {data.sectionErrors[key] && (
+                          <span aria-label="Needs attention">•</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               );
             })}
           </nav>
         </aside>
-
         <div className="min-w-0">
           {data.sectionErrors[activePanel] ? (
             <AppEmptyState
@@ -2254,458 +2622,641 @@ export default function SettingsPage() {
               }
             />
           ) : (
-          <>
-          {activePanel === "workspace" ? <WorkspacePanel view={view} /> : null}
+            <>
+              {activePanel === "workspace" ? (
+                <WorkspacePanel view={view} />
+              ) : null}
 
-          {activePanel === "market" ? (
-            <PanelShell
-              action={
-                <button
-                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={workflow.blocked || formState !== "idle" || !view.canManageTenantStructure || !selectedMarketProfile}
-                  onClick={saveMarketSettings}
-                  type="button"
+              {activePanel === "market" ? (
+                <PanelShell
+                  action={
+                    <button
+                      className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      disabled={
+                        workflow.blocked ||
+                        formState !== "idle" ||
+                        !view.canManageTenantStructure ||
+                        !selectedMarketProfile
+                      }
+                      onClick={saveMarketSettings}
+                      type="button"
+                    >
+                      <Save size={16} aria-hidden="true" />
+                      {formState === "saving-market" ? "Saving" : "Save market"}
+                    </button>
+                  }
+                  kicker="Market profile"
+                  title="Country & currency"
                 >
-                  <Save size={16} aria-hidden="true" />
-                  {formState === "saving-market" ? "Saving" : "Save market"}
-                </button>
-              }
-              kicker="Market profile"
-              title="Localization and commercial defaults"
-            >
-              <div className="grid gap-4">
-                <FormSelect
-                  label="Market profile"
-                  onChange={(code) => {
-                    const profile = data.marketProfiles.find((item) => item.code === code);
-                    if (!profile) return;
-                    setMarketForm({
-                      marketCode: profile.code,
-                      countryCode: profile.countryCode,
-                      baseCurrency: profile.defaultCurrency,
-                      locale: profile.defaultLocale,
-                      timezone: profile.defaultTimezone,
-                      taxLabel: profile.taxLabel ?? "",
-                      enabledPaymentProviders: marketForm.enabledPaymentProviders.filter((provider) =>
-                        profile.paymentProviders.includes(provider),
-                      ),
-                    });
-                  }}
-                  options={[
-                    { label: "Choose an active market profile", value: "" },
-                    ...data.marketProfiles.map((profile) => ({
-                      label: `${profile.name} (${profile.code})`,
-                      value: profile.code,
-                    })),
-                  ]}
-                  value={marketForm.marketCode}
-                />
-                <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">
-                  Market changes are blocked after products, prices, tax rules, accounting periods, or transactions have been created. Existing data needs a controlled migration.
-                </p>
-                {data.marketProfiles.length === 0 ? (
-                  <AppNotice message="No active market profiles are available. An administrator must configure them before this workspace can change market settings." />
-                ) : null}
-                {selectedMarketProfile ? (
-                  <div className="rounded-[12px] border border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_5%)] p-4 text-sm leading-relaxed text-[var(--ink)]">
-                    <strong className="block">One transaction currency: {selectedMarketProfile.defaultCurrency}</strong>
-                    <span className="text-[var(--muted)]">Ordra currently posts transactions only in this market profile’s base currency. Choosing a market does not enable multi-currency accounting or convert existing records.</span>
-                  </div>
-                ) : null}
-                {selectedMarketProfile && data.market?.enabledPaymentProviders?.some((provider) =>
-                  !selectedMarketProfile.paymentProviders.includes(provider),
-                ) ? (
-                  <AppNotice message="A previously enabled provider is no longer allowed by this market profile. Saving will remove it from this workspace." />
-                ) : null}
-                <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-                <FormField
-                  label="Country or region code"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      countryCode: value,
-                    }))
-                  }
-                  value={marketForm.countryCode}
-                />
-                <div className="grid gap-1 text-sm">
-                  <span className="font-semibold text-[var(--muted)]">Base currency</span>
-                  <div className="flex min-h-10 items-center rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#f4f0e7] px-3 font-semibold text-[var(--ink)]">
-                    {selectedMarketProfile?.defaultCurrency ?? "Choose a market profile"}
-                  </div>
-                </div>
-                <FormField
-                  label="Locale"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({ ...current, locale: value }))
-                  }
-                  value={marketForm.locale}
-                />
-                <FormField
-                  label="Timezone"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      timezone: value,
-                    }))
-                  }
-                  value={marketForm.timezone}
-                />
-                <FormField
-                  label="Tax label"
-                  onChange={(value) =>
-                    setMarketForm((current) => ({
-                      ...current,
-                      taxLabel: value,
-                    }))
-                  }
-                  value={marketForm.taxLabel}
-                />
-                </div>
-                <fieldset className="grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4">
-                  <legend className="px-1 text-sm font-semibold text-[var(--ink)]">Allowed payment providers</legend>
-                  {selectedMarketProfile?.paymentProviders.length ? (
-                    <div className="flex flex-wrap gap-3">
-                      {selectedMarketProfile.paymentProviders.map((provider) => (
-                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[9px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]" key={provider}>
-                          <input
-                            checked={marketForm.enabledPaymentProviders.includes(provider)}
-                            onChange={(event) => setMarketForm((current) => ({
-                              ...current,
-                              enabledPaymentProviders: event.target.checked
-                                ? [...current.enabledPaymentProviders, provider]
-                                : current.enabledPaymentProviders.filter((item) => item !== provider),
-                            }))}
-                            type="checkbox"
-                          />
-                          {humanize(provider)}
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="m-0 text-sm text-[var(--muted)]">No providers are listed for this market profile.</p>
-                  )}
-                  <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">These choices come from the backend market profile. Enabling a provider here does not by itself configure credentials or guarantee checkout is available.</p>
-                </fieldset>
-              </div>
-            </PanelShell>
-          ) : null}
-
-          {activePanel === "numbering" ? (
-            <PanelShell kicker="Document numbering" title="References issued by Ordra">
-              <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">Each document type has its own tenant sequence. The backend assigns a unique reference when the record is created. Existing references never change; gaps may occur when a number is skipped to avoid an older reference.</p>
-              <div className="mt-5 grid gap-3">
-                {data.documentSequences.map((item) => {
-                  const draft = numberingForms[item.documentType];
-                  return (
-                    <section className="rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4" key={item.documentType}>
-                      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="m-0 text-base font-semibold">{humanize(item.documentType)}</h3>
-                        <span className="text-xs text-[var(--muted)]">Current next: <strong className="text-[var(--ink)]">{item.nextReference}</strong></span>
-                      </div>
-                      <div className="grid grid-cols-[minmax(0,1fr)_110px_150px_auto] items-end gap-3 max-[850px]:grid-cols-2 max-[520px]:grid-cols-1">
-                        <FormField label="Prefix" value={draft?.prefix ?? item.prefix} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], prefix: value } }))} />
-                        <FormField label="Digits" value={draft?.padding ?? String(item.padding)} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], padding: value } }))} />
-                        <FormField label="Next number" value={draft?.nextValue ?? String(item.nextValue)} onChange={(value) => setNumberingForms((current) => ({ ...current, [item.documentType]: { ...current[item.documentType], nextValue: value } }))} />
-                        <button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60" disabled={workflow.blocked || formState !== "idle"} onClick={() => void saveDocumentSequence(item)} type="button">Save</button>
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            </PanelShell>
-          ) : null}
-
-          {activePanel === "structure" ? (
-            <PanelShell kicker={view.structureMeta} title="Branches and warehouses">
-              <div className="grid gap-4">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
-                  <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
-                    <FormField
-                      label="Branch code"
-                      onChange={(value) =>
-                        setStructureForm((current) => ({
-                          ...current,
-                          branchCode: value,
-                        }))
-                      }
-                      value={structureForm.branchCode}
-                    />
-                    <FormField
-                      label="Branch name"
-                      onChange={(value) =>
-                        setStructureForm((current) => ({
-                          ...current,
-                          branchName: value,
-                        }))
-                      }
-                      value={structureForm.branchName}
-                    />
-                  </div>
-                  <button
-                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={
-                      workflow.blocked || formState !== "idle" ||
-                      !view.canManageTenantStructure ||
-                      (editingStructure !== null &&
-                        editingStructure.kind !== "Branch") ||
-                      !structureForm.branchCode.trim() ||
-                      !structureForm.branchName.trim()
-                    }
-                    onClick={saveBranch}
-                    type="button"
-                  >
-                    {editingStructure?.kind === "Branch" ? (
-                      <Save size={16} aria-hidden="true" />
-                    ) : (
-                      <Plus size={16} aria-hidden="true" />
-                    )}
-                    {formState === "creating-branch" || formState === "updating-branch"
-                      ? "Saving"
-                      : editingStructure?.kind === "Branch"
-                        ? "Save branch"
-                        : "Add branch"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1">
-                  <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
-                    <FormField
-                      label="Warehouse code"
-                      onChange={(value) =>
-                        setStructureForm((current) => ({
-                          ...current,
-                          warehouseCode: value,
-                        }))
-                      }
-                      value={structureForm.warehouseCode}
-                    />
-                    <FormField
-                      label="Warehouse name"
-                      onChange={(value) =>
-                        setStructureForm((current) => ({
-                          ...current,
-                          warehouseName: value,
-                        }))
-                      }
-                      value={structureForm.warehouseName}
-                    />
+                  <div className="grid gap-4">
                     <FormSelect
-                      label="Branch"
-                      onChange={(value) =>
-                        setStructureForm((current) => ({
-                          ...current,
-                          warehouseBranchId: value,
-                        }))
-                      }
-                      options={view.branchOptions}
-                      value={structureForm.warehouseBranchId}
+                      label="Market profile"
+                      onChange={(code) => {
+                        const profile = data.marketProfiles.find(
+                          (item) => item.code === code,
+                        );
+                        if (!profile) return;
+                        setMarketForm({
+                          marketCode: profile.code,
+                          countryCode: profile.countryCode,
+                          baseCurrency: profile.defaultCurrency,
+                          locale: profile.defaultLocale,
+                          timezone: profile.defaultTimezone,
+                          taxLabel: profile.taxLabel ?? "",
+                          enabledPaymentProviders:
+                            marketForm.enabledPaymentProviders.filter(
+                              (provider) =>
+                                profile.paymentProviders.includes(provider),
+                            ),
+                        });
+                      }}
+                      options={[
+                        { label: "Choose an active market profile", value: "" },
+                        ...data.marketProfiles.map((profile) => ({
+                          label: `${profile.name} (${profile.code})`,
+                          value: profile.code,
+                        })),
+                      ]}
+                      value={marketForm.marketCode}
                     />
+                    <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">
+                      Market changes are blocked after products, prices, tax
+                      rules, accounting periods, or transactions have been
+                      created. Existing data needs a controlled migration.
+                    </p>
+                    {data.marketProfiles.length === 0 ? (
+                      <AppNotice message="No active market profiles are available. An administrator must configure them before this workspace can change market settings." />
+                    ) : null}
+                    {selectedMarketProfile ? (
+                      <div className="rounded-[12px] border border-[rgb(0_123_95_/_14%)] bg-[rgb(0_123_95_/_5%)] p-4 text-sm leading-relaxed text-[var(--ink)]">
+                        <strong className="block">
+                          One transaction currency:{" "}
+                          {selectedMarketProfile.defaultCurrency}
+                        </strong>
+                        <span className="text-[var(--muted)]">
+                          Ordra currently posts transactions only in this market
+                          profile’s base currency. Choosing a market does not
+                          enable multi-currency accounting or convert existing
+                          records.
+                        </span>
+                      </div>
+                    ) : null}
+                    {selectedMarketProfile &&
+                    data.market?.enabledPaymentProviders?.some(
+                      (provider) =>
+                        !selectedMarketProfile.paymentProviders.includes(
+                          provider,
+                        ),
+                    ) ? (
+                      <AppNotice message="A previously enabled provider is no longer allowed by this market profile. Saving will remove it from this workspace." />
+                    ) : null}
+                    <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+                      <FormField
+                        label="Country or region code"
+                        onChange={(value) =>
+                          setMarketForm((current) => ({
+                            ...current,
+                            countryCode: value,
+                          }))
+                        }
+                        value={marketForm.countryCode}
+                      />
+                      <div className="grid gap-1 text-sm">
+                        <span className="font-semibold text-[var(--muted)]">
+                          Base currency
+                        </span>
+                        <div className="flex min-h-10 items-center rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#f4f0e7] px-3 font-semibold text-[var(--ink)]">
+                          {selectedMarketProfile?.defaultCurrency ??
+                            "Choose a market profile"}
+                        </div>
+                      </div>
+                      <FormField
+                        label="Locale"
+                        onChange={(value) =>
+                          setMarketForm((current) => ({
+                            ...current,
+                            locale: value,
+                          }))
+                        }
+                        value={marketForm.locale}
+                      />
+                      <FormField
+                        label="Timezone"
+                        onChange={(value) =>
+                          setMarketForm((current) => ({
+                            ...current,
+                            timezone: value,
+                          }))
+                        }
+                        value={marketForm.timezone}
+                      />
+                      <FormField
+                        label="Tax label"
+                        onChange={(value) =>
+                          setMarketForm((current) => ({
+                            ...current,
+                            taxLabel: value,
+                          }))
+                        }
+                        value={marketForm.taxLabel}
+                      />
+                    </div>
+                    <fieldset className="grid gap-3 rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4">
+                      <legend className="px-1 text-sm font-semibold text-[var(--ink)]">
+                        Allowed payment providers
+                      </legend>
+                      {selectedMarketProfile?.paymentProviders.length ? (
+                        <div className="flex flex-wrap gap-3">
+                          {selectedMarketProfile.paymentProviders.map(
+                            (provider) => (
+                              <label
+                                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[9px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]"
+                                key={provider}
+                              >
+                                <input
+                                  checked={marketForm.enabledPaymentProviders.includes(
+                                    provider,
+                                  )}
+                                  onChange={(event) =>
+                                    setMarketForm((current) => ({
+                                      ...current,
+                                      enabledPaymentProviders: event.target
+                                        .checked
+                                        ? [
+                                            ...current.enabledPaymentProviders,
+                                            provider,
+                                          ]
+                                        : current.enabledPaymentProviders.filter(
+                                            (item) => item !== provider,
+                                          ),
+                                    }))
+                                  }
+                                  type="checkbox"
+                                />
+                                {humanize(provider)}
+                              </label>
+                            ),
+                          )}
+                        </div>
+                      ) : (
+                        <p className="m-0 text-sm text-[var(--muted)]">
+                          No providers are listed for this market profile.
+                        </p>
+                      )}
+                      <p className="m-0 text-xs leading-relaxed text-[var(--muted)]">
+                        Select the payment providers your workspace can use. A
+                        provider must also be connected before accepting
+                        payments.
+                      </p>
+                    </fieldset>
                   </div>
-                  <button
-                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={
-                      workflow.blocked || formState !== "idle" ||
-                      !view.canManageTenantStructure ||
-                      (editingStructure !== null &&
-                        editingStructure.kind !== "Warehouse") ||
-                      !structureForm.warehouseCode.trim() ||
-                      !structureForm.warehouseName.trim()
-                    }
-                    onClick={saveWarehouse}
-                    type="button"
-                  >
-                    {editingStructure?.kind === "Warehouse" ? (
-                      <Save size={16} aria-hidden="true" />
-                    ) : (
-                      <Plus size={16} aria-hidden="true" />
-                    )}
-                    {formState === "creating-warehouse" ||
-                    formState === "updating-warehouse"
-                      ? "Saving"
-                      : editingStructure?.kind === "Warehouse"
-                        ? "Save warehouse"
-                        : "Add warehouse"}
-                  </button>
-                </div>
+                </PanelShell>
+              ) : null}
 
-                {editingStructure ? (
-                  <button
-                    className="w-fit min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={workflow.blocked || formState !== "idle"}
-                    onClick={resetStructureForm}
-                    type="button"
-                  >
-                    Cancel edit
-                  </button>
-                ) : null}
-
-                <div className="grid gap-2">
-                  {view.structureRows.length > 0 ? (
-                    view.structureRows.map((row) => (
-                      <div
-                        className="grid grid-cols-[minmax(145px,0.34fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[820px]:grid-cols-1"
-                        key={`${row.kind}-${row.id}`}
-                      >
-                        <div>
-                          <strong className="block">{row.code}</strong>
-                          <span className="text-[var(--muted)]">
-                            {row.kind}
-                          </span>
-                        </div>
-                        <div>
-                          <strong className="block font-semibold">{row.name}</strong>
-                          <span className="text-[var(--muted)]">{row.detail}</span>
-                        </div>
-                        <StatusPill state={row.state} />
-                        <div className="flex flex-wrap justify-end gap-2 max-[820px]:justify-start">
-                          <button
-                            className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                            disabled={
-                              workflow.blocked || formState !== "idle" ||
-                              !view.canManageTenantStructure
-                            }
-                            onClick={() => editStructureRow(row)}
-                            type="button"
-                          >
-                            Edit
-                          </button>
-                          {row.state === "Active" ? (
-                            <button
-                              className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
-                              disabled={
-                                workflow.blocked || formState !== "idle" ||
-                                !view.canManageTenantStructure
+              {activePanel === "numbering" ? (
+                <PanelShell
+                  kicker="Document numbering"
+                  title="References issued by Ordra"
+                >
+                  <p className="m-0 text-sm leading-relaxed text-[var(--muted)]">
+                    Each document type has its own numbering. Changes apply to
+                    new records only; existing references stay the same. Some
+                    numbers may be skipped to avoid duplicates.
+                  </p>
+                  <div className="mt-5 grid gap-3">
+                    {data.documentSequences.map((item) => {
+                      const draft = numberingForms[item.documentType];
+                      return (
+                        <section
+                          className="rounded-[12px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] p-4"
+                          key={item.documentType}
+                        >
+                          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                            <h3 className="m-0 text-base font-semibold">
+                              {humanize(item.documentType)}
+                            </h3>
+                            <span className="text-xs text-[var(--muted)]">
+                              Next reference:{" "}
+                              <strong className="text-[var(--ink)]">
+                                {item.nextReference}
+                              </strong>
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 items-end gap-3 max-[850px]:grid-cols-2 max-[520px]:grid-cols-1">
+                            <FormField
+                              label="Prefix"
+                              value={draft?.prefix ?? item.prefix}
+                              onChange={(value) =>
+                                setNumberingForms((current) => ({
+                                  ...current,
+                                  [item.documentType]: {
+                                    ...current[item.documentType],
+                                    prefix: value,
+                                  },
+                                }))
                               }
-                              onClick={() => deactivateStructureRow(row)}
+                            />
+                            <FormField
+                              label="Digits"
+                              value={draft?.padding ?? String(item.padding)}
+                              onChange={(value) =>
+                                setNumberingForms((current) => ({
+                                  ...current,
+                                  [item.documentType]: {
+                                    ...current[item.documentType],
+                                    padding: value,
+                                  },
+                                }))
+                              }
+                            />
+                            <FormField
+                              label="Next number"
+                              value={draft?.nextValue ?? String(item.nextValue)}
+                              onChange={(value) =>
+                                setNumberingForms((current) => ({
+                                  ...current,
+                                  [item.documentType]: {
+                                    ...current[item.documentType],
+                                    nextValue: value,
+                                  },
+                                }))
+                              }
+                            />
+                            <button
+                              className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:opacity-60"
+                              disabled={
+                                workflow.blocked || formState !== "idle"
+                              }
+                              onClick={() => void saveDocumentSequence(item)}
                               type="button"
                             >
-                              Deactivate
+                              Save
                             </button>
-                          ) : null}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                </PanelShell>
+              ) : null}
+
+              {activePanel === "structure" ? (
+                <PanelShell
+                  kicker={view.structureMeta}
+                  title="Branches and warehouses"
+                >
+                  <div className="grid gap-4">
+                    <details
+                      className={s.editor}
+                      open={
+                        editingStructure?.kind === "Branch" ? true : undefined
+                      }
+                    >
+                      <summary>
+                        {editingStructure?.kind === "Branch"
+                          ? "Edit branch"
+                          : "Add a branch"}
+                        <span aria-hidden="true">＋</span>
+                      </summary>
+                      <div className={s.editorBody}>
+                        <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+                          <FormField
+                            label="Branch code"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                branchCode: value,
+                              }))
+                            }
+                            value={structureForm.branchCode}
+                          />
+                          <FormField
+                            label="Branch name"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                branchName: value,
+                              }))
+                            }
+                            value={structureForm.branchName}
+                          />
                         </div>
+                        <button
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            workflow.blocked ||
+                            formState !== "idle" ||
+                            !view.canManageTenantStructure ||
+                            (editingStructure !== null &&
+                              editingStructure.kind !== "Branch") ||
+                            !structureForm.branchCode.trim() ||
+                            !structureForm.branchName.trim()
+                          }
+                          onClick={saveBranch}
+                          type="button"
+                        >
+                          {editingStructure?.kind === "Branch" ? (
+                            <Save size={16} aria-hidden="true" />
+                          ) : (
+                            <Plus size={16} aria-hidden="true" />
+                          )}
+                          {formState === "creating-branch" ||
+                          formState === "updating-branch"
+                            ? "Saving"
+                            : editingStructure?.kind === "Branch"
+                              ? "Save branch"
+                              : "Add branch"}
+                        </button>
                       </div>
-                    ))
-                  ) : (
-                    <EmptyState message="Branches and warehouses will appear after structure setup." />
-                  )}
+                    </details>
+
+                    <details
+                      className={s.editor}
+                      open={
+                        editingStructure?.kind === "Warehouse"
+                          ? true
+                          : undefined
+                      }
+                    >
+                      <summary>
+                        {editingStructure?.kind === "Warehouse"
+                          ? "Edit warehouse"
+                          : "Add a warehouse"}
+                        <span aria-hidden="true">＋</span>
+                      </summary>
+                      <div className={s.editorBody}>
+                        <div className="grid grid-cols-3 gap-3 max-[780px]:grid-cols-1">
+                          <FormField
+                            label="Warehouse code"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                warehouseCode: value,
+                              }))
+                            }
+                            value={structureForm.warehouseCode}
+                          />
+                          <FormField
+                            label="Warehouse name"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                warehouseName: value,
+                              }))
+                            }
+                            value={structureForm.warehouseName}
+                          />
+                          <FormSelect
+                            label="Branch"
+                            onChange={(value) =>
+                              setStructureForm((current) => ({
+                                ...current,
+                                warehouseBranchId: value,
+                              }))
+                            }
+                            options={view.branchOptions}
+                            value={structureForm.warehouseBranchId}
+                          />
+                        </div>
+                        <button
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 self-end rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            workflow.blocked ||
+                            formState !== "idle" ||
+                            !view.canManageTenantStructure ||
+                            (editingStructure !== null &&
+                              editingStructure.kind !== "Warehouse") ||
+                            !structureForm.warehouseCode.trim() ||
+                            !structureForm.warehouseName.trim()
+                          }
+                          onClick={saveWarehouse}
+                          type="button"
+                        >
+                          {editingStructure?.kind === "Warehouse" ? (
+                            <Save size={16} aria-hidden="true" />
+                          ) : (
+                            <Plus size={16} aria-hidden="true" />
+                          )}
+                          {formState === "creating-warehouse" ||
+                          formState === "updating-warehouse"
+                            ? "Saving"
+                            : editingStructure?.kind === "Warehouse"
+                              ? "Save warehouse"
+                              : "Add warehouse"}
+                        </button>
+                      </div>
+                    </details>
+
+                    {editingStructure ? (
+                      <button
+                        className="w-fit min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={workflow.blocked || formState !== "idle"}
+                        onClick={resetStructureForm}
+                        type="button"
+                      >
+                        Cancel edit
+                      </button>
+                    ) : null}
+
+                    <div className="grid gap-2">
+                      {view.structureRows.length > 0 ? (
+                        view.structureRows.map((row) => (
+                          <div
+                            className="grid grid-cols-[minmax(145px,0.34fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[820px]:grid-cols-1"
+                            key={`${row.kind}-${row.id}`}
+                          >
+                            <div>
+                              <strong className="block">{row.code}</strong>
+                              <span className="text-[var(--muted)]">
+                                {row.kind}
+                              </span>
+                            </div>
+                            <div>
+                              <strong className="block font-semibold">
+                                {row.name}
+                              </strong>
+                              <span className="text-[var(--muted)]">
+                                {row.detail}
+                              </span>
+                            </div>
+                            <StatusPill state={row.state} />
+                            <div className="flex flex-wrap justify-end gap-2 max-[820px]:justify-start">
+                              <button
+                                className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                                disabled={
+                                  workflow.blocked ||
+                                  formState !== "idle" ||
+                                  !view.canManageTenantStructure
+                                }
+                                onClick={() => editStructureRow(row)}
+                                type="button"
+                              >
+                                Edit
+                              </button>
+                              {row.state === "Active" ? (
+                                <button
+                                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
+                                  disabled={
+                                    workflow.blocked ||
+                                    formState !== "idle" ||
+                                    !view.canManageTenantStructure
+                                  }
+                                  onClick={() => deactivateStructureRow(row)}
+                                  type="button"
+                                >
+                                  Deactivate
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <EmptyState message="Branches and warehouses will appear after structure setup." />
+                      )}
+                    </div>
+                  </div>
+                </PanelShell>
+              ) : null}
+
+              {activePanel === "finance" ? (
+                <FinanceSetupPanel
+                  createBankAccount={createBankAccount}
+                  createChartAccount={createChartAccount}
+                  createTaxCode={createTaxCode}
+                  financeSetupForm={financeSetupForm}
+                  formState={
+                    workflow.blocked && formState === "idle"
+                      ? "refresh-required"
+                      : formState
+                  }
+                  postingSelections={postingSelections}
+                  savePostingAccount={savePostingAccount}
+                  setFinanceSetupForm={setFinanceSetupForm}
+                  setPostingSelections={setPostingSelections}
+                  view={view}
+                />
+              ) : null}
+
+              {activePanel === "documents" ? (
+                <DocumentsPanel
+                  prepareDocumentDownload={prepareDocumentDownload}
+                  documentLinks={documentLinks}
+                  documentActionId={documentActionId}
+                  archiveDocumentTemplate={archiveDocumentTemplate}
+                  documentRenderForm={documentRenderForm}
+                  documentTemplateForm={documentTemplateForm}
+                  editDocumentTemplate={editDocumentTemplate}
+                  editingTemplateId={editingTemplateId}
+                  formState={
+                    workflow.blocked && formState === "idle"
+                      ? "refresh-required"
+                      : formState
+                  }
+                  requestDocumentRender={requestDocumentRender}
+                  resetDocumentTemplateForm={resetDocumentTemplateForm}
+                  saveDocumentTemplate={saveDocumentTemplate}
+                  setDocumentRenderForm={setDocumentRenderForm}
+                  setDocumentTemplateForm={setDocumentTemplateForm}
+                  view={view}
+                />
+              ) : null}
+
+              {activePanel === "operations" ? (
+                <OperationsPanel
+                  createSupportAccessGrant={createSupportAccessGrant}
+                  exportActionId={exportActionId}
+                  exportJobs={data.exportJobs}
+                  exportJobsPage={data.exportJobsPage}
+                  exportLinks={exportLinks}
+                  formState={
+                    workflow.blocked && formState === "idle"
+                      ? "refresh-required"
+                      : formState
+                  }
+                  prepareExportDownload={prepareExportDownload}
+                  refreshExportJobs={refreshExportJobs}
+                  requestTenantExport={requestTenantExport}
+                  requestExportAgain={requestExportAgain}
+                  retentionForm={retentionForm}
+                  revokeSupportAccessGrant={revokeSupportAccessGrant}
+                  saveRetentionPolicy={saveRetentionPolicy}
+                  setRetentionForm={setRetentionForm}
+                  setSupportAccessForm={setSupportAccessForm}
+                  setTenantExportForm={setTenantExportForm}
+                  supportAccessForm={supportAccessForm}
+                  tenantExportForm={tenantExportForm}
+                  view={view}
+                />
+              ) : null}
+
+              {activePanel === "communications" ? (
+                <CommunicationsPanel
+                  emailDispatchForm={emailDispatchForm}
+                  formState={
+                    workflow.blocked && formState === "idle"
+                      ? "refresh-required"
+                      : formState
+                  }
+                  markAllNotificationsRead={markAllNotificationsRead}
+                  markNotificationRead={markNotificationRead}
+                  notificationPreferenceForm={notificationPreferenceForm}
+                  requestEmailDispatch={requestEmailDispatch}
+                  saveNotificationPreference={saveNotificationPreference}
+                  setEmailDispatchForm={setEmailDispatchForm}
+                  setNotificationPreferenceForm={setNotificationPreferenceForm}
+                  view={view}
+                />
+              ) : null}
+
+              {activePanel === "billing" ? (
+                <BillingPanel
+                  createPaymentLink={createPaymentLink}
+                  formState={
+                    workflow.blocked && formState === "idle"
+                      ? "refresh-required"
+                      : formState
+                  }
+                  verifyInvoicePayment={verifyInvoicePayment}
+                  view={view}
+                />
+              ) : null}
+
+              {activePanel === "access" ? (
+                <AccessPanel
+                  activateMember={activateMember}
+                  assignMemberRole={assignMemberRole}
+                  createRole={createRole}
+                  disableMember={disableMember}
+                  formState={
+                    workflow.blocked && formState === "idle"
+                      ? "refresh-required"
+                      : formState
+                  }
+                  grantRolePermission={grantRolePermission}
+                  inviteForm={inviteForm}
+                  inviteMember={inviteMember}
+                  removeMemberRole={removeMemberRole}
+                  permissionGrantForm={permissionGrantForm}
+                  roleForm={roleForm}
+                  roleAssignmentForm={roleAssignmentForm}
+                  revokeRolePermission={revokeRolePermission}
+                  setInviteForm={setInviteForm}
+                  setPermissionGrantForm={setPermissionGrantForm}
+                  setRoleForm={setRoleForm}
+                  setRoleAssignmentForm={setRoleAssignmentForm}
+                  view={view}
+                />
+              ) : null}
+
+              {activePanel === "audit" ? <AuditPanel /> : null}
+
+              {activePanel === "health" ? (
+                <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
+                  <HealthPanel title="System health" rows={view.healthRows} />
+                  <HealthPanel title="Work in progress" rows={view.queueRows} />
                 </div>
-              </div>
-            </PanelShell>
-          ) : null}
-
-          {activePanel === "finance" ? (
-            <FinanceSetupPanel
-              createBankAccount={createBankAccount}
-              createChartAccount={createChartAccount}
-              createTaxCode={createTaxCode}
-              financeSetupForm={financeSetupForm}
-              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
-              postingSelections={postingSelections}
-              savePostingAccount={savePostingAccount}
-              setFinanceSetupForm={setFinanceSetupForm}
-              setPostingSelections={setPostingSelections}
-              view={view}
-            />
-          ) : null}
-
-          {activePanel === "documents" ? (
-            <DocumentsPanel
-              archiveDocumentTemplate={archiveDocumentTemplate}
-              documentRenderForm={documentRenderForm}
-              documentTemplateForm={documentTemplateForm}
-              editDocumentTemplate={editDocumentTemplate}
-              editingTemplateId={editingTemplateId}
-              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
-              requestDocumentRender={requestDocumentRender}
-              resetDocumentTemplateForm={resetDocumentTemplateForm}
-              saveDocumentTemplate={saveDocumentTemplate}
-              setDocumentRenderForm={setDocumentRenderForm}
-              setDocumentTemplateForm={setDocumentTemplateForm}
-              view={view}
-            />
-          ) : null}
-
-          {activePanel === "operations" ? (
-            <OperationsPanel
-              createSupportAccessGrant={createSupportAccessGrant}
-              exportActionId={exportActionId}
-              exportJobs={data.exportJobs}
-              exportJobsPage={data.exportJobsPage}
-              exportLinks={exportLinks}
-              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
-              prepareExportDownload={prepareExportDownload}
-              refreshExportJobs={refreshExportJobs}
-              requestTenantExport={requestTenantExport}
-              requestExportAgain={requestExportAgain}
-              retentionForm={retentionForm}
-              revokeSupportAccessGrant={revokeSupportAccessGrant}
-              saveRetentionPolicy={saveRetentionPolicy}
-              setRetentionForm={setRetentionForm}
-              setSupportAccessForm={setSupportAccessForm}
-              setTenantExportForm={setTenantExportForm}
-              supportAccessForm={supportAccessForm}
-              tenantExportForm={tenantExportForm}
-              view={view}
-            />
-          ) : null}
-
-          {activePanel === "communications" ? (
-            <CommunicationsPanel
-              emailDispatchForm={emailDispatchForm}
-              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
-              markAllNotificationsRead={markAllNotificationsRead}
-              markNotificationRead={markNotificationRead}
-              notificationPreferenceForm={notificationPreferenceForm}
-              requestEmailDispatch={requestEmailDispatch}
-              saveNotificationPreference={saveNotificationPreference}
-              setEmailDispatchForm={setEmailDispatchForm}
-              setNotificationPreferenceForm={setNotificationPreferenceForm}
-              view={view}
-            />
-          ) : null}
-
-          {activePanel === "billing" ? (
-            <BillingPanel
-              createPaymentLink={createPaymentLink}
-              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
-              verifyInvoicePayment={verifyInvoicePayment}
-              view={view}
-            />
-          ) : null}
-
-          {activePanel === "access" ? (
-            <AccessPanel
-              activateMember={activateMember}
-              assignMemberRole={assignMemberRole}
-              createRole={createRole}
-              disableMember={disableMember}
-              formState={workflow.blocked && formState === "idle" ? "refresh-required" : formState}
-              grantRolePermission={grantRolePermission}
-              inviteForm={inviteForm}
-              inviteMember={inviteMember}
-              removeMemberRole={removeMemberRole}
-              permissionGrantForm={permissionGrantForm}
-              roleForm={roleForm}
-              roleAssignmentForm={roleAssignmentForm}
-              revokeRolePermission={revokeRolePermission}
-              setInviteForm={setInviteForm}
-              setPermissionGrantForm={setPermissionGrantForm}
-              setRoleForm={setRoleForm}
-              setRoleAssignmentForm={setRoleAssignmentForm}
-              view={view}
-            />
-          ) : null}
-
-          {activePanel === "audit" ? <AuditPanel /> : null}
-
-          {activePanel === "health" ? (
-            <div className="grid grid-cols-2 gap-4 max-[1120px]:grid-cols-1">
-              <HealthPanel title="System health" rows={view.healthRows} />
-              <HealthPanel title="Queued work" rows={view.queueRows} />
-            </div>
-          ) : null}
-          </>
+              ) : null}
+            </>
           )}
         </div>
       </section>
@@ -2715,7 +3266,11 @@ export default function SettingsPage() {
 
 type AuditFilters = { action: string; entityType: string; entityId: string };
 
-const emptyAuditFilters: AuditFilters = { action: "", entityType: "", entityId: "" };
+const emptyAuditFilters: AuditFilters = {
+  action: "",
+  entityType: "",
+  entityId: "",
+};
 
 function AuditPanel() {
   const [draft, setDraft] = useState<AuditFilters>(emptyAuditFilters);
@@ -2740,7 +3295,12 @@ function AuditPanel() {
       return () => controller.abort();
     }
 
-    ordraApi.auditEvents(session.accessToken, { page, pageSize: 25, ...filters }, controller.signal)
+    ordraApi
+      .auditEvents(
+        session.accessToken,
+        { page, pageSize: 25, ...filters },
+        controller.signal,
+      )
       .then((events) => {
         if (controller.signal.aborted) return;
         setResult(events);
@@ -2784,51 +3344,179 @@ function AuditPanel() {
   }
 
   return (
-    <PanelShell kicker="Tenant audit trail" title="Audit history">
+    <PanelShell kicker="Workspace activity" title="Audit history">
       <div className="grid gap-4">
         <p className="m-0 text-sm leading-[1.5] text-[var(--muted)]">
-          Review recorded actions by actor, record, and time. Filters match exact action and record keys.
+          Review who changed your workspace and when. Advanced filters match
+          exact action and record keys.
         </p>
-        <form className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto_auto] items-end gap-3 max-[1100px]:grid-cols-2 max-[640px]:grid-cols-1" onSubmit={applyFilters}>
-          <FormField label="Action key" value={draft.action} onChange={(value) => setDraft((current) => ({ ...current, action: value }))} />
-          <FormField label="Record type" value={draft.entityType} onChange={(value) => setDraft((current) => ({ ...current, entityType: value }))} />
-          <FormField label="Record ID" value={draft.entityId} onChange={(value) => setDraft((current) => ({ ...current, entityId: value }))} />
-          <button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white" type="submit">Filter</button>
-          <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--green-dark)]" onClick={clearFilters} type="button">Clear</button>
+        <form
+          className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto_auto] items-end gap-3 max-[1100px]:grid-cols-2 max-[640px]:grid-cols-1"
+          onSubmit={applyFilters}
+        >
+          <FormSelect
+            label="Activity"
+            options={[
+              { label: "All activities", value: "" },
+              ...Array.from(
+                new Set([
+                  "SESSION_CREATED",
+                  "SESSION_REVOKED",
+                  "OWNER_INVITATION_ACCEPTED",
+                  "TENANT_PROVISIONED",
+                  ...(result?.items.map((item) => item.action) ?? []),
+                  ...(draft.action ? [draft.action] : []),
+                ]),
+              ).map((value) => ({ label: auditActionLabel(value), value })),
+            ]}
+            value={draft.action}
+            onChange={(value) =>
+              setDraft((current) => ({ ...current, action: value }))
+            }
+          />
+          <FormSelect
+            label="Record type"
+            options={[
+              { label: "All record types", value: "" },
+              ...Array.from(
+                new Set([
+                  "Session",
+                  "AccessRequest",
+                  "Tenant",
+                  ...(result?.items.map((item) => item.entityType) ?? []),
+                  ...(draft.entityType ? [draft.entityType] : []),
+                ]),
+              ).map((value) => ({
+                label: humanize(value.replace(/([a-z])([A-Z])/g, "$1 $2")),
+                value,
+              })),
+            ]}
+            value={draft.entityType}
+            onChange={(value) =>
+              setDraft((current) => ({ ...current, entityType: value }))
+            }
+          />
+          <FormField
+            label="Record ID (optional)"
+            value={draft.entityId}
+            onChange={(value) =>
+              setDraft((current) => ({ ...current, entityId: value }))
+            }
+          />
+          <button
+            className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white"
+            type="submit"
+          >
+            Filter
+          </button>
+          <button
+            className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 text-sm font-semibold text-[var(--green-dark)]"
+            onClick={clearFilters}
+            type="button"
+          >
+            Clear
+          </button>
         </form>
 
-        {loading ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-8 text-center text-sm text-[var(--muted)]" role="status">Loading audit history…</div> : null}
+        {loading ? (
+          <div
+            className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-8 text-center text-sm text-[var(--muted)]"
+            role="status"
+          >
+            Loading audit history…
+          </div>
+        ) : null}
         {!loading && error ? (
           <AppEmptyState
             title="Audit history unavailable"
             message={error}
-            action={<button className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white" onClick={() => { setLoading(true); setReload((current) => current + 1); }} type="button">Retry loading</button>}
+            action={
+              <button
+                className="min-h-10 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white"
+                onClick={() => {
+                  setLoading(true);
+                  setReload((current) => current + 1);
+                }}
+                type="button"
+              >
+                Retry loading
+              </button>
+            }
           />
         ) : null}
         {!loading && !error && result ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--muted)]">
-              <span>{result.total} recorded {result.total === 1 ? "event" : "events"}</span>
-              <button className="min-h-9 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-3 font-semibold text-[var(--green-dark)]" onClick={() => { setLoading(true); setReload((current) => current + 1); }} type="button">Refresh</button>
+              <span>
+                {result.total} recorded{" "}
+                {result.total === 1 ? "event" : "events"}
+              </span>
+              <button
+                className="min-h-9 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-3 font-semibold text-[var(--green-dark)]"
+                onClick={() => {
+                  setLoading(true);
+                  setReload((current) => current + 1);
+                }}
+                type="button"
+              >
+                Refresh
+              </button>
             </div>
-            {result.items.length === 0 ? <EmptyState message="No audit events match these filters." /> : (
+            {result.items.length === 0 ? (
+              <EmptyState message="No audit events match these filters." />
+            ) : (
               <ol className="m-0 grid list-none gap-2 p-0">
                 {result.items.map((event) => (
-                  <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1" key={event.id}>
+                  <li
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 max-[760px]:grid-cols-1"
+                    key={event.id}
+                  >
                     <div className="min-w-0">
-                      <strong className="block break-words text-sm text-[var(--ink)]">{event.action}</strong>
-                      <span className="mt-1 block break-all text-sm text-[var(--muted)]">{event.entityType}{event.entityId ? ` / ${event.entityId}` : ""}</span>
-                      <span className="mt-2 block break-words text-xs text-[var(--muted)]">By {event.actor?.displayName ?? "System or unavailable actor"}{event.actor?.email ? ` (${event.actor.email})` : ""}{event.userId ? ` · ID ${event.userId}` : ""}</span>
+                      <strong className="block break-words text-sm text-[var(--ink)]">
+                        {auditActionLabel(event.action)}
+                      </strong>
+                      <span className="mt-1 block break-all text-sm text-[var(--muted)]">
+                        {event.entityType}
+                        {event.entityId ? ` / ${event.entityId}` : ""}
+                      </span>
+                      <span className="mt-2 block break-words text-xs text-[var(--muted)]">
+                        By{" "}
+                        {event.actor?.displayName ??
+                          "System or unavailable actor"}
+                        {event.actor?.email ? ` (${event.actor.email})` : ""}
+                        {event.userId ? ` · ID ${event.userId}` : ""}
+                      </span>
                     </div>
-                    <time className="text-xs font-semibold text-[var(--muted)]" dateTime={event.createdAt}>{formatAuditTimestamp(event.createdAt)}</time>
+                    <time
+                      className="text-xs font-semibold text-[var(--muted)]"
+                      dateTime={event.createdAt}
+                    >
+                      {formatAuditTimestamp(event.createdAt)}
+                    </time>
                   </li>
                 ))}
               </ol>
             )}
             <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
-              <span className="text-[var(--muted)]">Page {result.page} of {Math.max(1, result.totalPages)}</span>
-              <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50" disabled={result.page <= 1} onClick={() => movePage(result.page - 1)} type="button">Previous</button>
-              <button className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50" disabled={result.page >= result.totalPages} onClick={() => movePage(result.page + 1)} type="button">Next</button>
+              <span className="text-[var(--muted)]">
+                Page {result.page} of {Math.max(1, result.totalPages)}
+              </span>
+              <button
+                className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50"
+                disabled={result.page <= 1}
+                onClick={() => movePage(result.page - 1)}
+                type="button"
+              >
+                Previous
+              </button>
+              <button
+                className="min-h-10 rounded-md border border-[rgb(16_20_15_/_12%)] bg-[#fffdf7] px-4 font-semibold text-[var(--green-dark)] disabled:opacity-50"
+                disabled={result.page >= result.totalPages}
+                onClick={() => movePage(result.page + 1)}
+                type="button"
+              >
+                Next
+              </button>
             </div>
           </>
         ) : null}
@@ -2839,8 +3527,13 @@ function AuditPanel() {
 
 function formatAuditTimestamp(value: string) {
   return new Intl.DateTimeFormat(undefined, {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", timeZone: "UTC", timeZoneName: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
   }).format(new Date(value));
 }
 
@@ -2850,98 +3543,85 @@ function WorkspacePanel({
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
-    <PanelShell kicker="Workspace" title="Tenant command profile">
+    <PanelShell kicker="Workspace" title="Business overview">
       <div className="grid grid-cols-[minmax(0,0.52fr)_minmax(0,0.48fr)] gap-4 max-[980px]:grid-cols-1">
         <SettingGroup title="Workspace details">
-          {view.workspaceRows.map((row) => (
-            <SettingRow
-              detail={row.detail}
-              key={row.label}
-              label={row.label}
-              value={row.value}
-            />
-          ))}
+          {view.workspaceRows
+            .filter((row) => row.label !== "Work in progress")
+            .map((row) => (
+              <SettingRow
+                detail={row.detail}
+                key={row.label}
+                label={
+                  row.label === "Tenant status" ? "Workspace status" : row.label
+                }
+                value={row.value}
+              />
+            ))}
         </SettingGroup>
 
-        {view.setupRows.length > 0 ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-            Setup posture
-          </h3>
-          <div className="mt-3 grid gap-2">
-            {view.setupRows.map((row) => (
-              <div
-                className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
-                key={row.label}
-              >
-                <CheckCircle2
-                  className={
-                    row.done
-                      ? "text-[var(--green-dark)]"
-                      : "text-[var(--muted)]"
-                  }
-                  size={18}
-                  aria-hidden="true"
-                />
-                <div>
-                  <strong className="block text-sm">{row.label}</strong>
-                  <span className="text-sm text-[var(--muted)]">
-                    {row.detail}
-                  </span>
+        {view.setupRows.length > 0 ? (
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Workspace setup
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {view.setupRows.map((row) => (
+                <div
+                  className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
+                  key={row.label}
+                >
+                  <CheckCircle2
+                    className={
+                      row.done
+                        ? "text-[var(--green-dark)]"
+                        : "text-[var(--muted)]"
+                    }
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <strong className="block text-sm">{row.label}</strong>
+                    <span className="text-sm text-[var(--muted)]">
+                      {row.detail}
+                    </span>
+                  </div>
+                  <StatusPill state={row.done ? "Active" : "Pending"} />
                 </div>
-                <StatusPill state={row.done ? "Active" : "Pending"} />
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div> : null}
+        ) : null}
       </div>
 
-      <div className="mt-4 grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[980px]:grid-cols-1">
-        <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[var(--green-dark)] p-4 text-white">
-          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-            Current session
-          </h3>
-          <div className="mt-3 grid gap-2">
-            {view.accessRows.map((row) => (
-              <div
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.06] p-3 text-sm"
-                key={row.label}
-              >
-                <div>
-                  <strong className="block">{row.label}</strong>
-                  <span className="text-[rgb(255_246_223_/_70%)]">
-                    {row.detail}
-                  </span>
+      <details className={s.editor}>
+        <summary>
+          Your current session<span aria-hidden="true">＋</span>
+        </summary>
+        <div className={s.editorBody}>
+          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[var(--green-dark)] p-4 text-white">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Your current session
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {view.accessRows.map((row) => (
+                <div
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.06] p-3 text-sm"
+                  key={row.label}
+                >
+                  <div>
+                    <strong className="block">{row.label}</strong>
+                    <span className="text-[rgb(255_246_223_/_70%)]">
+                      {row.detail}
+                    </span>
+                  </div>
+                  <strong>{row.value}</strong>
                 </div>
-                <strong>{row.value}</strong>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-
-        <SettingGroup title="Controls connected to this workspace">
-          <SettingRow
-            detail="Country, currency, locale, timezone, tax label"
-            label="Market profile"
-            value={view.marketSummary}
-          />
-          <SettingRow
-            detail="Branches and warehouses registered for operations"
-            label="Operating structure"
-            value={view.structureMeta}
-          />
-          <SettingRow
-            detail="Roles, scopes, and permission keys returned by the backend"
-            label="Access model"
-            value={view.accessSummary}
-          />
-          {view.healthAvailable ? <SettingRow
-            detail="Background jobs, exports, document renders, report snapshots"
-            label="System work"
-            tone={view.failedWork > 0 ? "warn" : "calm"}
-            value={view.failedWork > 0 ? "Review" : "Clear"}
-          /> : null}
-        </SettingGroup>
-      </div>
+      </details>
     </PanelShell>
   );
 }
@@ -2987,352 +3667,419 @@ function AccessPanel({
 }) {
   return (
     <PanelShell
-      action={<StatusPill state="Live controls" />}
+      action={<StatusPill state="Access management" />}
       kicker="Roles & access"
-      title="Members, roles, and permission coverage"
+      title="Team & permissions"
     >
       <div className="grid gap-4">
-        {view.canManageMembers ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Invite member
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMembers ||
-                !inviteForm.email.trim() ||
-                !inviteForm.displayName.trim()
-              }
-              onClick={inviteMember}
-              type="button"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {formState === "inviting-member" ? "Inviting" : "Invite member"}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
-            <FormField
-              label="Name"
-              onChange={(value) =>
-                setInviteForm((current) => ({ ...current, displayName: value }))
-              }
-              value={inviteForm.displayName}
-            />
-            <FormField
-              label="Email"
-              onChange={(value) =>
-                setInviteForm((current) => ({ ...current, email: value }))
-              }
-              value={inviteForm.email}
-            />
-            {view.canReadRoles ? <FormSelect
-              label="Role"
-              onChange={(value) =>
-                setInviteForm((current) => ({ ...current, roleId: value }))
-              }
-              options={view.roleOptions}
-              value={inviteForm.roleId}
-            /> : null}
-            <FormSelect
-              label="Branch"
-              onChange={(value) =>
-                setInviteForm((current) => ({ ...current, branchId: value }))
-              }
-              options={view.branchOptionsWithAny}
-              value={inviteForm.branchId}
-            />
-            <FormSelect
-              label="Warehouse"
-              onChange={(value) =>
-                setInviteForm((current) => ({ ...current, warehouseId: value }))
-              }
-              options={view.warehouseOptionsWithAny}
-              value={inviteForm.warehouseId}
-            />
-          </div>
-        </article> : null}
-
-        {view.canManageMembers && view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Assign role
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMembers ||
-                !roleAssignmentForm.membershipId ||
-                !roleAssignmentForm.roleId
-              }
-              onClick={assignMemberRole}
-              type="button"
-            >
-              <KeyRound size={16} aria-hidden="true" />
-              {formState === "assigning-role" ? "Assigning" : "Assign role"}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-            <FormSelect
-              label="Member"
-              onChange={(value) =>
-                setRoleAssignmentForm((current) => ({
-                  ...current,
-                  membershipId: value,
-                }))
-              }
-              options={view.memberOptions}
-              value={roleAssignmentForm.membershipId}
-            />
-            <FormSelect
-              label="Role"
-              onChange={(value) =>
-                setRoleAssignmentForm((current) => ({
-                  ...current,
-                  roleId: value,
-                }))
-              }
-              options={view.roleOptions}
-              value={roleAssignmentForm.roleId}
-            />
-          </div>
-        </article> : null}
-
-        {view.canManageRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Create role
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageRoles ||
-                !roleForm.name.trim()
-              }
-              onClick={createRole}
-              type="button"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {formState === "creating-role" ? "Creating" : "Create role"}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 max-[920px]:grid-cols-1">
-            <FormField
-              label="Role name"
-              onChange={(value) =>
-                setRoleForm((current) => ({ ...current, name: value }))
-              }
-              value={roleForm.name}
-            />
-            <FormField
-              label="Description"
-              onChange={(value) =>
-                setRoleForm((current) => ({
-                  ...current,
-                  description: value,
-                }))
-              }
-              value={roleForm.description}
-            />
-            {view.canReadRoles ? <FormSelect
-              label="First permission"
-              onChange={(value) =>
-                setRoleForm((current) => ({
-                  ...current,
-                  permissionKey: value,
-                }))
-              }
-              options={view.permissionOptionsWithBlank}
-              value={roleForm.permissionKey}
-            /> : null}
-          </div>
-        </article> : null}
-
-        {view.canManageRoles && view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Grant permission
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageRoles ||
-                !permissionGrantForm.roleId ||
-                !permissionGrantForm.permissionKey
-              }
-              onClick={grantRolePermission}
-              type="button"
-            >
-              <KeyRound size={16} aria-hidden="true" />
-              {formState === "granting-permission"
-                ? "Granting"
-                : "Grant permission"}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-            <FormSelect
-              label="Role"
-              onChange={(value) =>
-                setPermissionGrantForm((current) => ({
-                  ...current,
-                  roleId: value,
-                }))
-              }
-              options={view.roleOptions}
-              value={permissionGrantForm.roleId}
-            />
-            <FormSelect
-              label="Permission"
-              onChange={(value) =>
-                setPermissionGrantForm((current) => ({
-                  ...current,
-                  permissionKey: value,
-                }))
-              }
-              options={view.permissionOptions}
-              value={permissionGrantForm.permissionKey}
-            />
-          </div>
-        </article> : null}
-
-        {view.canManageMembers ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-            Members
-          </h3>
-          <div className="mt-3 grid gap-2">
-            {view.memberRows.length > 0 ? (
-              view.memberRows.map((member) => (
-                <div
-                  className="grid grid-cols-[minmax(180px,0.32fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] px-3 py-3 text-sm max-[920px]:grid-cols-1"
-                  key={member.id}
+        {view.canManageMembers ? (
+          <details className={s.editor}>
+            <summary>
+              Invite member<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Invite member
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageMembers ||
+                    !inviteForm.email.trim() ||
+                    !inviteForm.displayName.trim() ||
+                    (view.canReadRoles && !inviteForm.roleId)
+                  }
+                  onClick={inviteMember}
+                  type="button"
                 >
-                  <div>
-                    <strong className="block">{member.name}</strong>
-                    <span className="text-[var(--muted)]">{member.email}</span>
+                  <Plus size={16} aria-hidden="true" />
+                  {formState === "inviting-member"
+                    ? "Inviting"
+                    : "Invite member"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[1180px]:grid-cols-2 max-[720px]:grid-cols-1">
+                <FormField
+                  label="Name"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({
+                      ...current,
+                      displayName: value,
+                    }))
+                  }
+                  value={inviteForm.displayName}
+                />
+                <FormField
+                  label="Email"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({ ...current, email: value }))
+                  }
+                  value={inviteForm.email}
+                />
+                {view.canReadRoles ? (
+                  <FormSelect
+                    label="Role"
+                    onChange={(value) =>
+                      setInviteForm((current) => ({
+                        ...current,
+                        roleId: value,
+                      }))
+                    }
+                    options={[
+                      { label: "Choose a role", value: "" },
+                      ...view.roleOptions,
+                    ]}
+                    value={inviteForm.roleId}
+                  />
+                ) : null}
+                <FormSelect
+                  label="Branch"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({
+                      ...current,
+                      branchId: value,
+                    }))
+                  }
+                  options={view.branchOptionsWithAny}
+                  value={inviteForm.branchId}
+                />
+                <FormSelect
+                  label="Warehouse"
+                  onChange={(value) =>
+                    setInviteForm((current) => ({
+                      ...current,
+                      warehouseId: value,
+                    }))
+                  }
+                  options={view.warehouseOptionsWithAny}
+                  value={inviteForm.warehouseId}
+                />
+              </div>
+            </div>
+          </details>
+        ) : null}
+
+        {view.canManageMembers && view.canReadRoles ? (
+          <details className={s.editor}>
+            <summary>
+              Assign role<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Assign role
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageMembers ||
+                    !roleAssignmentForm.membershipId ||
+                    !roleAssignmentForm.roleId
+                  }
+                  onClick={assignMemberRole}
+                  type="button"
+                >
+                  <KeyRound size={16} aria-hidden="true" />
+                  {formState === "assigning-role" ? "Assigning" : "Assign role"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                <FormSelect
+                  label="Member"
+                  onChange={(value) =>
+                    setRoleAssignmentForm((current) => ({
+                      ...current,
+                      membershipId: value,
+                    }))
+                  }
+                  options={view.memberOptions}
+                  value={roleAssignmentForm.membershipId}
+                />
+                <FormSelect
+                  label="Role"
+                  onChange={(value) =>
+                    setRoleAssignmentForm((current) => ({
+                      ...current,
+                      roleId: value,
+                    }))
+                  }
+                  options={view.roleOptions}
+                  value={roleAssignmentForm.roleId}
+                />
+              </div>
+            </div>
+          </details>
+        ) : null}
+
+        {view.canManageRoles ? (
+          <details className={s.editor}>
+            <summary>
+              Create role<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Create role
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageRoles ||
+                    !roleForm.name.trim()
+                  }
+                  onClick={createRole}
+                  type="button"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  {formState === "creating-role" ? "Creating" : "Create role"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[920px]:grid-cols-1">
+                <FormField
+                  label="Role name"
+                  onChange={(value) =>
+                    setRoleForm((current) => ({ ...current, name: value }))
+                  }
+                  value={roleForm.name}
+                />
+                <FormField
+                  label="Description"
+                  onChange={(value) =>
+                    setRoleForm((current) => ({
+                      ...current,
+                      description: value,
+                    }))
+                  }
+                  value={roleForm.description}
+                />
+                {view.canReadRoles ? (
+                  <FormSelect
+                    label="First permission"
+                    onChange={(value) =>
+                      setRoleForm((current) => ({
+                        ...current,
+                        permissionKey: value,
+                      }))
+                    }
+                    options={view.permissionOptionsWithBlank}
+                    value={roleForm.permissionKey}
+                  />
+                ) : null}
+              </div>
+            </div>
+          </details>
+        ) : null}
+
+        {view.canManageRoles && view.canReadRoles ? (
+          <details className={s.editor}>
+            <summary>
+              Grant permission<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+                <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                  Grant permission
+                </h3>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageRoles ||
+                    !permissionGrantForm.roleId ||
+                    !permissionGrantForm.permissionKey
+                  }
+                  onClick={grantRolePermission}
+                  type="button"
+                >
+                  <KeyRound size={16} aria-hidden="true" />
+                  {formState === "granting-permission"
+                    ? "Granting"
+                    : "Grant permission"}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                <FormSelect
+                  label="Role"
+                  onChange={(value) =>
+                    setPermissionGrantForm((current) => ({
+                      ...current,
+                      roleId: value,
+                    }))
+                  }
+                  options={view.roleOptions}
+                  value={permissionGrantForm.roleId}
+                />
+                <FormSelect
+                  label="Permission"
+                  onChange={(value) =>
+                    setPermissionGrantForm((current) => ({
+                      ...current,
+                      permissionKey: value,
+                    }))
+                  }
+                  options={view.permissionOptions}
+                  value={permissionGrantForm.permissionKey}
+                />
+              </div>
+            </div>
+          </details>
+        ) : null}
+
+        {view.canManageMembers ? (
+          <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+              Members
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {view.memberRows.length > 0 ? (
+                view.memberRows.map((member) => (
+                  <div
+                    className="grid grid-cols-[minmax(180px,0.32fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] px-3 py-3 text-sm max-[920px]:grid-cols-1"
+                    key={member.id}
+                  >
+                    <div>
+                      <strong className="block">{member.name}</strong>
+                      <span className="text-[var(--muted)]">
+                        {member.email}
+                      </span>
+                    </div>
+                    <div className="grid gap-2">
+                      <span className="text-[var(--muted)]">
+                        {member.detail}
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {member.roles.length > 0 ? (
+                          member.roles.map((role) => (
+                            <span
+                              className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                              key={role.id}
+                            >
+                              {role.name}
+                              {!member.isCurrent || member.roles.length > 1 ? (
+                                <button
+                                  className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber-text)]"
+                                  disabled={
+                                    formState !== "idle" ||
+                                    !view.canManageMembers
+                                  }
+                                  onClick={() =>
+                                    removeMemberRole(member.id, role.id)
+                                  }
+                                  title={`Remove ${role.name}`}
+                                  type="button"
+                                >
+                                  Remove
+                                </button>
+                              ) : null}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs font-semibold text-[var(--amber-text)]">
+                            No role assigned
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <StatusPill state={member.status} />
+                    <div className="flex justify-end gap-2 max-[920px]:justify-start">
+                      {member.status === "DISABLED" ||
+                      member.status === "INVITED" ? (
+                        <button
+                          className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            formState !== "idle" || !view.canManageMembers
+                          }
+                          onClick={() => activateMember(member.id)}
+                          type="button"
+                        >
+                          {member.status === "INVITED" || member.needsInvitation
+                            ? "Resend invitation"
+                            : "Activate"}
+                        </button>
+                      ) : (
+                        <button
+                          className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            formState !== "idle" ||
+                            !view.canManageMembers ||
+                            member.isCurrent
+                          }
+                          onClick={() => disableMember(member.id)}
+                          type="button"
+                        >
+                          Disable
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="grid gap-2">
-                    <span className="text-[var(--muted)]">{member.detail}</span>
+                ))
+              ) : (
+                <EmptyState message="No team members to show yet. Invite someone to get started." />
+              )}
+            </div>
+          </article>
+        ) : null}
+
+        <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
+          {view.canReadRoles ? (
+            <SettingGroup title="Roles">
+              {view.roleRows.length > 0 ? (
+                view.roleRows.map((role) => (
+                  <div
+                    className="border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
+                    key={role.id}
+                  >
+                    <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                      <div>
+                        <strong className="block text-sm">{role.name}</strong>
+                        <span className="text-sm text-[var(--muted)]">
+                          {role.detail}
+                        </span>
+                      </div>
+                      <StatusPill state={role.kind} />
+                    </div>
                     <div className="flex flex-wrap gap-2">
-                      {member.roles.length > 0 ? (
-                        member.roles.map((role) => (
+                      {role.permissions.length > 0 ? (
+                        role.permissions.map((permission) => (
                           <span
                             className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
-                            key={role.id}
+                            key={`${role.id}-${permissionLabel(permission)}`}
                           >
-                            {role.name}
-                            {!member.isCurrent || member.roles.length > 1 ? (
+                            {permissionLabel(permission)}
+                            {view.canManageRoles ? (
                               <button
-                                className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
+                                className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber-text)]"
                                 disabled={
-                                  formState !== "idle" ||
-                                  !view.canManageMembers
+                                  formState !== "idle" || !view.canManageRoles
                                 }
-                                onClick={() => removeMemberRole(member.id, role.id)}
-                                title={`Remove ${role.name}`}
+                                onClick={() =>
+                                  revokeRolePermission(role.id, permission)
+                                }
+                                title={`Revoke ${permissionLabel(permission)}`}
                                 type="button"
                               >
-                                Remove
+                                Revoke
                               </button>
                             ) : null}
                           </span>
                         ))
                       ) : (
-                        <span className="text-xs font-semibold text-[var(--amber)]">
-                          No role assigned
+                        <span className="text-xs font-semibold text-[var(--amber-text)]">
+                          No permissions granted
                         </span>
                       )}
                     </div>
                   </div>
-                  <StatusPill state={member.status} />
-                  <div className="flex justify-end gap-2 max-[920px]:justify-start">
-                    {member.status === "DISABLED" ? (
-                      <button
-                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={
-                          formState !== "idle" || !view.canManageMembers
-                        }
-                        onClick={() => activateMember(member.id)}
-                        type="button"
-                      >
-                        Activate
-                      </button>
-                    ) : (
-                      <button
-                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={
-                          formState !== "idle" ||
-                          !view.canManageMembers ||
-                          member.isCurrent
-                        }
-                        onClick={() => disableMember(member.id)}
-                        type="button"
-                      >
-                        Disable
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <EmptyState message="Members will appear here when the backend returns identity records." />
-            )}
-          </div>
-        </article> : null}
-
-        <div className="grid grid-cols-[minmax(0,0.46fr)_minmax(0,0.54fr)] gap-4 max-[1040px]:grid-cols-1">
-          {view.canReadRoles ? <SettingGroup title="Roles">
-            {view.roleRows.length > 0 ? (
-              view.roleRows.map((role) => (
-                <div
-                  className="border-t border-[rgb(16_20_15_/_7%)] py-3 first:border-t-0"
-                  key={role.id}
-                >
-                  <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                    <div>
-                      <strong className="block text-sm">{role.name}</strong>
-                      <span className="text-sm text-[var(--muted)]">
-                        {role.detail}
-                      </span>
-                    </div>
-                    <StatusPill state={role.kind} />
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {role.permissions.length > 0 ? (
-                      role.permissions.map((permission) => (
-                        <span
-                          className="inline-flex items-center gap-2 rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
-                          key={`${role.id}-${permission}`}
-                        >
-                          {permission}
-                          {view.canManageRoles ? <button
-                            className="cursor-pointer border-0 bg-transparent p-0 text-[var(--amber)]"
-                            disabled={formState !== "idle" || !view.canManageRoles}
-                            onClick={() =>
-                              revokeRolePermission(role.id, permission)
-                            }
-                            title={`Revoke ${permission}`}
-                            type="button"
-                          >
-                            Revoke
-                          </button> : null}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-xs font-semibold text-[var(--amber)]">
-                        No permissions granted
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <EmptyState message="Roles will appear after access setup." />
-            )}
-          </SettingGroup> : null}
+                ))
+              ) : (
+                <EmptyState message="Roles will appear after access setup." />
+              )}
+            </SettingGroup>
+          ) : null}
 
           <SettingGroup title="Access summary">
             {view.accessSummaryRows.map((row) => (
@@ -3346,45 +4093,47 @@ function AccessPanel({
           </SettingGroup>
         </div>
 
-        {view.canReadRoles ? <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Permission map
-            </h3>
-            <span className="rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] px-3 py-1 text-xs font-bold text-[var(--muted)]">
-              {view.permissionCount} permissions
-            </span>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3 max-[860px]:grid-cols-1">
-            {view.permissionGroups.length > 0 ? (
-              view.permissionGroups.map((group) => (
-                <div
-                  className="rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3"
-                  key={group.label}
-                >
-                  <div className="mb-2 flex items-center justify-between gap-3">
-                    <strong className="text-sm">{group.label}</strong>
-                    <span className="text-xs font-bold text-[var(--muted)]">
-                      {group.items.length}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {group.items.map((permission) => (
-                      <span
-                        className="rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
-                        key={permission}
-                      >
-                        {permission}
+        {view.canReadRoles ? (
+          <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[720px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Permission map
+              </h3>
+              <span className="shrink-0 whitespace-nowrap rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] px-3 py-1 text-xs font-bold text-[var(--muted)]">
+                {view.permissionCount} permissions
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3 max-[860px]:grid-cols-1">
+              {view.permissionGroups.length > 0 ? (
+                view.permissionGroups.map((group) => (
+                  <div
+                    className="rounded-[10px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf0] p-3"
+                    key={group.label}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <strong className="text-sm">{group.label}</strong>
+                      <span className="text-xs font-bold text-[var(--muted)]">
+                        {group.items.length}
                       </span>
-                    ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {group.items.map((permission) => (
+                        <span
+                          className="rounded-full border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]"
+                          key={permissionLabel(permission)}
+                        >
+                          {permissionLabel(permission)}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))
-            ) : (
-              <EmptyState message="Permissions returned by the backend will be grouped here." />
-            )}
-          </div>
-        </article> : null}
+                ))
+              ) : (
+                <EmptyState message="No permissions are available to show." />
+              )}
+            </div>
+          </article>
+        ) : null}
       </div>
     </PanelShell>
   );
@@ -3414,15 +4163,19 @@ function FinanceSetupPanel({
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
-    <PanelShell kicker={view.financeSetupMeta} title="Finance master setup">
+    <PanelShell
+      kicker={view.financeSetupMeta}
+      title="Accounts, taxes & banking"
+    >
       <div className="grid gap-4">
         <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
           <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-            Posting account readiness
+            Invoice and payment account connections
           </h3>
           <p className="mt-2 mb-4 text-sm leading-relaxed text-[var(--muted)]">
-            Choose an active posting account for each ledger role before using that workflow.
-            Suggested codes are optional; postings use the account you save here.
+            Choose an active posting account for each ledger role before using
+            that workflow. Suggested codes are optional; postings use the
+            account you save here.
           </p>
           <div className="grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
             {view.postingAccountRows.map((account) => (
@@ -3432,30 +4185,44 @@ function FinanceSetupPanel({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                  <strong className="block text-sm">
-                    {account.name}
-                  </strong>
-                  <span className="block text-xs text-[var(--muted)]">
-                    {account.accountType} · {account.usedFor}
-                    {account.conditional ? " · When applicable" : ""}
-                  </span>
+                    <strong className="block text-sm">{account.name}</strong>
+                    <span className="block text-xs text-[var(--muted)]">
+                      {account.accountType} · {account.usedFor}
+                      {account.conditional ? " · When applicable" : ""}
+                    </span>
                   </div>
-                  <span className={`shrink-0 text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber)]"}`}>
-                    {account.status === "READY" ? "Ready" : humanize(account.status)}
+                  <span
+                    className={`shrink-0 text-xs font-bold ${account.status === "READY" ? "text-[var(--green-dark)]" : "text-[var(--amber-text)]"}`}
+                  >
+                    {account.status === "READY"
+                      ? "Ready"
+                      : humanize(account.status)}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="grid min-w-[180px] flex-1 gap-1 text-xs font-semibold text-[var(--muted)]">
                     Posting account
                     <select
-                      className="min-h-10 w-full rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]"
-                      disabled={!view.canManageFinancePosting || formState !== "idle"}
-                      onChange={(event) => setPostingSelections((current) => ({ ...current, [account.role]: event.target.value }))}
+                      className="min-h-10 w-full rounded-[10px] border border-[var(--field-border)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]"
+                      disabled={
+                        !view.canManageFinancePosting || formState !== "idle"
+                      }
+                      onChange={(event) =>
+                        setPostingSelections((current) => ({
+                          ...current,
+                          [account.role]: event.target.value,
+                        }))
+                      }
                       value={postingSelections[account.role] ?? ""}
                     >
-                      <option value="">Choose {account.accountType.toLowerCase()} account</option>
+                      <option value="">
+                        Choose {account.accountType.toLowerCase()} account
+                      </option>
                       {view.postingAccountOptions
-                        .filter((option) => option.accountType === account.accountType)
+                        .filter(
+                          (option) =>
+                            option.accountType === account.accountType,
+                        )
                         .map((option) => (
                           <option key={option.id} value={option.id}>
                             {option.label}
@@ -3465,7 +4232,12 @@ function FinanceSetupPanel({
                   </label>
                   <button
                     className="min-h-10 rounded-md border border-[var(--green-dark)] px-3 text-xs font-bold text-[var(--green-dark)] disabled:opacity-50"
-                    disabled={!view.canManageFinancePosting || formState !== "idle" || !postingSelections[account.role] || postingSelections[account.role] === account.accountId}
+                    disabled={
+                      !view.canManageFinancePosting ||
+                      formState !== "idle" ||
+                      !postingSelections[account.role] ||
+                      postingSelections[account.role] === account.accountId
+                    }
                     onClick={() => savePostingAccount(account.role)}
                     type="button"
                   >
@@ -3483,7 +4255,9 @@ function FinanceSetupPanel({
                         accountName: account.name,
                         accountType: account.accountType,
                       }));
-                      document.getElementById("chart-account-form")?.scrollIntoView({ behavior: "smooth" });
+                      document
+                        .getElementById("chart-account-form")
+                        ?.scrollIntoView({ behavior: "smooth" });
                     }}
                     type="button"
                   >
@@ -3494,215 +4268,233 @@ function FinanceSetupPanel({
             ))}
           </div>
           <p className="mt-3 mb-0 text-xs text-[var(--muted)]">
-            A bank account used for payments must also have an active posting ledger linked to it.
+            A bank account used for payments must also have an active posting
+            ledger linked to it.
           </p>
         </article>
-        <article id="chart-account-form" className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Chart account
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMasterData ||
-                !financeSetupForm.accountCode.trim() ||
-                !financeSetupForm.accountName.trim()
-              }
-              onClick={createChartAccount}
-              type="button"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {formState === "creating-account" ? "Creating" : "Add account"}
-            </button>
+        <details className={s.editor}>
+          <summary>
+            Add an account<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Chart account
+              </h3>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageMasterData ||
+                  !financeSetupForm.accountCode.trim() ||
+                  !financeSetupForm.accountName.trim()
+                }
+                onClick={createChartAccount}
+                type="button"
+              >
+                <Plus size={16} aria-hidden="true" />
+                {formState === "creating-account" ? "Creating" : "Add account"}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-3 max-[860px]:grid-cols-1">
+              <FormField
+                label="Account code"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    accountCode: value,
+                  }))
+                }
+                value={financeSetupForm.accountCode}
+              />
+              <FormField
+                label="Account name"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    accountName: value,
+                  }))
+                }
+                value={financeSetupForm.accountName}
+              />
+              <FormSelect
+                label="Type"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    accountType: value,
+                  }))
+                }
+                options={view.accountTypeOptions}
+                value={financeSetupForm.accountType}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-3 max-[860px]:grid-cols-1">
-            <FormField
-              label="Account code"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  accountCode: value,
-                }))
-              }
-              value={financeSetupForm.accountCode}
-            />
-            <FormField
-              label="Account name"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  accountName: value,
-                }))
-              }
-              value={financeSetupForm.accountName}
-            />
-            <FormSelect
-              label="Type"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  accountType: value,
-                }))
-              }
-              options={view.accountTypeOptions}
-              value={financeSetupForm.accountType}
-            />
-          </div>
-        </article>
+        </details>
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Tax code
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMasterData ||
-                !financeSetupForm.taxCode.trim() ||
-                !financeSetupForm.taxName.trim() ||
-                !financeSetupForm.taxEffectiveFrom
-              }
-              onClick={createTaxCode}
-              type="button"
-            >
-              <ReceiptText size={16} aria-hidden="true" />
-              {formState === "creating-tax-code" ? "Creating" : "Add tax code"}
-            </button>
+        <details className={s.editor}>
+          <summary>
+            Add a tax code<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Tax code
+              </h3>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageMasterData ||
+                  !financeSetupForm.taxCode.trim() ||
+                  !financeSetupForm.taxName.trim() ||
+                  !financeSetupForm.taxEffectiveFrom
+                }
+                onClick={createTaxCode}
+                type="button"
+              >
+                <ReceiptText size={16} aria-hidden="true" />
+                {formState === "creating-tax-code"
+                  ? "Creating"
+                  : "Add tax code"}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+              <FormField
+                label="Code"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxCode: value,
+                  }))
+                }
+                value={financeSetupForm.taxCode}
+              />
+              <FormField
+                label="Name"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxName: value,
+                  }))
+                }
+                value={financeSetupForm.taxName}
+              />
+              <FormSelect
+                label="Type"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxType: value,
+                  }))
+                }
+                options={view.taxTypeOptions}
+                value={financeSetupForm.taxType}
+              />
+              <FormField
+                label="Rate %"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxRatePercent: value,
+                  }))
+                }
+                value={financeSetupForm.taxRatePercent}
+              />
+              <FormField
+                label="Effective from"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    taxEffectiveFrom: value,
+                  }))
+                }
+                value={financeSetupForm.taxEffectiveFrom}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-            <FormField
-              label="Code"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxCode: value,
-                }))
-              }
-              value={financeSetupForm.taxCode}
-            />
-            <FormField
-              label="Name"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxName: value,
-                }))
-              }
-              value={financeSetupForm.taxName}
-            />
-            <FormSelect
-              label="Type"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxType: value,
-                }))
-              }
-              options={view.taxTypeOptions}
-              value={financeSetupForm.taxType}
-            />
-            <FormField
-              label="Rate %"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxRatePercent: value,
-                }))
-              }
-              value={financeSetupForm.taxRatePercent}
-            />
-            <FormField
-              label="Effective from"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  taxEffectiveFrom: value,
-                }))
-              }
-              value={financeSetupForm.taxEffectiveFrom}
-            />
-          </div>
-        </article>
+        </details>
 
-        <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
-            <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
-              Bank account
-            </h3>
-            <button
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={
-                formState !== "idle" ||
-                !view.canManageMasterData ||
-                !financeSetupForm.bankName.trim()
-              }
-              onClick={createBankAccount}
-              type="button"
-            >
-              <Landmark size={16} aria-hidden="true" />
-              {formState === "creating-bank-account"
-                ? "Creating"
-                : "Add bank account"}
-            </button>
+        <details className={s.editor}>
+          <summary>
+            Add a bank account<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+              <h3 className={`${displayFont} m-0 text-[1.05rem] font-[520]`}>
+                Bank account
+              </h3>
+              <button
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  formState !== "idle" ||
+                  !view.canManageMasterData ||
+                  !financeSetupForm.bankName.trim()
+                }
+                onClick={createBankAccount}
+                type="button"
+              >
+                <Landmark size={16} aria-hidden="true" />
+                {formState === "creating-bank-account"
+                  ? "Creating"
+                  : "Add bank account"}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
+              <FormField
+                label="Account name"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankName: value,
+                  }))
+                }
+                value={financeSetupForm.bankName}
+              />
+              <FormField
+                label="Bank"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankProviderName: value,
+                  }))
+                }
+                value={financeSetupForm.bankProviderName}
+              />
+              <FormField
+                label="Masked number"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankAccountNumberMasked: value,
+                  }))
+                }
+                value={financeSetupForm.bankAccountNumberMasked}
+              />
+              <FormField
+                label="Currency"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankCurrencyCode: value,
+                  }))
+                }
+                value={financeSetupForm.bankCurrencyCode}
+              />
+              <FormSelect
+                label="Ledger account"
+                onChange={(value) =>
+                  setFinanceSetupForm((current) => ({
+                    ...current,
+                    bankLedgerAccountId: value,
+                  }))
+                }
+                options={view.ledgerAccountOptionsWithBlank}
+                value={financeSetupForm.bankLedgerAccountId}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
-            <FormField
-              label="Account name"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankName: value,
-                }))
-              }
-              value={financeSetupForm.bankName}
-            />
-            <FormField
-              label="Bank"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankProviderName: value,
-                }))
-              }
-              value={financeSetupForm.bankProviderName}
-            />
-            <FormField
-              label="Masked number"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankAccountNumberMasked: value,
-                }))
-              }
-              value={financeSetupForm.bankAccountNumberMasked}
-            />
-            <FormField
-              label="Currency"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankCurrencyCode: value,
-                }))
-              }
-              value={financeSetupForm.bankCurrencyCode}
-            />
-            <FormSelect
-              label="Ledger account"
-              onChange={(value) =>
-                setFinanceSetupForm((current) => ({
-                  ...current,
-                  bankLedgerAccountId: value,
-                }))
-              }
-              options={view.ledgerAccountOptionsWithBlank}
-              value={financeSetupForm.bankLedgerAccountId}
-            />
-          </div>
-        </article>
+        </details>
 
         <div className="grid grid-cols-3 gap-4 max-[1180px]:grid-cols-1">
           <SettingGroup title="Chart accounts">
@@ -3754,6 +4546,9 @@ function FinanceSetupPanel({
 }
 
 function DocumentsPanel({
+  prepareDocumentDownload,
+  documentLinks,
+  documentActionId,
   archiveDocumentTemplate,
   documentRenderForm,
   documentTemplateForm,
@@ -3767,6 +4562,9 @@ function DocumentsPanel({
   setDocumentTemplateForm,
   view,
 }: {
+  prepareDocumentDownload: (fileId: string) => void;
+  documentLinks: Record<string, FileDownloadUrl>;
+  documentActionId: string | null;
   archiveDocumentTemplate: (templateId: string) => void;
   documentRenderForm: DocumentRenderForm;
   documentTemplateForm: DocumentTemplateForm;
@@ -3781,159 +4579,176 @@ function DocumentsPanel({
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
-    <PanelShell kicker={view.documentMeta} title="Document output control">
+    <PanelShell kicker={view.documentMeta} title="Templates & documents">
       <div className="grid gap-4">
         <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="m-0 text-base font-semibold">
-                  Document template
-                </h3>
-                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Configure the active layout intent used by render workers.
-                </p>
+          <details
+            className={s.editor}
+            open={editingTemplateId ? true : undefined}
+          >
+            <summary>
+              Create or edit a template<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="m-0 text-base font-semibold">
+                    Document template
+                  </h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Choose the title and default template for each document
+                    type.
+                  </p>
+                </div>
+                {editingTemplateId ? (
+                  <button
+                    className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)]"
+                    onClick={resetDocumentTemplateForm}
+                    type="button"
+                  >
+                    New
+                  </button>
+                ) : null}
               </div>
-              {editingTemplateId ? (
-                <button
-                  className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)]"
-                  onClick={resetDocumentTemplateForm}
-                  type="button"
-                >
-                  New
-                </button>
-              ) : null}
-            </div>
-            <div className="grid gap-3">
-              <FormField
-                label="Template name"
-                onChange={(value) =>
-                  setDocumentTemplateForm((current) => ({
-                    ...current,
-                    name: value,
-                  }))
-                }
-                value={documentTemplateForm.name}
-              />
-              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
-                <FormSelect
-                  label="Document type"
+              <div className="grid gap-3">
+                <FormField
+                  label="Template name"
                   onChange={(value) =>
                     setDocumentTemplateForm((current) => ({
                       ...current,
-                      documentType: value,
+                      name: value,
+                    }))
+                  }
+                  value={documentTemplateForm.name}
+                />
+                <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                  <FormSelect
+                    label="Document type"
+                    onChange={(value) =>
+                      setDocumentTemplateForm((current) => ({
+                        ...current,
+                        documentType: value,
+                      }))
+                    }
+                    options={view.documentTypeOptions}
+                    value={documentTemplateForm.documentType}
+                  />
+                  <FormField
+                    label="Version"
+                    onChange={(value) =>
+                      setDocumentTemplateForm((current) => ({
+                        ...current,
+                        version: value,
+                      }))
+                    }
+                    value={documentTemplateForm.version}
+                  />
+                </div>
+                <FormField
+                  label="Document title"
+                  onChange={(value) =>
+                    setDocumentTemplateForm((current) => ({
+                      ...current,
+                      contentTitle: value,
+                    }))
+                  }
+                  value={documentTemplateForm.contentTitle}
+                />
+                <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                  <input
+                    checked={documentTemplateForm.isDefault}
+                    className="size-4 accent-[var(--green-dark)]"
+                    onChange={(event) =>
+                      setDocumentTemplateForm((current) => ({
+                        ...current,
+                        isDefault: event.target.checked,
+                      }))
+                    }
+                    type="checkbox"
+                  />
+                  Default for this document type
+                </label>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageDocuments ||
+                    !documentTemplateForm.name.trim() ||
+                    Number(documentTemplateForm.version) < 1
+                  }
+                  onClick={saveDocumentTemplate}
+                  type="button"
+                >
+                  {formState === "creating-document-template" ||
+                  formState === "updating-document-template"
+                    ? "Saving"
+                    : editingTemplateId
+                      ? "Update template"
+                      : "Create template"}
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <details className={s.editor}>
+            <summary>
+              Generate a document<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={s.editorBody}>
+              <div className="mb-4">
+                <h3 className="m-0 text-base font-semibold">
+                  Generate document
+                </h3>
+                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                  Choose an existing invoice, order, receipt or dispatch to
+                  generate its document.
+                </p>
+              </div>
+              <div className="grid gap-3">
+                <FormSelect
+                  label="Source type"
+                  onChange={(value) =>
+                    setDocumentRenderForm((current) => ({
+                      ...current,
+                      entityId: "",
+                      entityType: value,
                     }))
                   }
                   options={view.documentTypeOptions}
-                  value={documentTemplateForm.documentType}
+                  value={documentRenderForm.entityType}
                 />
-                <FormField
-                  label="Version"
+                <FormSelect
+                  label="Source record"
                   onChange={(value) =>
-                    setDocumentTemplateForm((current) => ({
+                    setDocumentRenderForm((current) => ({
                       ...current,
-                      version: value,
+                      entityId: value,
                     }))
                   }
-                  value={documentTemplateForm.version}
+                  options={
+                    view.documentSourceOptionsByType[
+                      documentRenderForm.entityType
+                    ] ?? [{ label: "No records available", value: "" }]
+                  }
+                  value={documentRenderForm.entityId}
                 />
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageDocuments ||
+                    !documentRenderForm.entityId.trim()
+                  }
+                  onClick={requestDocumentRender}
+                  type="button"
+                >
+                  {formState === "requesting-document-render"
+                    ? "Queueing"
+                    : "Generate document"}
+                </button>
               </div>
-              <FormField
-                label="Document title"
-                onChange={(value) =>
-                  setDocumentTemplateForm((current) => ({
-                    ...current,
-                    contentTitle: value,
-                  }))
-                }
-                value={documentTemplateForm.contentTitle}
-              />
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={documentTemplateForm.isDefault}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setDocumentTemplateForm((current) => ({
-                      ...current,
-                      isDefault: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Default for this document type
-              </label>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageDocuments ||
-                  !documentTemplateForm.name.trim() ||
-                  Number(documentTemplateForm.version) < 1
-                }
-                onClick={saveDocumentTemplate}
-                type="button"
-              >
-                {formState === "creating-document-template" ||
-                formState === "updating-document-template"
-                  ? "Saving"
-                  : editingTemplateId
-                    ? "Update template"
-                    : "Create template"}
-              </button>
             </div>
-          </div>
-
-          <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Request render</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Queue a document output for an invoice, order, receipt, or dispatch.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormSelect
-                label="Source type"
-                onChange={(value) =>
-                  setDocumentRenderForm((current) => ({
-                    ...current,
-                    entityId: "",
-                    entityType: value,
-                  }))
-                }
-                options={view.documentTypeOptions}
-                value={documentRenderForm.entityType}
-              />
-              <FormSelect
-                label="Source record"
-                onChange={(value) =>
-                  setDocumentRenderForm((current) => ({
-                    ...current,
-                    entityId: value,
-                  }))
-                }
-                options={
-                  view.documentSourceOptionsByType[
-                    documentRenderForm.entityType
-                  ] ?? [{ label: "No records available", value: "" }]
-                }
-                value={documentRenderForm.entityId}
-              />
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageDocuments ||
-                  !documentRenderForm.entityId.trim()
-                }
-                onClick={requestDocumentRender}
-                type="button"
-              >
-                {formState === "requesting-document-render"
-                  ? "Queueing"
-                  : "Queue render"}
-              </button>
-            </div>
-          </div>
+          </details>
         </div>
 
         <div className="grid grid-cols-[minmax(0,0.54fr)_minmax(0,0.46fr)] gap-4 max-[1120px]:grid-cols-1">
@@ -3944,7 +4759,12 @@ function DocumentsPanel({
             formState={formState}
             templates={view.documentTemplateRows}
           />
-          <RenderList renders={view.documentRenderRows} />
+          <RenderList
+            renders={view.documentRenderRows}
+            prepareDocumentDownload={prepareDocumentDownload}
+            documentLinks={documentLinks}
+            documentActionId={documentActionId}
+          />
         </div>
       </div>
     </PanelShell>
@@ -3991,7 +4811,7 @@ function DocumentList({
                   Edit
                 </button>
                 <button
-                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                   disabled={formState !== "idle" || !canManageDocuments}
                   onClick={() => archiveDocumentTemplate(template.id)}
                   type="button"
@@ -4011,12 +4831,18 @@ function DocumentList({
 
 function RenderList({
   renders,
+  prepareDocumentDownload,
+  documentLinks,
+  documentActionId,
 }: {
+  prepareDocumentDownload: (fileId: string) => void;
+  documentLinks: Record<string, FileDownloadUrl>;
+  documentActionId: string | null;
   renders: ReturnType<typeof buildSettingsView>["documentRenderRows"];
 }) {
   return (
     <section>
-      <h3 className="m-0 mb-3 text-base font-semibold">Recent renders</h3>
+      <h3 className="m-0 mb-3 text-base font-semibold">Generated documents</h3>
       {renders.length > 0 ? (
         <div className="grid gap-2">
           {renders.map((render) => (
@@ -4034,11 +4860,37 @@ function RenderList({
               <span className="text-[var(--muted)]">
                 {render.fileName ?? "No file yet"} - {render.createdAt}
               </span>
+              {render.errorMessage && (
+                <p role="status" className="text-sm text-[var(--amber-text)]">
+                  {render.errorMessage}
+                </p>
+              )}
+              {render.fileId &&
+                (documentLinks[render.fileId] ? (
+                  <a
+                    className="ml-3 underline"
+                    href={documentLinks[render.fileId].downloadUrl}
+                    rel="noreferrer"
+                  >
+                    Download PDF
+                  </a>
+                ) : (
+                  <button
+                    className="ml-3 cursor-pointer underline disabled:opacity-50"
+                    type="button"
+                    disabled={documentActionId === render.fileId}
+                    onClick={() => prepareDocumentDownload(render.fileId!)}
+                  >
+                    {documentActionId === render.fileId
+                      ? "Preparing download…"
+                      : "Prepare download"}
+                  </button>
+                ))}
             </div>
           ))}
         </div>
       ) : (
-        <EmptyState message="Queued and rendered documents will appear here." />
+        <EmptyState message="Generated documents and their progress will appear here." />
       )}
     </section>
   );
@@ -4086,213 +4938,260 @@ function OperationsPanel({
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
-    <PanelShell kicker={view.operationsMeta} title="Operational controls">
+    <PanelShell kicker={view.operationsMeta} title="Data & support">
       <div className="grid gap-4">
-        {view.canManageDataExport || view.canManageSupportAccess ? <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          {view.canManageDataExport ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Export business records</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Download tenant business records as JSON. Stored file contents, user access settings and a restore process are excluded; this is not a database backup.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormField
-                label="Reason"
-                onChange={(value) =>
-                  setTenantExportForm((current) => ({
-                    ...current,
-                    reason: value,
-                  }))
-                }
-                value={tenantExportForm.reason}
-              />
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={formState !== "idle" || !view.canManageDataExport}
-                onClick={requestTenantExport}
-                type="button"
-              >
-                {formState === "requesting-tenant-export"
-                  ? "Queueing"
-                  : "Queue export"}
-              </button>
-            </div>
-          </div> : null}
+        {view.canManageDataExport ||
+        view.canReadExports ||
+        view.canManageSupportAccess ? (
+          <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
+            {view.canManageDataExport || view.canReadExports ? (
+              <details className={s.editor}>
+                <summary>
+                  Export business records<span aria-hidden="true">＋</span>
+                </summary>
+                <div className={`${s.editorBody} grid gap-5`}>
+                  {view.canManageDataExport ? (
+                    <div>
+                      <div className="mb-4">
+                        <h3 className="m-0 text-base font-semibold">
+                          Export business records
+                        </h3>
+                        <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                          Download business records as JSON. Stored file
+                          contents, user access settings and a restore process
+                          are excluded; this is not a database backup.
+                        </p>
+                      </div>
+                      <div className="grid gap-3">
+                        <FormField
+                          label="Reason"
+                          onChange={(value) =>
+                            setTenantExportForm((current) => ({
+                              ...current,
+                              reason: value,
+                            }))
+                          }
+                          value={tenantExportForm.reason}
+                        />
+                        <button
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={
+                            formState !== "idle" || !view.canManageDataExport
+                          }
+                          onClick={requestTenantExport}
+                          type="button"
+                        >
+                          {formState === "requesting-tenant-export"
+                            ? "Queueing"
+                            : "Queue export"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {view.canReadExports ? (
+                    <ExportJobList
+                      canReadFiles={view.canReadFiles}
+                      canRequestTenantExport={view.canManageDataExport}
+                      exportActionId={exportActionId}
+                      exportJobs={exportJobs}
+                      exportJobsPage={exportJobsPage}
+                      exportLinks={exportLinks}
+                      prepareExportDownload={prepareExportDownload}
+                      refreshExportJobs={refreshExportJobs}
+                      requestExportAgain={requestExportAgain}
+                    />
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
 
-          {view.canManageSupportAccess ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Support access</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Grant temporary support visibility with an explicit expiry.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormField
-                label="Support email"
-                onChange={(value) =>
-                  setSupportAccessForm((current) => ({
-                    ...current,
-                    supportOperatorEmail: value,
-                  }))
-                }
-                value={supportAccessForm.supportOperatorEmail}
-              />
-              <label className="grid gap-1 text-sm">
-                <span className="font-semibold text-[var(--muted)]">
-                  Expires at
-                </span>
-                <input
-                  className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
-                  onChange={(event) =>
-                    setSupportAccessForm((current) => ({
-                      ...current,
-                      expiresAt: event.target.value,
-                    }))
-                  }
-                  type="datetime-local"
-                  value={supportAccessForm.expiresAt}
-                />
-              </label>
-              <FormField
-                label="Reason"
-                onChange={(value) =>
-                  setSupportAccessForm((current) => ({
-                    ...current,
-                    reason: value,
-                  }))
-                }
-                value={supportAccessForm.reason}
-              />
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageSupportAccess ||
-                  !supportAccessForm.expiresAt ||
-                  !supportAccessForm.reason.trim()
-                }
-                onClick={createSupportAccessGrant}
-                type="button"
-              >
-                {formState === "creating-support-grant"
-                  ? "Granting"
-                  : "Grant access"}
-              </button>
-            </div>
-          </div> : null}
-        </div> : null}
-
-        {view.canReadExports || view.canManageSupportAccess || view.canManageRetention ? <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          {view.canManageRetention ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Retention policy</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Set how long operational records are retained.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormSelect
-                label="Subject"
-                onChange={(value) =>
-                  setRetentionForm((current) => ({
-                    ...current,
-                    subject: value,
-                  }))
-                }
-                options={view.retentionSubjectOptions}
-                value={retentionForm.subject}
-              />
-              <FormField
-                label="Retain for days"
-                onChange={(value) =>
-                  setRetentionForm((current) => ({
-                    ...current,
-                    retainForDays: value,
-                  }))
-                }
-                value={retentionForm.retainForDays}
-              />
-              <FormField
-                label="Notes"
-                onChange={(value) =>
-                  setRetentionForm((current) => ({
-                    ...current,
-                    notes: value,
-                  }))
-                }
-                value={retentionForm.notes}
-              />
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={retentionForm.isEnabled}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setRetentionForm((current) => ({
-                      ...current,
-                      isEnabled: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Policy enabled
-              </label>
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={retentionForm.legalHold}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setRetentionForm((current) => ({
-                      ...current,
-                      legalHold: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Legal hold
-              </label>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageRetention ||
-                  Number(retentionForm.retainForDays) < 30
-                }
-                onClick={saveRetentionPolicy}
-                type="button"
-              >
-                {formState === "saving-retention-policy"
-                  ? "Saving"
-                  : "Save policy"}
-              </button>
-            </div>
-          </div> : null}
-
-          <div className="grid gap-4">
-            {view.canReadExports ? <ExportJobList
-              canReadFiles={view.canReadFiles}
-              canRequestTenantExport={view.canManageDataExport}
-              exportActionId={exportActionId}
-              exportJobs={exportJobs}
-              exportJobsPage={exportJobsPage}
-              exportLinks={exportLinks}
-              prepareExportDownload={prepareExportDownload}
-              refreshExportJobs={refreshExportJobs}
-              requestExportAgain={requestExportAgain}
-            /> : null}
-            {view.canManageSupportAccess ? <SupportGrantList
-              canManageSupportAccess={view.canManageSupportAccess}
-              formState={formState}
-              revokeSupportAccessGrant={revokeSupportAccessGrant}
-              rows={view.supportGrantRows}
-            /> : null}
-            {view.canManageRetention ? <OperationList
-              empty="Retention policies will appear after one is saved."
-              rows={view.retentionRows}
-              title="Retention policies"
-            /> : null}
+            {view.canManageSupportAccess ? (
+              <details className={s.editor}>
+                <summary>
+                  Temporary support access<span aria-hidden="true">＋</span>
+                </summary>
+                <div className={`${s.editorBody} grid gap-5`}>
+                  <div>
+                    <div className="mb-4">
+                      <h3 className="m-0 text-base font-semibold">
+                        Support access
+                      </h3>
+                      <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                        Allow an Ordra support operator to view your workspace
+                        until the time you choose.
+                      </p>
+                    </div>
+                    <div className="grid gap-3">
+                      <FormField
+                        label="Support email"
+                        onChange={(value) =>
+                          setSupportAccessForm((current) => ({
+                            ...current,
+                            supportOperatorEmail: value,
+                          }))
+                        }
+                        value={supportAccessForm.supportOperatorEmail}
+                      />
+                      <label className="grid gap-1 text-sm">
+                        <span className="font-semibold text-[var(--muted)]">
+                          Expires at
+                        </span>
+                        <input
+                          className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
+                          onChange={(event) =>
+                            setSupportAccessForm((current) => ({
+                              ...current,
+                              expiresAt: event.target.value,
+                            }))
+                          }
+                          type="datetime-local"
+                          value={supportAccessForm.expiresAt}
+                        />
+                      </label>
+                      <FormField
+                        label="Reason"
+                        onChange={(value) =>
+                          setSupportAccessForm((current) => ({
+                            ...current,
+                            reason: value,
+                          }))
+                        }
+                        value={supportAccessForm.reason}
+                      />
+                      <button
+                        className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={
+                          formState !== "idle" ||
+                          !view.canManageSupportAccess ||
+                          !supportAccessForm.expiresAt ||
+                          !supportAccessForm.reason.trim()
+                        }
+                        onClick={createSupportAccessGrant}
+                        type="button"
+                      >
+                        {formState === "creating-support-grant"
+                          ? "Granting"
+                          : "Grant access"}
+                      </button>
+                    </div>
+                  </div>
+                  <SupportGrantList
+                    canManageSupportAccess={view.canManageSupportAccess}
+                    formState={formState}
+                    revokeSupportAccessGrant={revokeSupportAccessGrant}
+                    rows={view.supportGrantRows}
+                  />
+                </div>
+              </details>
+            ) : null}
           </div>
-        </div> : null}
+        ) : null}
+
+        {view.canManageRetention ? (
+          <details className={s.editor}>
+            <summary>
+              Record retention rules<span aria-hidden="true">＋</span>
+            </summary>
+            <div className={`${s.editorBody} grid gap-5`}>
+              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+                <div className="mb-4">
+                  <h3 className="m-0 text-base font-semibold">
+                    Retention policy
+                  </h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Choose how long records are kept. Review these rules
+                    carefully before saving.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <FormSelect
+                    label="Subject"
+                    onChange={(value) =>
+                      setRetentionForm((current) => ({
+                        ...current,
+                        subject: value,
+                      }))
+                    }
+                    options={view.retentionSubjectOptions}
+                    value={retentionForm.subject}
+                  />
+                  <FormField
+                    label="Retain for days"
+                    onChange={(value) =>
+                      setRetentionForm((current) => ({
+                        ...current,
+                        retainForDays: value,
+                      }))
+                    }
+                    value={retentionForm.retainForDays}
+                  />
+                  <FormField
+                    label="Notes"
+                    onChange={(value) =>
+                      setRetentionForm((current) => ({
+                        ...current,
+                        notes: value,
+                      }))
+                    }
+                    value={retentionForm.notes}
+                  />
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={retentionForm.isEnabled}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          isEnabled: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Policy enabled
+                  </label>
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={retentionForm.legalHold}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setRetentionForm((current) => ({
+                          ...current,
+                          legalHold: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Legal hold
+                  </label>
+                  <p className="m-0 text-sm text-[var(--muted)]">
+                    A legal hold pauses automatic cleanup across this workspace
+                    until all holds are removed.
+                  </p>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !view.canManageRetention ||
+                      Number(retentionForm.retainForDays) < 30
+                    }
+                    onClick={saveRetentionPolicy}
+                    type="button"
+                  >
+                    {formState === "saving-retention-policy"
+                      ? "Saving"
+                      : "Save policy"}
+                  </button>
+                </div>
+              </div>
+
+              <OperationList
+                empty="Retention policies will appear after one is saved."
+                rows={view.retentionRows}
+                title="Retention policies"
+              />
+            </div>
+          </details>
+        ) : null}
       </div>
     </PanelShell>
   );
@@ -4324,62 +5223,185 @@ function ExportJobList({
     const tick = () => setCurrentTime(Date.now());
     const start = setTimeout(tick, 0);
     const interval = setInterval(tick, 60_000);
-    return () => { clearTimeout(start); clearInterval(interval); };
+    return () => {
+      clearTimeout(start);
+      clearInterval(interval);
+    };
   }, []);
   return (
     <section aria-label="Export jobs">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="m-0 text-base font-semibold">Export jobs</h3>
-        <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => refreshExportJobs()} type="button">
+        <button
+          className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60"
+          disabled={exportActionId !== null}
+          onClick={() => refreshExportJobs()}
+          type="button"
+        >
           {exportActionId === "refresh" ? "Refreshing…" : "Refresh status"}
         </button>
       </div>
-      {exportJobs.length === 0 ? <EmptyState message="No export jobs have been requested." /> : (
+      {exportJobs.length === 0 ? (
+        <EmptyState message="No export jobs have been requested." />
+      ) : (
         <div className="grid gap-3">
           {exportJobs.map((job) => {
-            const expired = Boolean(currentTime !== null && job.expiresAt && new Date(job.expiresAt).getTime() <= currentTime);
+            const expired = Boolean(
+              currentTime !== null &&
+              job.expiresAt &&
+              new Date(job.expiresAt).getTime() <= currentTime,
+            );
             const status = expired ? "EXPIRED" : job.status;
             const persisted = job.job?.resultJson?.persisted === true;
-            const businessRecords = job.job?.resultJson?.artifactKind === "TENANT_BUSINESS_RECORDS";
-            const downloadable = status === "COMPLETED" && persisted && Boolean(job.fileId);
+            const businessRecords =
+              job.job?.resultJson?.artifactKind === "TENANT_BUSINESS_RECORDS";
+            const downloadable =
+              status === "COMPLETED" && persisted && Boolean(job.fileId);
             const link = exportLinks[job.id];
-            const linkValid = Boolean(currentTime !== null && link && new Date(link.expiresAt).getTime() > currentTime);
-            const storageUnavailable = job.job?.errorMessage?.toLowerCase().includes("not configured");
-            return <article className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4" key={job.id}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <strong className="block break-words">{job.subject}</strong>
-                  <p className="mt-1 mb-0 text-xs text-[var(--muted)]">{humanize(job.exportType)} · Requested {formatDateTime(job.createdAt)}</p>
+            const linkValid = Boolean(
+              currentTime !== null &&
+              link &&
+              new Date(link.expiresAt).getTime() > currentTime,
+            );
+            const storageUnavailable = job.job?.errorMessage
+              ?.toLowerCase()
+              .includes("not configured");
+            return (
+              <article
+                className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4"
+                key={job.id}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <strong className="block break-words">{job.subject}</strong>
+                    <p className="mt-1 mb-0 text-xs text-[var(--muted)]">
+                      {humanize(job.exportType)} · Requested{" "}
+                      {formatDateTime(job.createdAt)}
+                    </p>
+                  </div>
+                  <StatusPill state={humanize(status)} />
                 </div>
-                <StatusPill state={humanize(status)} />
-              </div>
-              {status === "QUEUED" || status === "RUNNING" ? (
-                <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{status === "QUEUED" ? "Waiting for a worker to start." : `Processing${typeof job.job?.progressPercent === "number" ? ` · ${job.job.progressPercent}%` : ""}.`} Use Refresh status to check again.</p>
-              ) : null}
-              {status === "FAILED" ? (
-                <p className="mt-3 mb-0 text-sm text-[#9a5900]">{job.job?.errorMessage || "The export could not be completed. An administrator may request a new job after the cause is resolved."}</p>
-              ) : null}
-              {status === "EXPIRED" ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">The download window has ended. Request a new export if the information is still needed.</p> : null}
-              {status === "COMPLETED" && !downloadable ? <p className="mt-3 mb-0 text-sm text-[#9a5900]">This job has no persisted file available for download. A completed status alone does not mean tenant data was exported.</p> : null}
-              {downloadable ? <p className="mt-3 mb-0 text-sm text-[var(--muted)]">{job.file?.fileName || "Export JSON"} · Available until {job.expiresAt ? formatDateTime(job.expiresAt) : "the file expires"}. {businessRecords ? "Contains tenant business records; stored file contents and restore instructions are excluded." : "Legacy export contains a job manifest only, not tenant records."}</p> : null}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {downloadable && canReadFiles ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => prepareExportDownload(job)} type="button">{exportActionId === job.id ? "Preparing…" : "Get download link"}</button> : null}
-                {downloadable && !canReadFiles ? <span className="text-xs text-[var(--muted)]">File read permission is required to download.</span> : null}
-                {downloadable && linkValid ? <a className="inline-flex min-h-10 items-center rounded-md bg-[var(--green-dark)] px-3 text-sm font-semibold text-white" href={link.downloadUrl} rel="noopener noreferrer" target="_blank">Download {businessRecords ? "records" : "manifest"}</a> : null}
-                {(status === "FAILED" || status === "EXPIRED") && job.exportType === "TENANT_EXPORT" && canRequestTenantExport && !storageUnavailable ? <button className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60" disabled={exportActionId !== null} onClick={() => requestExportAgain(job)} type="button">Request again</button> : null}
-                {storageUnavailable ? <span className="text-xs text-[var(--muted)]">An administrator must configure persistent file storage before another request.</span> : null}
-              </div>
-            </article>;
+                {status === "QUEUED" || status === "RUNNING" ? (
+                  <p className="mt-3 mb-0 text-sm text-[var(--muted)]">
+                    {status === "QUEUED"
+                      ? "Waiting for a worker to start."
+                      : `Processing${typeof job.job?.progressPercent === "number" ? ` · ${job.job.progressPercent}%` : ""}.`}{" "}
+                    Use Refresh status to check again.
+                  </p>
+                ) : null}
+                {status === "FAILED" ? (
+                  <p className="mt-3 mb-0 text-sm text-[var(--amber-text)]">
+                    {job.job?.errorMessage ||
+                      "The export could not be completed. An administrator may request a new job after the cause is resolved."}
+                  </p>
+                ) : null}
+                {status === "EXPIRED" ? (
+                  <p className="mt-3 mb-0 text-sm text-[var(--muted)]">
+                    The download window has ended. Request a new export if the
+                    information is still needed.
+                  </p>
+                ) : null}
+                {status === "COMPLETED" && !downloadable ? (
+                  <p className="mt-3 mb-0 text-sm text-[var(--amber-text)]">
+                    This job has no persisted file available for download. A
+                    completed status alone does not mean tenant data was
+                    exported.
+                  </p>
+                ) : null}
+                {downloadable ? (
+                  <p className="mt-3 mb-0 text-sm text-[var(--muted)]">
+                    {job.file?.fileName || "Export JSON"} · Available until{" "}
+                    {job.expiresAt
+                      ? formatDateTime(job.expiresAt)
+                      : "the file expires"}
+                    .{" "}
+                    {businessRecords
+                      ? "Contains tenant business records; stored file contents and restore instructions are excluded."
+                      : "Legacy export contains a job manifest only, not tenant records."}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {downloadable && canReadFiles ? (
+                    <button
+                      className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60"
+                      disabled={exportActionId !== null}
+                      onClick={() => prepareExportDownload(job)}
+                      type="button"
+                    >
+                      {exportActionId === job.id
+                        ? "Preparing…"
+                        : "Get download link"}
+                    </button>
+                  ) : null}
+                  {downloadable && !canReadFiles ? (
+                    <span className="text-xs text-[var(--muted)]">
+                      File read permission is required to download.
+                    </span>
+                  ) : null}
+                  {downloadable && linkValid ? (
+                    <a
+                      className="inline-flex min-h-10 items-center rounded-md bg-[var(--green-dark)] px-3 text-sm font-semibold text-white"
+                      href={link.downloadUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      Download {businessRecords ? "records" : "manifest"}
+                    </a>
+                  ) : null}
+                  {(status === "FAILED" || status === "EXPIRED") &&
+                  job.exportType === "TENANT_EXPORT" &&
+                  canRequestTenantExport &&
+                  !storageUnavailable ? (
+                    <button
+                      className="min-h-10 rounded-md border border-[var(--line)] px-3 text-sm font-semibold disabled:opacity-60"
+                      disabled={exportActionId !== null}
+                      onClick={() => requestExportAgain(job)}
+                      type="button"
+                    >
+                      Request again
+                    </button>
+                  ) : null}
+                  {storageUnavailable ? (
+                    <span className="text-xs text-[var(--muted)]">
+                      An administrator must configure persistent file storage
+                      before another request.
+                    </span>
+                  ) : null}
+                </div>
+              </article>
+            );
           })}
         </div>
       )}
-      {exportJobsPage.totalPages > 1 ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="text-[var(--muted)]">Page {exportJobsPage.page} of {exportJobsPage.totalPages} · {exportJobsPage.total} jobs</span>
-        <div className="flex gap-2">
-          <button className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50" disabled={exportActionId !== null || exportJobsPage.page <= 1} onClick={() => refreshExportJobs(exportJobsPage.page - 1)} type="button">Previous</button>
-          <button className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50" disabled={exportActionId !== null || exportJobsPage.page >= exportJobsPage.totalPages} onClick={() => refreshExportJobs(exportJobsPage.page + 1)} type="button">Next</button>
+      {exportJobsPage.totalPages > 1 ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-[var(--muted)]">
+            Page {exportJobsPage.page} of {exportJobsPage.totalPages} ·{" "}
+            {exportJobsPage.total} jobs
+          </span>
+          <div className="flex gap-2">
+            <button
+              className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50"
+              disabled={exportActionId !== null || exportJobsPage.page <= 1}
+              onClick={() => refreshExportJobs(exportJobsPage.page - 1)}
+              type="button"
+            >
+              Previous
+            </button>
+            <button
+              className="min-h-10 rounded-md border border-[var(--line)] px-3 font-semibold disabled:opacity-50"
+              disabled={
+                exportActionId !== null ||
+                exportJobsPage.page >= exportJobsPage.totalPages
+              }
+              onClick={() => refreshExportJobs(exportJobsPage.page + 1)}
+              type="button"
+            >
+              Next
+            </button>
+          </div>
         </div>
-      </div> : null}
+      ) : null}
     </section>
   );
 }
@@ -4453,7 +5475,7 @@ function SupportGrantList({
                 <StatusPill state={row.meta} />
                 {row.status === "ACTIVE" ? (
                   <button
-                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(185_108_0_/_20%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--amber-text)] disabled:cursor-not-allowed disabled:opacity-55"
                     disabled={formState !== "idle" || !canManageSupportAccess}
                     onClick={() => revokeSupportAccessGrant(row.id)}
                     type="button"
@@ -4498,221 +5520,244 @@ function CommunicationsPanel({
   view: ReturnType<typeof buildSettingsView>;
 }) {
   return (
-    <PanelShell kicker={view.communicationMeta} title="Communication controls">
+    <PanelShell kicker={view.communicationMeta} title="Notifications & email">
       <div className="grid gap-4">
         <div className="grid grid-cols-[minmax(0,0.48fr)_minmax(0,0.52fr)] gap-4 max-[1120px]:grid-cols-1">
-          {view.canManageNotifications ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="m-0 text-base font-semibold">Notifications</h3>
-                <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Inbox items for approvals, jobs, documents, and alerts.
-                </p>
+          {view.canManageNotifications ? (
+            <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="m-0 text-base font-semibold">Notifications</h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Inbox items for approvals, jobs, documents, and alerts.
+                  </p>
+                </div>
+                <button
+                  className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={
+                    formState !== "idle" ||
+                    !view.canManageNotifications ||
+                    view.unreadNotificationCount === 0
+                  }
+                  onClick={markAllNotificationsRead}
+                  type="button"
+                >
+                  Mark all read
+                </button>
               </div>
-              <button
-                className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageNotifications ||
-                  view.unreadNotificationCount === 0
-                }
-                onClick={markAllNotificationsRead}
-                type="button"
-              >
-                Mark all read
-              </button>
+              {view.notificationRows.length > 0 ? (
+                <div className="grid gap-2">
+                  {view.notificationRows.map((notification) => (
+                    <div
+                      className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
+                      key={notification.id}
+                    >
+                      <div>
+                        <strong className="block">{notification.title}</strong>
+                        <span className="text-[var(--muted)]">
+                          {notification.body}
+                        </span>
+                        <span className="mt-1 block text-xs font-bold text-[var(--muted)]">
+                          {notification.type} - {notification.createdAt}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
+                        <StatusPill state={notification.state} />
+                        {!notification.read ? (
+                          <button
+                            className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                            disabled={
+                              formState !== "idle" ||
+                              !view.canManageNotifications
+                            }
+                            onClick={() =>
+                              markNotificationRead(notification.id)
+                            }
+                            type="button"
+                          >
+                            Read
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState message="Notifications will appear here when workflows need attention." />
+              )}
             </div>
-            {view.notificationRows.length > 0 ? (
-              <div className="grid gap-2">
-                {view.notificationRows.map((notification) => (
-                  <div
-                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffaf7] px-4 py-3 text-sm max-[760px]:grid-cols-1"
-                    key={notification.id}
-                  >
-                    <div>
-                      <strong className="block">{notification.title}</strong>
-                      <span className="text-[var(--muted)]">
-                        {notification.body}
-                      </span>
-                      <span className="mt-1 block text-xs font-bold text-[var(--muted)]">
-                        {notification.type} - {notification.createdAt}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-end gap-2 max-[760px]:justify-start">
-                      <StatusPill state={notification.state} />
-                      {!notification.read ? (
-                        <button
-                          className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                          disabled={
-                            formState !== "idle" ||
-                            !view.canManageNotifications
-                          }
-                          onClick={() => markNotificationRead(notification.id)}
-                          type="button"
-                        >
-                          Read
-                        </button>
-                      ) : null}
-                    </div>
+          ) : null}
+
+          {view.canManageEmailDispatch ? (
+            <details className={s.editor}>
+              <summary>
+                Send an email<span aria-hidden="true">＋</span>
+              </summary>
+              <div className={s.editorBody}>
+                <div className="mb-4">
+                  <h3 className="m-0 text-base font-semibold">Send an email</h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Send a message from your workspace. Delivery status appears
+                    below.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <FormField
+                    label="Recipient"
+                    onChange={(value) =>
+                      setEmailDispatchForm((current) => ({
+                        ...current,
+                        recipientEmail: value,
+                      }))
+                    }
+                    value={emailDispatchForm.recipientEmail}
+                  />
+                  <FormField
+                    label="Subject"
+                    onChange={(value) =>
+                      setEmailDispatchForm((current) => ({
+                        ...current,
+                        subject: value,
+                      }))
+                    }
+                    value={emailDispatchForm.subject}
+                  />
+                  <FormField
+                    label="Body"
+                    onChange={(value) =>
+                      setEmailDispatchForm((current) => ({
+                        ...current,
+                        bodyText: value,
+                      }))
+                    }
+                    value={emailDispatchForm.bodyText}
+                  />
+                  <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                    <FormField
+                      label="Linked record type (optional)"
+                      onChange={(value) =>
+                        setEmailDispatchForm((current) => ({
+                          ...current,
+                          entityType: value,
+                        }))
+                      }
+                      value={emailDispatchForm.entityType}
+                    />
+                    <FormField
+                      label="Linked record ID (optional)"
+                      onChange={(value) =>
+                        setEmailDispatchForm((current) => ({
+                          ...current,
+                          entityId: value,
+                        }))
+                      }
+                      value={emailDispatchForm.entityId}
+                    />
                   </div>
-                ))}
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" ||
+                      !view.canManageEmailDispatch ||
+                      !emailDispatchForm.recipientEmail.trim() ||
+                      !emailDispatchForm.subject.trim() ||
+                      !emailDispatchForm.bodyText.trim()
+                    }
+                    onClick={requestEmailDispatch}
+                    type="button"
+                  >
+                    {formState === "requesting-email-dispatch"
+                      ? "Queueing"
+                      : "Send email"}
+                  </button>
+                </div>
               </div>
-            ) : (
-              <EmptyState message="Notifications will appear here when workflows need attention." />
-            )}
-          </div> : null}
-
-          {view.canManageEmailDispatch ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Email dispatch</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Queue a tenant email through the audited dispatch worker.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormField
-                label="Recipient"
-                onChange={(value) =>
-                  setEmailDispatchForm((current) => ({
-                    ...current,
-                    recipientEmail: value,
-                  }))
-                }
-                value={emailDispatchForm.recipientEmail}
-              />
-              <FormField
-                label="Subject"
-                onChange={(value) =>
-                  setEmailDispatchForm((current) => ({
-                    ...current,
-                    subject: value,
-                  }))
-                }
-                value={emailDispatchForm.subject}
-              />
-              <FormField
-                label="Body"
-                onChange={(value) =>
-                  setEmailDispatchForm((current) => ({
-                    ...current,
-                    bodyText: value,
-                  }))
-                }
-                value={emailDispatchForm.bodyText}
-              />
-              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
-                <FormField
-                  label="Entity type"
-                  onChange={(value) =>
-                    setEmailDispatchForm((current) => ({
-                      ...current,
-                      entityType: value,
-                    }))
-                  }
-                  value={emailDispatchForm.entityType}
-                />
-                <FormField
-                  label="Entity ID"
-                  onChange={(value) =>
-                    setEmailDispatchForm((current) => ({
-                      ...current,
-                      entityId: value,
-                    }))
-                  }
-                  value={emailDispatchForm.entityId}
-                />
-              </div>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  formState !== "idle" ||
-                  !view.canManageEmailDispatch ||
-                  !emailDispatchForm.recipientEmail.trim() ||
-                  !emailDispatchForm.subject.trim() ||
-                  !emailDispatchForm.bodyText.trim()
-                }
-                onClick={requestEmailDispatch}
-                type="button"
-              >
-                {formState === "requesting-email-dispatch"
-                  ? "Queueing"
-                  : "Queue email"}
-              </button>
-            </div>
-          </div> : null}
+            </details>
+          ) : null}
         </div>
 
-        <div className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
-          {view.canManageNotifications ? <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
-            <div className="mb-4">
-              <h3 className="m-0 text-base font-semibold">Preference</h3>
-              <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Choose how this user receives one notification class.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <FormSelect
-                label="Notification type"
-                onChange={(value) => {
-                  const preference = view.preferenceRows.find(
-                    (item) => item.notificationType === value,
-                  );
-                  setNotificationPreferenceForm({
-                    emailEnabled: preference?.emailEnabled ?? false,
-                    inAppEnabled: preference?.inAppEnabled ?? true,
-                    notificationType: value,
-                  });
-                }}
-                options={view.notificationTypeOptions}
-                value={notificationPreferenceForm.notificationType}
-              />
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={notificationPreferenceForm.inAppEnabled}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setNotificationPreferenceForm((current) => ({
-                      ...current,
-                      inAppEnabled: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                In-app alerts
-              </label>
-              <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
-                <input
-                  checked={notificationPreferenceForm.emailEnabled}
-                  className="size-4 accent-[var(--green-dark)]"
-                  onChange={(event) =>
-                    setNotificationPreferenceForm((current) => ({
-                      ...current,
-                      emailEnabled: event.target.checked,
-                    }))
-                  }
-                  type="checkbox"
-                />
-                Email alerts
-              </label>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={formState !== "idle" || !view.canManageNotifications}
-                onClick={saveNotificationPreference}
-                type="button"
-              >
-                {formState === "saving-notification-preference"
-                  ? "Saving"
-                  : "Save preference"}
-              </button>
-            </div>
-          </div> : null}
+        <details className={s.editor}>
+          <summary>
+            Notification preferences<span aria-hidden="true">＋</span>
+          </summary>
+          <div className={s.editorBody}>
+            {view.canManageNotifications ? (
+              <div className="rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4">
+                <div className="mb-4">
+                  <h3 className="m-0 text-base font-semibold">Preference</h3>
+                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
+                    Choose which alerts you receive in Ordra and by email.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <FormSelect
+                    label="Notification type"
+                    onChange={(value) => {
+                      const preference = view.preferenceRows.find(
+                        (item) => item.notificationType === value,
+                      );
+                      setNotificationPreferenceForm({
+                        emailEnabled: preference?.emailEnabled ?? false,
+                        inAppEnabled: preference?.inAppEnabled ?? true,
+                        notificationType: value,
+                      });
+                    }}
+                    options={view.notificationTypeOptions}
+                    value={notificationPreferenceForm.notificationType}
+                  />
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={notificationPreferenceForm.inAppEnabled}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setNotificationPreferenceForm((current) => ({
+                          ...current,
+                          inAppEnabled: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    In-app alerts
+                  </label>
+                  <label className="flex min-h-10 items-center gap-3 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-semibold text-[var(--ink)]">
+                    <input
+                      checked={notificationPreferenceForm.emailEnabled}
+                      className="size-4 accent-[var(--green-dark)]"
+                      onChange={(event) =>
+                        setNotificationPreferenceForm((current) => ({
+                          ...current,
+                          emailEnabled: event.target.checked,
+                        }))
+                      }
+                      type="checkbox"
+                    />
+                    Email alerts
+                  </label>
+                  <button
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      formState !== "idle" || !view.canManageNotifications
+                    }
+                    onClick={saveNotificationPreference}
+                    type="button"
+                  >
+                    {formState === "saving-notification-preference"
+                      ? "Saving"
+                      : "Save preference"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
-          {view.canManageEmailDispatch ? <OperationList
-            empty="Email dispatch jobs will appear after emails are queued."
-            rows={view.emailDispatchRows}
-            title="Recent email dispatches"
-          /> : null}
-        </div>
+            {view.canManageEmailDispatch ? (
+              <OperationList
+                empty="Emails will appear here after you send a message."
+                rows={view.emailDispatchRows}
+                title="Recent email dispatches"
+              />
+            ) : null}
+          </div>
+        </details>
       </div>
     </PanelShell>
   );
@@ -4737,7 +5782,7 @@ function BillingPanel({
             <div className="mb-4">
               <h3 className="m-0 text-base font-semibold">Current plan</h3>
               <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                Tenant subscription state and billing period.
+                Your current plan and access status.
               </p>
             </div>
             {view.subscription ? (
@@ -4748,7 +5793,7 @@ function BillingPanel({
                 <StatusLine label="Price" value={view.subscription.price} />
               </div>
             ) : (
-              <EmptyState message="No active subscription record is available for this tenant." />
+              <EmptyState message="No subscription is available for this workspace. Contact the Ordra team for help." />
             )}
           </div>
 
@@ -4759,10 +5804,10 @@ function BillingPanel({
                   Subscription invoices
                 </h3>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
-                  Platform invoices and payment confirmation.
+                  Invoices for your Ordra subscription.
                 </p>
               </div>
-              <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
                 {view.billingInvoiceRows.length} invoices
               </span>
             </div>
@@ -4788,7 +5833,7 @@ function BillingPanel({
                           onClick={() => createPaymentLink(invoice.id)}
                           type="button"
                         >
-                          Pay link
+                          Pay invoice
                         </button>
                       ) : null}
                       {invoice.canVerify ? (
@@ -4806,7 +5851,7 @@ function BillingPanel({
                 ))}
               </div>
             ) : (
-              <EmptyState message="Subscription invoices will appear after platform billing issues one." />
+              <EmptyState message="You have no subscription invoices yet." />
             )}
           </div>
         </div>
@@ -4826,8 +5871,30 @@ function PanelShell({
   kicker: string;
   title: string;
 }) {
+  const panelDescription = (
+    {
+      "Country & currency":
+        "Set the regional preferences used across your workspace.",
+      "Branches and warehouses":
+        "Manage where your team works and where stock is held.",
+      "Team & permissions":
+        "Review your team, invite members and manage their access.",
+      "Accounts, taxes & banking":
+        "Set up your accounts first, then connect them to invoices and payments.",
+      "Templates & documents":
+        "Manage document templates and review generated documents.",
+      "Data & support":
+        "Export business records, manage support access and set retention rules.",
+      "Notifications & email":
+        "Review notifications and manage how messages are delivered.",
+      "Subscription billing": "Review your plan, invoices and payment status.",
+      "References issued by Ordra":
+        "Choose how new orders, invoices and other documents are numbered.",
+      "Audit history": "See who changed a record and when the change happened.",
+    } as Record<string, string>
+  )[title];
   return (
-    <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+    <article className={s.panel}>
       <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
         <div>
           <p className="m-0 text-xs font-black uppercase tracking-[0.12em] text-[var(--muted)]">
@@ -4838,6 +5905,9 @@ function PanelShell({
           >
             {title}
           </h2>
+          {panelDescription && (
+            <p className={s.panelDescription}>{panelDescription}</p>
+          )}
         </div>
         {action ? <div>{action}</div> : null}
       </div>
@@ -4887,7 +5957,7 @@ function SettingRow({
           tone === "calm"
             ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
             : tone === "warn"
-              ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+              ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
               : "border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] text-[var(--muted)]"
         }`}
       >
@@ -4900,7 +5970,9 @@ function SettingRow({
 function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
   const canReadRoles = hasPermission(userPermissions, "access.roles.read");
-  const canReadExports = hasPermission(userPermissions, "exports.manage") || hasPermission(userPermissions, "operations.data_export.manage");
+  const canReadExports =
+    hasPermission(userPermissions, "exports.manage") ||
+    hasPermission(userPermissions, "operations.data_export.manage");
   const canReadFiles = hasPermission(userPermissions, "files.read");
   const canManageDataExport = hasPermission(
     userPermissions,
@@ -4915,7 +5987,10 @@ function buildSettingsView(data: SettingsData | null) {
     userPermissions,
     "master_data.manage",
   );
-  const canManageFinancePosting = hasPermission(userPermissions, "finance.ledger.manage");
+  const canManageFinancePosting = hasPermission(
+    userPermissions,
+    "finance.ledger.manage",
+  );
   const canManageMembers = hasPermission(
     userPermissions,
     "identity.members.manage",
@@ -4961,8 +6036,12 @@ function buildSettingsView(data: SettingsData | null) {
     : userPermissions;
   const permissionGroups = groupPermissions(permissions);
   const marketSummary = `${data?.market?.countryCode ?? data?.context.tenant.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? data?.context.tenant.baseCurrency ?? "-"}`;
-  const structureMeta = data?.structure ? `${activeBranches} branches / ${activeWarehouses} warehouses` : "Not available";
-  const accessSummary = canReadRoles ? `${roles.length} roles / ${permissions.length} permissions` : `${assignedRoles.length} assigned roles`;
+  const structureMeta = data?.structure
+    ? `${activeBranches} branches / ${activeWarehouses} warehouses`
+    : "Not available";
+  const accessSummary = canReadRoles
+    ? `${roles.length} roles / ${permissions.length} permissions`
+    : `${assignedRoles.length} assigned roles`;
 
   return {
     accessRows: [
@@ -4997,12 +6076,16 @@ function buildSettingsView(data: SettingsData | null) {
       {
         detail: "Users currently enabled in this workspace",
         label: "Active members",
-        value: data?.health ? String(data.health.users.activeMembershipCount) : "Not available",
+        value: data?.health
+          ? String(data.health.users.activeMembershipCount)
+          : "Not available",
       },
       {
         detail: "Memberships retained but unable to operate",
         label: "Disabled members",
-        value: data?.health ? String(data.health.users.disabledMembershipCount) : "Not available",
+        value: data?.health
+          ? String(data.health.users.disabledMembershipCount)
+          : "Not available",
       },
       {
         detail: "Roles configured for this workspace",
@@ -5010,7 +6093,9 @@ function buildSettingsView(data: SettingsData | null) {
         value: canReadRoles ? String(roles.length) : "Not available",
       },
       {
-        detail: canReadRoles ? "Permission keys available to this workspace" : "Your permission keys returned by /auth/me",
+        detail: canReadRoles
+          ? "Permission keys available to this workspace"
+          : "Your permission keys returned by /auth/me",
         label: "Permission keys",
         value: String(permissions.length),
       },
@@ -5045,15 +6130,19 @@ function buildSettingsView(data: SettingsData | null) {
     billingMeta: data?.currentSubscription
       ? `${data.currentSubscription.platformPlan.name} / ${humanize(data.currentSubscription.status)}`
       : "No subscription",
-    billingInvoiceRows: (data?.platformInvoices ?? []).slice(0, 6).map((invoice) => ({
-      amount: formatMoney(invoice.amountMinor, invoice.currencyCode),
-      canPay: !["CONFIRMED_PAID", "CANCELLED"].includes(invoice.status),
-      canVerify: Boolean(invoice.paymentProvider || invoice.paymentCheckoutUrl),
-      dueDate: formatDateTime(invoice.dueDate),
-      id: invoice.id,
-      reference: invoice.reference,
-      status: humanize(invoice.status),
-    })),
+    billingInvoiceRows: (data?.platformInvoices ?? [])
+      .slice(0, 6)
+      .map((invoice) => ({
+        amount: formatMoney(invoice.amountMinor, invoice.currencyCode),
+        canPay: !["CONFIRMED_PAID", "CANCELLED"].includes(invoice.status),
+        canVerify: Boolean(
+          invoice.paymentProvider || invoice.paymentCheckoutUrl,
+        ),
+        dueDate: formatDateTime(invoice.dueDate),
+        id: invoice.id,
+        reference: invoice.reference,
+        status: humanize(invoice.status),
+      })),
     canManageDataExport,
     canReadExports,
     canReadFiles,
@@ -5078,13 +6167,15 @@ function buildSettingsView(data: SettingsData | null) {
       },
       {
         danger: (data?.health?.communication.failedEmailDispatchCount ?? 0) > 0,
-        detail: "Email dispatches that need attention",
-        label: "Failed email",
-        value: String(data?.health?.communication.failedEmailDispatchCount ?? 0),
+        detail: "Emails that could not be sent",
+        label: "Emails needing attention",
+        value: String(
+          data?.health?.communication.failedEmailDispatchCount ?? 0,
+        ),
       },
       {
         danger: false,
-        detail: "Active users in this tenant",
+        detail: "People who can currently use this workspace",
         label: "Active members",
         value: String(data?.health?.users.activeMembershipCount ?? 0),
       },
@@ -5111,14 +6202,18 @@ function buildSettingsView(data: SettingsData | null) {
         label: `${account.code} — ${account.name}`,
       })),
     documentMeta: `${data?.documentTemplates.length ?? 0} templates / ${data?.documentRenders.length ?? 0} renders`,
-    documentRenderRows: (data?.documentRenders ?? []).slice(0, 5).map((render) => ({
-      createdAt: formatDateTime(render.createdAt),
-      entityId: render.entityId,
-      entityType: humanize(render.entityType),
-      fileName: render.file?.filename,
-      id: render.id,
-      status: humanize(render.status),
-    })),
+    documentRenderRows: (data?.documentRenders ?? [])
+      .slice(0, 5)
+      .map((render) => ({
+        createdAt: formatDateTime(render.createdAt),
+        entityId: render.entityId,
+        entityType: humanize(render.entityType),
+        fileName: render.file?.fileName,
+        fileId: render.status === "RENDERED" ? render.fileId : null,
+        errorMessage: render.errorMessage,
+        id: render.id,
+        status: humanize(render.status),
+      })),
     documentTemplateRows: (data?.documentTemplates ?? []).map((template) => ({
       documentType: humanize(template.documentType),
       id: template.id,
@@ -5185,15 +6280,23 @@ function buildSettingsView(data: SettingsData | null) {
       ),
     } as Record<string, Array<{ label: string; value: string }>>,
     communicationMeta: [
-      canManageNotifications ? `${data?.unreadNotificationCount ?? 0} unread` : null,
-      canManageEmailDispatch ? `${data?.emailDispatches.length ?? 0} email jobs` : null,
-    ].filter(Boolean).join(" / "),
-    emailDispatchRows: (data?.emailDispatches ?? []).slice(0, 5).map((email) => ({
-      detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}`,
-      id: email.id,
-      meta: humanize(email.status),
-      title: email.subject,
-    })),
+      canManageNotifications
+        ? `${data?.unreadNotificationCount ?? 0} unread`
+        : null,
+      canManageEmailDispatch
+        ? `${data?.emailDispatches.length ?? 0} email jobs`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" / "),
+    emailDispatchRows: (data?.emailDispatches ?? [])
+      .slice(0, 5)
+      .map((email) => ({
+        detail: `${email.recipientEmail} - ${formatDateTime(email.createdAt)}${email.errorMessage ? ` · ${email.errorMessage}` : ""}`,
+        id: email.id,
+        meta: humanize(email.status),
+        title: email.subject,
+      })),
     financeSetupMeta: `${data?.chartAccounts.length ?? 0} accounts / ${data?.taxCodes.length ?? 0} tax codes / ${data?.bankAccounts.length ?? 0} banks`,
     ledgerAccountOptionsWithBlank: [
       { label: "No ledger account", value: "" },
@@ -5206,11 +6309,19 @@ function buildSettingsView(data: SettingsData | null) {
     ],
     marketSummary,
     operationsMeta: [
-      canManageDataExport && !hasPermission(userPermissions, "exports.manage") ? "Tenant exports" : null,
+      canManageDataExport && !hasPermission(userPermissions, "exports.manage")
+        ? "Tenant exports"
+        : null,
       canReadExports ? `${data?.exportJobsPage.total ?? 0} exports` : null,
-      canManageSupportAccess ? `${data?.supportAccessGrants.length ?? 0} support grants` : null,
-      canManageRetention ? `${data?.retentionPolicies.length ?? 0} policies` : null,
-    ].filter(Boolean).join(" / "),
+      canManageSupportAccess
+        ? `${data?.supportAccessGrants.length ?? 0} support grants`
+        : null,
+      canManageRetention
+        ? `${data?.retentionPolicies.length ?? 0} policies`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" / "),
     notificationRows: (data?.notifications ?? []).slice(0, 5).map((item) => ({
       body: item.body,
       createdAt: formatDateTime(item.createdAt),
@@ -5232,13 +6343,13 @@ function buildSettingsView(data: SettingsData | null) {
     permissionCount: permissions.length,
     permissionGroups,
     permissionOptions: (data?.permissions ?? []).map((permission) => ({
-      label: permission.key,
+      label: permissionLabel(permission.key),
       value: permission.key,
     })),
     permissionOptionsWithBlank: [
       { label: "No initial permission", value: "" },
       ...(data?.permissions ?? []).map((permission) => ({
-        label: permission.key,
+        label: permissionLabel(permission.key),
         value: permission.key,
       })),
     ],
@@ -5256,13 +6367,13 @@ function buildSettingsView(data: SettingsData | null) {
       },
       {
         danger: (data?.health?.queuedWork.queuedExportCount ?? 0) > 0,
-        detail: "Tenant export jobs waiting",
+        detail: "Business exports waiting to start",
         label: "Queued exports",
         value: String(data?.health?.queuedWork.queuedExportCount ?? 0),
       },
       {
         danger: (data?.health?.queuedWork.queuedDocumentRenderCount ?? 0) > 0,
-        detail: "Document renders waiting",
+        detail: "Documents waiting to be generated",
         label: "Queued documents",
         value: String(data?.health?.queuedWork.queuedDocumentRenderCount ?? 0),
       },
@@ -5278,6 +6389,7 @@ function buildSettingsView(data: SettingsData | null) {
       value: member.id,
     })),
     memberRows: (data?.members ?? []).map((member) => ({
+      needsInvitation: Boolean(member.invitationExpiresAt),
       detail: [
         `${member.roles.length} roles`,
         `${member.branchScopes.length} branches`,
@@ -5332,39 +6444,54 @@ function buildSettingsView(data: SettingsData | null) {
         state: warehouse.isActive ? "Active" : "Inactive",
       })),
     ],
-    setupRows: data?.health && data.market && data.structure ? [
-      {
-        detail: `${data?.market?.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? "-"}`,
-        done: Boolean(data?.market?.countryCode && data?.market?.baseCurrency),
-        label: "Market settings",
-      },
-      {
-        detail: `${activeBranches} branches and ${activeWarehouses} warehouses`,
-        done: activeBranches > 0 && activeWarehouses > 0,
-        label: "Operating structure",
-      },
-      {
-        detail: `${roles.length} roles and ${permissions.length} permissions`,
-        done: roles.length > 0 && permissions.length > 0,
-        label: "Access controls",
-      },
-      {
-        detail: `${failedWork} failed work items`,
-        done: failedWork === 0,
-        label: "System health",
-      },
-    ].filter((row) => row.label !== "Access controls" || hasPermission(userPermissions, "access.roles.read")) : [],
+    setupRows:
+      data?.health && data.market && data.structure
+        ? [
+            {
+              detail: `${data?.market?.countryCode ?? "-"} / ${data?.market?.baseCurrency ?? "-"}`,
+              done: Boolean(
+                data?.market?.countryCode && data?.market?.baseCurrency,
+              ),
+              label: "Market settings",
+            },
+            {
+              detail: `${activeBranches} branches and ${activeWarehouses} warehouses`,
+              done: activeBranches > 0 && activeWarehouses > 0,
+              label: "Operating structure",
+            },
+            {
+              detail: `${roles.length} roles and ${permissions.length} permissions`,
+              done: roles.length > 0 && permissions.length > 0,
+              label: "Access controls",
+            },
+            {
+              detail: `${failedWork} failed work items`,
+              done: failedWork === 0,
+              label: "System health",
+            },
+          ].filter(
+            (row) =>
+              row.label !== "Access controls" ||
+              hasPermission(userPermissions, "access.roles.read"),
+          )
+        : [],
     structureMeta,
-    supportGrantRows: (data?.supportAccessGrants ?? []).slice(0, 5).map((grant) => ({
-      detail: `${grant.reason} - expires ${formatDateTime(grant.expiresAt)}`,
-      id: grant.id,
-      meta: humanize(grant.status),
-      status: grant.status,
-      title: grant.supportOperatorEmail ?? "Support operator",
-    })),
+    supportGrantRows: (data?.supportAccessGrants ?? [])
+      .slice(0, 5)
+      .map((grant) => ({
+        detail: `${grant.reason} - expires ${formatDateTime(grant.expiresAt)}`,
+        id: grant.id,
+        meta: humanize(grant.status),
+        status: grant.status,
+        title: grant.supportOperatorEmail ?? "Support operator",
+      })),
     subscription: data?.currentSubscription
       ? {
-          period: `${formatDateTime(data.currentSubscription.currentPeriodStart)} - ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
+          period:
+            formatDateTime(data.currentSubscription.currentPeriodStart) ===
+            formatDateTime(data.currentSubscription.currentPeriodEnd)
+              ? "No billing period scheduled"
+              : `${formatDateTime(data.currentSubscription.currentPeriodStart)} – ${formatDateTime(data.currentSubscription.currentPeriodEnd)}`,
           plan: data.currentSubscription.platformPlan.name,
           price: data.currentSubscription.effectivePrice
             ? formatMoney(
@@ -5389,8 +6516,9 @@ function buildSettingsView(data: SettingsData | null) {
         branchId: warehouse.branchId,
         code: warehouse.code,
         detail:
-          data?.structure?.branches.find((branch) => branch.id === warehouse.branchId)
-            ?.name ?? "No branch assigned",
+          data?.structure?.branches.find(
+            (branch) => branch.id === warehouse.branchId,
+          )?.name ?? "No branch assigned",
         id: warehouse.id,
         kind: "Warehouse",
         name: warehouse.name,
@@ -5417,53 +6545,78 @@ function buildSettingsView(data: SettingsData | null) {
     ],
     workspaceRows: [
       {
-        detail: "Tenant name loaded from the current authenticated context",
+        detail: "The business this workspace belongs to",
         label: "Workspace name",
         value: data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
       },
       {
-        detail: "URL-friendly tenant identifier used by login and routing",
+        detail: "Use this identifier when signing in",
         label: "Workspace slug",
         value: data?.health?.tenant.slug ?? data?.context.tenant.slug ?? "-",
       },
       {
-        detail: "Current tenant membership and operating state",
+        detail: "Whether your workspace is active",
         label: "Tenant status",
         value: data?.context.tenant.status ?? "-",
       },
       {
         detail: "Queued background jobs and async work waiting to run",
-        label: "Queued work",
+        label: "Work in progress",
         value: data?.health ? String(queuedWork) : "Not available",
       },
     ],
-    workspaceName: data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
+    workspaceName:
+      data?.context.tenant.name ?? data?.health?.tenant.name ?? "-",
     unreadNotificationCount: data?.unreadNotificationCount ?? 0,
   };
 }
 
 function isSettingsPanelAvailable(permissions: string[], panel: SettingsPanel) {
-  const allowed = (permission: string) => hasPermission(permissions, permission);
+  const allowed = (permission: string) =>
+    hasPermission(permissions, permission);
 
   switch (panel) {
-    case "workspace": return true;
+    case "workspace":
+      return true;
     case "market":
     case "numbering":
     case "structure":
-    case "health": return allowed("tenant.structure.manage");
-    case "finance": return allowed("master_data.read");
-    case "documents": return allowed("documents.manage");
-    case "operations": return ["operations.data_export.manage", "exports.manage", "operations.support_access.manage", "operations.retention.manage"].some(allowed);
-    case "communications": return allowed("notifications.read") || allowed("email.dispatch.manage");
-    case "billing": return allowed("operations.billing.read");
-    case "access": return allowed("identity.members.manage") || allowed("access.roles.read") || allowed("access.roles.manage");
-    case "audit": return allowed("audit.events.read");
+    case "health":
+      return allowed("tenant.structure.manage");
+    case "finance":
+      return allowed("master_data.read");
+    case "documents":
+      return allowed("documents.manage");
+    case "operations":
+      return [
+        "operations.data_export.manage",
+        "exports.manage",
+        "operations.support_access.manage",
+        "operations.retention.manage",
+      ].some(allowed);
+    case "communications":
+      return allowed("notifications.read") || allowed("email.dispatch.manage");
+    case "billing":
+      return allowed("operations.billing.read");
+    case "access":
+      return (
+        allowed("identity.members.manage") ||
+        allowed("access.roles.read") ||
+        allowed("access.roles.manage")
+      );
+    case "audit":
+      return allowed("audit.events.read");
   }
 }
 
-async function loadSettings(accessToken: string, requireBilling = false, allowPartial = false): Promise<SettingsData> {
+async function loadSettings(
+  accessToken: string,
+  requireBilling = false,
+  allowPartial = false,
+): Promise<SettingsData> {
   const context = await ordraApi.me(accessToken);
-  const allowed = (permission: string) => hasPermission(context.permissions, permission);
+  const allowed = (permission: string) =>
+    hasPermission(context.permissions, permission);
   const sectionErrors: SettingsData["sectionErrors"] = {};
   function loadSection<T>(
     panel: SettingsPanel,
@@ -5481,7 +6634,8 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
         throw error;
       }
 
-      sectionErrors[panel] = "Current data for this section could not be loaded. Retry to check the latest settings.";
+      sectionErrors[panel] =
+        "Current data for this section could not be loaded. Retry to check the latest settings.";
       return fallback;
     });
   }
@@ -5514,33 +6668,173 @@ async function loadSettings(accessToken: string, requireBilling = false, allowPa
     salesInvoices,
     salesOrders,
   ] = await Promise.all([
-    loadSection("health", "tenant.structure.manage", () => ordraApi.tenantHealth(accessToken), null),
-    loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketSettings(accessToken), null),
-    loadSection("market", "tenant.structure.manage", () => ordraApi.tenantMarketProfiles(accessToken), [] as TenantMarketProfile[]),
-    loadSection("numbering", "tenant.structure.manage", () => ordraApi.documentSequences(accessToken), [] as DocumentSequence[]),
-    loadSection("structure", "tenant.structure.manage", () => ordraApi.tenantStructure(accessToken), null),
-    loadSection("access", "identity.members.manage", () => ordraApi.identityMembers(accessToken), [] as IdentityMember[]),
-    loadSection("access", "access.roles.read", () => ordraApi.accessRoles(accessToken), [] as AccessRole[]),
-    loadSection("access", "access.roles.read", () => ordraApi.accessPermissions(accessToken), [] as AccessPermission[]),
-    loadSection("finance", "master_data.read", () => ordraApi.masterDataChartAccounts(accessToken), [] as MasterDataChartAccount[]),
-    loadSection("finance", "master_data.read", () => ordraApi.postingAccountReadiness(accessToken), [] as PostingAccountReadiness[]),
-    loadSection("finance", "master_data.read", () => ordraApi.masterDataTaxCodes(accessToken), [] as MasterDataTaxCode[]),
-    loadSection("finance", "master_data.read", () => ordraApi.masterDataBankAccounts(accessToken), [] as MasterDataBankAccount[]),
-    loadSection("documents", "documents.manage", () => ordraApi.documentTemplates(accessToken), [] as DocumentTemplate[]),
-    loadSection("documents", "documents.manage", () => ordraApi.documentRenders(accessToken), [] as DocumentRender[]),
-    loadSection("operations", allowed("exports.manage") ? "exports.manage" : "operations.data_export.manage", () => allowed("exports.manage") ? ordraApi.exportJobs(accessToken) : ordraApi.tenantExportJobsPage(accessToken, 1), { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } as PaginatedResponse<ExportJob>),
-    loadSection("operations", "operations.support_access.manage", () => ordraApi.supportAccessGrants(accessToken), [] as SupportAccessGrant[]),
-    loadSection("operations", "operations.retention.manage", () => ordraApi.retentionPolicies(accessToken), [] as RetentionPolicy[]),
-    loadSection("communications", "notifications.read", () => ordraApi.notifications(accessToken, { take: 25 }).then((result) => result.items), [] as NotificationItem[]),
-    loadSection("communications", "notifications.read", () => ordraApi.unreadNotificationCount(accessToken).then((result) => result.unreadCount), 0),
-    loadSection("communications", "notifications.read", () => ordraApi.notificationPreferences(accessToken), [] as NotificationPreference[]),
-    loadSection("communications", "email.dispatch.manage", () => ordraApi.emailDispatches(accessToken), [] as EmailDispatch[]),
-    loadSection("billing", "operations.billing.read", () => ordraApi.currentSubscription(accessToken), null),
-    loadSection("billing", "operations.billing.read", () => ordraApi.platformInvoices(accessToken), [] as PlatformSubscriptionInvoice[]),
-    allowed("sales.orders.read") ? ordraApi.salesCreditNotes(accessToken).catch(() => []) : [],
-    allowed("purchasing.orders.read") ? ordraApi.purchaseOrders(accessToken).catch(() => []) : [],
-    allowed("sales.orders.read") ? ordraApi.salesInvoices(accessToken).catch(() => []) : [],
-    allowed("sales.orders.read") ? ordraApi.salesOrders(accessToken).catch(() => []) : [],
+    loadSection(
+      "health",
+      "tenant.structure.manage",
+      () => ordraApi.tenantHealth(accessToken),
+      null,
+    ),
+    loadSection(
+      "market",
+      "tenant.structure.manage",
+      () => ordraApi.tenantMarketSettings(accessToken),
+      null,
+    ),
+    loadSection(
+      "market",
+      "tenant.structure.manage",
+      () => ordraApi.tenantMarketProfiles(accessToken),
+      [] as TenantMarketProfile[],
+    ),
+    loadSection(
+      "numbering",
+      "tenant.structure.manage",
+      () => ordraApi.documentSequences(accessToken),
+      [] as DocumentSequence[],
+    ),
+    loadSection(
+      "structure",
+      "tenant.structure.manage",
+      () => ordraApi.tenantStructure(accessToken),
+      null,
+    ),
+    loadSection(
+      "access",
+      "identity.members.manage",
+      () => ordraApi.identityMembers(accessToken),
+      [] as IdentityMember[],
+    ),
+    loadSection(
+      "access",
+      "access.roles.read",
+      () => ordraApi.accessRoles(accessToken),
+      [] as AccessRole[],
+    ),
+    loadSection(
+      "access",
+      "access.roles.read",
+      () => ordraApi.accessPermissions(accessToken),
+      [] as AccessPermission[],
+    ),
+    loadSection(
+      "finance",
+      "master_data.read",
+      () => ordraApi.masterDataChartAccounts(accessToken),
+      [] as MasterDataChartAccount[],
+    ),
+    loadSection(
+      "finance",
+      "master_data.read",
+      () => ordraApi.postingAccountReadiness(accessToken),
+      [] as PostingAccountReadiness[],
+    ),
+    loadSection(
+      "finance",
+      "master_data.read",
+      () => ordraApi.masterDataTaxCodes(accessToken),
+      [] as MasterDataTaxCode[],
+    ),
+    loadSection(
+      "finance",
+      "master_data.read",
+      () => ordraApi.masterDataBankAccounts(accessToken),
+      [] as MasterDataBankAccount[],
+    ),
+    loadSection(
+      "documents",
+      "documents.manage",
+      () => ordraApi.documentTemplates(accessToken),
+      [] as DocumentTemplate[],
+    ),
+    loadSection(
+      "documents",
+      "documents.manage",
+      () => ordraApi.documentRenders(accessToken),
+      [] as DocumentRender[],
+    ),
+    loadSection(
+      "operations",
+      allowed("exports.manage")
+        ? "exports.manage"
+        : "operations.data_export.manage",
+      () =>
+        allowed("exports.manage")
+          ? ordraApi.exportJobs(accessToken)
+          : ordraApi.tenantExportJobsPage(accessToken, 1),
+      {
+        items: [],
+        page: 1,
+        pageSize: 20,
+        total: 0,
+        totalPages: 0,
+      } as PaginatedResponse<ExportJob>,
+    ),
+    loadSection(
+      "operations",
+      "operations.support_access.manage",
+      () => ordraApi.supportAccessGrants(accessToken),
+      [] as SupportAccessGrant[],
+    ),
+    loadSection(
+      "operations",
+      "operations.retention.manage",
+      () => ordraApi.retentionPolicies(accessToken),
+      [] as RetentionPolicy[],
+    ),
+    loadSection(
+      "communications",
+      "notifications.read",
+      () =>
+        ordraApi
+          .notifications(accessToken, { take: 25 })
+          .then((result) => result.items),
+      [] as NotificationItem[],
+    ),
+    loadSection(
+      "communications",
+      "notifications.read",
+      () =>
+        ordraApi
+          .unreadNotificationCount(accessToken)
+          .then((result) => result.unreadCount),
+      0,
+    ),
+    loadSection(
+      "communications",
+      "notifications.read",
+      () => ordraApi.notificationPreferences(accessToken),
+      [] as NotificationPreference[],
+    ),
+    loadSection(
+      "communications",
+      "email.dispatch.manage",
+      () => ordraApi.emailDispatches(accessToken),
+      [] as EmailDispatch[],
+    ),
+    loadSection(
+      "billing",
+      "operations.billing.read",
+      () => ordraApi.currentSubscription(accessToken),
+      null,
+    ),
+    loadSection(
+      "billing",
+      "operations.billing.read",
+      () => ordraApi.platformInvoices(accessToken),
+      [] as PlatformSubscriptionInvoice[],
+    ),
+    allowed("sales.orders.read")
+      ? ordraApi.salesCreditNotes(accessToken).catch(() => [])
+      : [],
+    allowed("purchasing.orders.read")
+      ? ordraApi.purchaseOrders(accessToken).catch(() => [])
+      : [],
+    allowed("sales.orders.read")
+      ? ordraApi.salesInvoices(accessToken).catch(() => [])
+      : [],
+    allowed("sales.orders.read")
+      ? ordraApi.salesOrders(accessToken).catch(() => [])
+      : [],
   ]);
 
   return {
@@ -5594,7 +6888,8 @@ function sourceOptions(
 
   return [
     {
-      label: options.length > 0 ? "Choose source record" : "No records available",
+      label:
+        options.length > 0 ? "Choose source record" : "No records available",
       value: "",
     },
     ...options,
@@ -5602,14 +6897,17 @@ function sourceOptions(
 }
 
 function marketFormFromSettings(settings: SettingsData): MarketForm {
-  const marketCode = settings.market?.market?.code ?? settings.market?.marketProfile?.code ?? "";
-  const profile = settings.marketProfiles.find((item) => item.code === marketCode);
+  const marketCode =
+    settings.market?.market?.code ?? settings.market?.marketProfile?.code ?? "";
+  const profile = settings.marketProfiles.find(
+    (item) => item.code === marketCode,
+  );
   return {
     baseCurrency: settings.market?.baseCurrency ?? "",
     countryCode: settings.market?.countryCode ?? "",
-    enabledPaymentProviders: (settings.market?.enabledPaymentProviders ?? []).filter((provider) =>
-      profile?.paymentProviders.includes(provider),
-    ),
+    enabledPaymentProviders: (
+      settings.market?.enabledPaymentProviders ?? []
+    ).filter((provider) => profile?.paymentProviders.includes(provider)),
     locale: settings.market?.locale ?? "",
     marketCode,
     taxLabel: settings.market?.taxLabel ?? "",
@@ -5630,7 +6928,7 @@ function FormField({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       />
@@ -5653,7 +6951,7 @@ function FormSelect({
     <label className="grid gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -5731,7 +7029,7 @@ function HealthPanel({
             <span
               className={`rounded-full px-3 py-1 text-xs font-bold ${
                 row.danger
-                  ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+                  ? "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
                   : "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
               }`}
             >
@@ -5742,10 +7040,6 @@ function HealthPanel({
       </div>
     </article>
   );
-}
-
-function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -5772,7 +7066,7 @@ function StatusPill({ state }: { state: string }) {
       className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${
         calm
           ? "bg-[rgb(0_123_95_/_8%)] text-[var(--green-dark)]"
-          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber)]"
+          : "bg-[rgb(185_108_0_/_10%)] text-[var(--amber-text)]"
       }`}
     >
       {state}
@@ -5807,4 +7101,34 @@ function humanize(value: string) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function permissionLabel(key: string) {
+  const parts = key.split(".");
+  const action = parts.pop() ?? "";
+  const area = parts
+    .join(" ")
+    .replace("master_data", "products, customers and suppliers")
+    .replace("identity members", "team members")
+    .replace("tenant structure", "workspace locations")
+    .replace("access roles", "roles")
+    .replace("operations ", "")
+    .replaceAll("_", " ");
+  const verb: Record<string, string> = {
+    read: "View",
+    manage: "Manage",
+    approve: "Approve",
+    pay: "Pay",
+    all: "Access all",
+  };
+  return (verb[action] ?? humanize(action)) + " " + area;
+}
+function auditActionLabel(key: string) {
+  const known: Record<string, string> = {
+    SESSION_CREATED: "Signed in",
+    SESSION_REVOKED: "Signed out",
+    OWNER_INVITATION_ACCEPTED: "Owner accepted invitation",
+    TENANT_PROVISIONED: "Workspace created",
+  };
+  return known[key] ?? humanize(key);
 }

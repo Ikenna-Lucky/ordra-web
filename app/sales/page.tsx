@@ -16,6 +16,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
+import { barWidth } from "@/lib/bar-width";
 import {
   CreditNote,
   SalesControlSummary,
@@ -145,8 +146,8 @@ export default function SalesPage() {
                     !data
                       ? "text-[var(--muted)]"
                       : danger
-                        ? "text-[var(--amber)]"
-                        : "text-[#15934a]"
+                        ? "text-[var(--amber-text)]"
+                        : "text-[var(--green-dark)]"
                   }`}
                 >
                   {data ? note : "Available once your sales are loaded"}
@@ -199,7 +200,7 @@ export default function SalesPage() {
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
               Outstanding by customer
             </h2>
-            <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               Largest balances
             </span>
           </div>
@@ -336,17 +337,17 @@ function buildSalesView(data: SalesData | null) {
       {
         label: "Invoiced",
         value: formatCompactMoney(invoiced, currency),
-        weight: Math.round((invoiced / maxCash) * 100),
+        weight: barWidth(invoiced, maxCash),
       },
       {
         label: "Payments received",
         value: formatCompactMoney(paid, currency),
-        weight: Math.round((paid / maxCash) * 100),
+        weight: barWidth(paid, maxCash),
       },
       {
         label: "Still open",
         value: formatCompactMoney(outstanding, currency),
-        weight: Math.round((outstanding / maxCash) * 100),
+        weight: barWidth(outstanding, maxCash),
       },
     ],
     conversionRate: `${conversion}% paid`,
@@ -468,7 +469,7 @@ function WorkPanel({
         <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
           {title}
         </h2>
-        <span className="rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
           {available ? `${rows.length} items` : "—"}
         </span>
       </div>
@@ -543,7 +544,7 @@ async function loadSalesData(accessToken: string): Promise<SalesData> {
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function EmptyState({ message }: { message: string }) {
@@ -574,7 +575,7 @@ function customerExposure(
     amount: formatMoney(row.amount, currency),
     count: row.count,
     name: row.name,
-    weight: Math.max(6, Math.round((row.amount / max) * 100)),
+    weight: barWidth(row.amount, max),
   }));
 }
 

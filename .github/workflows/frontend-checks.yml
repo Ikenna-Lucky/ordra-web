@@ -1,0 +1,24 @@
+name: Frontend checks
+
+on:
+  push:
+    branches: [main, dev-branch]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: node --test scripts/security.test.cjs scripts/feedback.test.cjs scripts/bar-width.test.cjs scripts/chart-scale.test.cjs
+      - run: npm run build

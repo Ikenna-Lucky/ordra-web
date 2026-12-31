@@ -19,7 +19,6 @@ import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import {
-  ApiError,
   MasterDataProduct,
   MasterDataSupplier,
   MasterDataTaxCode,
@@ -27,6 +26,12 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -56,7 +61,7 @@ type FormData = {
 };
 
 const inputClasses =
-  "min-h-11 w-full rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)] focus:ring-2 focus:ring-[rgb(0_123_95_/_10%)]";
+  "min-h-11 w-full rounded-md border border-[var(--field-border)] bg-[#fffdf7] px-3 text-sm font-semibold text-[var(--ink)]";
 const today = new Date().toISOString().slice(0, 10);
 
 export default function NewPurchaseOrderPage() {
@@ -85,7 +90,7 @@ export default function NewPurchaseOrderPage() {
   const [submitState, setSubmitState] = useState<
     "idle" | "submitting" | "created" | "error"
   >("idle");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -152,7 +157,9 @@ export default function NewPurchaseOrderPage() {
           );
           if (orderToEdit.status !== "DRAFT") {
             setSubmitState("error");
-            setMessage("Only draft purchase orders can be edited.");
+            setFeedback(
+              warningFeedback("Only draft purchase orders can be edited."),
+            );
           }
         } else {
           setLines((current) =>
@@ -198,13 +205,15 @@ export default function NewPurchaseOrderPage() {
 
     if (!session) {
       setSubmitState("error");
-      setMessage("Sign in before creating a purchase order.");
+      setFeedback(warningFeedback("Sign in before creating a purchase order."));
       return;
     }
 
     if (!form.supplierId || !form.branchId || !form.warehouseId) {
       setSubmitState("error");
-      setMessage("Choose a supplier, branch, and warehouse first.");
+      setFeedback(
+        warningFeedback("Choose a supplier, branch, and warehouse first."),
+      );
       return;
     }
 
@@ -214,12 +223,12 @@ export default function NewPurchaseOrderPage() {
 
     if (validLines.length === 0) {
       setSubmitState("error");
-      setMessage("Add at least one product to the order.");
+      setFeedback(warningFeedback("Add at least one product to the order."));
       return;
     }
 
     setSubmitState("submitting");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const body = {
@@ -245,19 +254,22 @@ export default function NewPurchaseOrderPage() {
         : await ordraApi.createPurchaseOrder(session.accessToken, body);
 
       setSubmitState("created");
-      setMessage(
-        editingOrderId
-          ? `${order.reference} was updated.`
-          : `${order.reference} was created as a draft purchase order.`,
+      setFeedback(
+        successFeedback(
+          editingOrderId
+            ? `${order.reference} was updated.`
+            : `${order.reference} was created as a draft purchase order.`,
+        ),
       );
     } catch (error) {
       setSubmitState("error");
-      setMessage(
-        error instanceof ApiError
-          ? error.message
-          : editingOrderId
+      setFeedback(
+        failureFeedback(
+          error,
+          editingOrderId
             ? "The purchase order could not be updated."
             : "The purchase order could not be created.",
+        ),
       );
     }
   }
@@ -277,7 +289,10 @@ export default function NewPurchaseOrderPage() {
   return (
     <AppShell active="purchases">
       {loadState === "error" ? (
-        <Notice message="We couldn’t load the details needed for this order. Please refresh to try again." />
+        <AppNotice
+          message="We couldn’t load the details needed for this order. Please refresh to try again."
+          tone="error"
+        />
       ) : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-6 shadow-[0_12px_35px_rgb(37_32_20_/_5%)] max-[760px]:grid-cols-1">
@@ -314,12 +329,7 @@ export default function NewPurchaseOrderPage() {
         </button>
       </section>
 
-      {message ? (
-        <Notice
-          message={message}
-          tone={submitState === "created" ? "success" : "warning"}
-        />
-      ) : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
 
       <section className="grid grid-cols-[minmax(0,1fr)_minmax(320px,0.36fr)] gap-4 max-[1120px]:grid-cols-1">
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -633,16 +643,6 @@ function MiniField({
       {children}
     </label>
   );
-}
-
-function Notice({
-  message,
-  tone = "warning",
-}: {
-  message: string;
-  tone?: "success" | "warning";
-}) {
-  return <AppNotice message={message} tone={tone} />;
 }
 
 function EmptyState({ message }: { message: string }) {

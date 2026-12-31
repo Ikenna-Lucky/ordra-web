@@ -13,9 +13,7 @@ import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
-import { OperationFeedback } from "@/components/app/operation-feedback";
 import {
-  ApiError,
   CreditNote,
   CurrentUserContext,
   SalesInvoice,
@@ -24,6 +22,13 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import {
+  errorFeedback,
+  failureFeedback,
+  successFeedback,
+  warningFeedback,
+  type Feedback,
+} from "@/lib/feedback";
 
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
@@ -72,7 +77,7 @@ export default function ReturnsPage() {
   const [loadState, setLoadState] = useState<
     "error" | "loading" | "ready" | "signed-out"
   >("loading");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [creditNoteForm, setCreditNoteForm] = useState<CreditNoteForm>({
     creditNoteDate: new Date().toISOString().slice(0, 10),
     invoiceId: "",
@@ -187,12 +192,20 @@ export default function ReturnsPage() {
     );
 
     if (!canManageSalesReturns(data)) {
-      setMessage("You need sales order permission to create customer returns.");
+      setFeedback(
+        errorFeedback(
+          "You need sales order permission to create customer returns.",
+        ),
+      );
       return;
     }
 
     if (!selectedLine) {
-      setMessage("Choose a posted dispatch line before creating a return.");
+      setFeedback(
+        warningFeedback(
+          "Choose a posted dispatch line before creating a return.",
+        ),
+      );
       return;
     }
 
@@ -202,8 +215,10 @@ export default function ReturnsPage() {
       requestedQty <= 0 ||
       requestedQty > selectedLine.remainingQty
     ) {
-      setMessage(
-        `Enter a return quantity up to ${formatQty(selectedLine.remainingQty)} for this dispatch line.`,
+      setFeedback(
+        warningFeedback(
+          `Enter a return quantity up to ${formatQty(selectedLine.remainingQty)} for this dispatch line.`,
+        ),
       );
       return;
     }
@@ -220,7 +235,7 @@ export default function ReturnsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-return");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.createCustomerReturn(session.accessToken, {
@@ -241,9 +256,11 @@ export default function ReturnsPage() {
         reason: "",
         reference: suggestedReturnReference(),
       }));
-      setMessage("Customer return created.");
+      setFeedback(successFeedback("Customer return created."));
     } catch (error) {
-      setMessage(errorMessage(error, "Customer return could not be created."));
+      setFeedback(
+        failureFeedback(error, "Customer return could not be created."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -263,12 +280,18 @@ export default function ReturnsPage() {
     );
 
     if (!canManageInventory(data)) {
-      setMessage("You need inventory permission to receive returned stock.");
+      setFeedback(
+        errorFeedback(
+          "You need inventory permission to receive returned stock.",
+        ),
+      );
       return;
     }
 
     if (!selectedLine) {
-      setMessage("Choose a return line before receiving stock.");
+      setFeedback(
+        warningFeedback("Choose a return line before receiving stock."),
+      );
       return;
     }
 
@@ -283,8 +306,10 @@ export default function ReturnsPage() {
       receivedQty <= 0 ||
       receivedQty > selectedLine.remainingQty
     ) {
-      setMessage(
-        `Restock and write-off must total no more than ${formatQty(selectedLine.remainingQty)} for this return line.`,
+      setFeedback(
+        warningFeedback(
+          `Restock and write-off must total no more than ${formatQty(selectedLine.remainingQty)} for this return line.`,
+        ),
       );
       return;
     }
@@ -302,7 +327,7 @@ export default function ReturnsPage() {
 
     if (!workflow.begin()) return;
     setFormState("receiving-return");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.receiveCustomerReturn(
@@ -327,9 +352,9 @@ export default function ReturnsPage() {
         restockQty: "",
         writeOffQty: "0",
       }));
-      setMessage("Return received.");
+      setFeedback(successFeedback("Return received."));
     } catch (error) {
-      setMessage(errorMessage(error, "Return could not be received."));
+      setFeedback(failureFeedback(error, "Return could not be received."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -345,8 +370,10 @@ export default function ReturnsPage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage(
-        "You need finance ledger permission to generate credit notes.",
+      setFeedback(
+        errorFeedback(
+          "You need finance ledger permission to generate credit notes.",
+        ),
       );
       return;
     }
@@ -360,8 +387,10 @@ export default function ReturnsPage() {
       !creditNoteForm.returnId ||
       !eligibleInvoiceIds.has(creditNoteForm.invoiceId)
     ) {
-      setMessage(
-        "Choose an inspected return and its linked invoice before generating credit.",
+      setFeedback(
+        warningFeedback(
+          "Choose an inspected return and its linked invoice before generating credit.",
+        ),
       );
       return;
     }
@@ -378,7 +407,7 @@ export default function ReturnsPage() {
 
     if (!workflow.begin()) return;
     setFormState("creating-credit-note");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.generateCreditNoteFromReturn(
@@ -397,9 +426,11 @@ export default function ReturnsPage() {
         reason: "",
         reference: suggestedCreditNoteReference(),
       }));
-      setMessage("Credit note generated.");
+      setFeedback(successFeedback("Credit note generated."));
     } catch (error) {
-      setMessage(errorMessage(error, "Credit note could not be generated."));
+      setFeedback(
+        failureFeedback(error, "Credit note could not be generated."),
+      );
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -415,7 +446,11 @@ export default function ReturnsPage() {
     }
 
     if (!canManageFinance(data)) {
-      setMessage("You need finance ledger permission to post credit notes.");
+      setFeedback(
+        errorFeedback(
+          "You need finance ledger permission to post credit notes.",
+        ),
+      );
       return;
     }
 
@@ -424,8 +459,10 @@ export default function ReturnsPage() {
         (note) => note.id === creditNoteId && note.status === "DRAFT",
       )
     ) {
-      setMessage(
-        "Only draft credit notes can be posted. Refresh the return records before continuing.",
+      setFeedback(
+        warningFeedback(
+          "Only draft credit notes can be posted. Refresh the return records before continuing.",
+        ),
       );
       return;
     }
@@ -443,14 +480,14 @@ export default function ReturnsPage() {
 
     if (!workflow.begin()) return;
     setFormState("posting-credit-note");
-    setMessage("");
+    setFeedback(null);
 
     try {
       await ordraApi.postCreditNote(session.accessToken, creditNoteId);
       await workflow.refresh(() => refreshReturns(session.accessToken));
-      setMessage("Credit note posted.");
+      setFeedback(successFeedback("Credit note posted."));
     } catch (error) {
-      setMessage(errorMessage(error, "Credit note could not be posted."));
+      setFeedback(failureFeedback(error, "Credit note could not be posted."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -473,7 +510,7 @@ export default function ReturnsPage() {
         <Notice message="We couldn’t load your returns. Please refresh the page to try again." />
       ) : null}
 
-      {message ? <OperationFeedback message={message} /> : null}
+      {feedback ? <AppNotice {...feedback} /> : null}
       {workflow.notice}
 
       <section className="grid gap-4 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -516,8 +553,8 @@ export default function ReturnsPage() {
                   !data
                     ? "text-[var(--muted)]"
                     : danger
-                      ? "text-[var(--amber)]"
-                      : "text-[#15934a]"
+                      ? "text-[var(--amber-text)]"
+                      : "text-[var(--green-dark)]"
                 }`}
               >
                 {data ? note : "Available when your workspace is connected"}
@@ -604,7 +641,7 @@ export default function ReturnsPage() {
                 Restock items that can be sold again. Write off items that
                 cannot be sold, such as damaged goods.
               </p>
-              <div className="grid grid-cols-[minmax(0,1fr)_0.5fr_0.5fr] gap-3 max-[860px]:grid-cols-1">
+              <div className="grid grid-cols-[minmax(0,1fr)_0.5fr_0.5fr] items-end gap-3 max-[860px]:grid-cols-1">
                 <FormSelect
                   label="Returned product"
                   onChange={(value) =>
@@ -1008,7 +1045,7 @@ function FormField({
     <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <input
-        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         min={type === "number" ? 0 : undefined}
         onChange={(event) => onChange(event.target.value)}
         step={type === "number" ? "0.01" : undefined}
@@ -1034,7 +1071,7 @@ function FormSelect({
     <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-semibold text-[var(--muted)]">{label}</span>
       <select
-        className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)] outline-none transition focus:border-[rgb(0_123_95_/_42%)]"
+        className="min-h-10 w-full min-w-0 truncate rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -1049,7 +1086,7 @@ function FormSelect({
 }
 
 function Notice({ message }: { message: string }) {
-  return <AppNotice message={message} />;
+  return <AppNotice message={message} tone="error" />;
 }
 
 function formatMoney(amountMinor: number, currency: string) {
@@ -1090,12 +1127,4 @@ function suggestedCreditNoteReference() {
     String(stamp.getHours()).padStart(2, "0") +
     String(stamp.getMinutes()).padStart(2, "0");
   return `CN-${date}-${time}`;
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  return fallback;
 }

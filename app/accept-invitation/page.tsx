@@ -18,18 +18,59 @@ export default function AcceptInvitationPage() {
   const [status, setStatus] = useState("");
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [memberInvitation, setMemberInvitation] = useState(false);
+  const [existingAccount, setExistingAccount] = useState(false);
+  const [inspecting, setInspecting] = useState(true);
   const pending = useRef(false);
   useEffect(() => {
-    const value =
-      new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-    Promise.resolve().then(() => setToken(value));
+    const parameters = new URLSearchParams(window.location.hash.slice(1));
+    const value = parameters.get("token") ?? "";
+    const member = parameters.get("kind") === "member";
+    const controller = new AbortController();
+    async function inspect() {
+      setToken(value);
+      setMemberInvitation(member);
+      try {
+        if (member && value) {
+          const response = await fetch(
+            `${API_BASE_URL}/member-invitations/inspect`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ token: value }),
+              signal: controller.signal,
+            },
+          );
+          if (!response.ok)
+            throw new Error(
+              "This invitation is unavailable or has expired. Ask your workspace administrator for a new one.",
+            );
+          const result = await response.json();
+          setExistingAccount(
+            Boolean(result.data?.existingAccount ?? result.existingAccount),
+          );
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setStatus(
+          error instanceof Error
+            ? error.message
+            : "We couldn’t check this invitation. Reopen the link to try again.",
+        );
+        setToken("");
+      } finally {
+        if (!controller.signal.aborted) setInspecting(false);
+      }
+    }
+    void inspect();
+    return () => controller.abort();
   }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password") ?? "");
-    if (password !== form.get("confirm")) {
+    if (!existingAccount && password !== form.get("confirm")) {
       setStatus("The passwords don’t match. Please try again.");
       return;
     }
@@ -38,7 +79,7 @@ export default function AcceptInvitationPage() {
     setStatus("");
     try {
       const response = await fetch(
-        `${API_BASE_URL}/access-requests/accept-invitation`,
+        `${API_BASE_URL}/${memberInvitation ? "member-invitations/accept" : "access-requests/accept-invitation"}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -49,7 +90,7 @@ export default function AcceptInvitationPage() {
       if (!response.ok)
         throw new Error(
           response.status === 400
-            ? "This invitation is invalid, expired or already used. Ask the Ordra team for a new one."
+            ? "Check your password and invitation. If the link has expired, ask your workspace administrator for a new one."
             : "We couldn’t set your password. Please try again.",
         );
       setDone(true);
@@ -81,8 +122,8 @@ export default function AcceptInvitationPage() {
       {done ? (
         <div role="status" className={s.success}>
           <p>
-            Your password is set. Sign in using the workspace identifier and
-            email address in your invitation.
+            Your invitation is accepted. Sign in using the workspace identifier
+            and email address in your invitation.
           </p>
           <Link className={s.primary} href="/login">
             Go to your workspace
@@ -92,20 +133,25 @@ export default function AcceptInvitationPage() {
       ) : (
         <>
           <p className={s.description}>
-            Choose a password to accept your invitation and start working with
-            your team.
+            {existingAccount
+              ? "Enter your existing Ordra password to join this workspace. Your password stays the same for your other workspaces."
+              : "Choose a password to accept your invitation and start working with your team."}
           </p>
           <form onSubmit={submit} className={s.form} aria-busy={busy}>
             <div className={s.fieldLabel}>
-              <label htmlFor="invitation-password">Create password</label>
+              <label htmlFor="invitation-password">
+                {existingAccount ? "Your Ordra password" : "Create password"}
+              </label>
               <div className={s.passwordField}>
                 <input
                   id="invitation-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
+                  autoComplete={
+                    existingAccount ? "current-password" : "new-password"
+                  }
                   required
-                  minLength={12}
+                  minLength={existingAccount ? 1 : 12}
                   maxLength={128}
                   className={s.input}
                   aria-describedby="password-guidance"
@@ -126,21 +172,24 @@ export default function AcceptInvitationPage() {
               </div>
             </div>
             <p id="password-guidance" className={s.hint}>
-              At least 12 characters. A few memorable words make a good starting
-              point.
+              {existingAccount
+                ? "Use the password you already use to sign in to Ordra."
+                : "At least 12 characters. A few memorable words make a good starting point."}
             </p>
-            <label className={s.fieldLabel}>
-              Confirm password
-              <input
-                name="confirm"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                minLength={12}
-                maxLength={128}
-                className={s.input}
-              />
-            </label>
+            {!existingAccount && (
+              <label className={s.fieldLabel}>
+                Confirm password
+                <input
+                  name="confirm"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  className={s.input}
+                />
+              </label>
+            )}
             {status && (
               <p role="alert" className={s.error}>
                 {status}
@@ -152,8 +201,15 @@ export default function AcceptInvitationPage() {
                 password.
               </p>
             )}
-            <button disabled={busy || !token} className={s.primary}>
-              {busy ? "Setting up your password…" : "Accept invitation"}
+            <button
+              disabled={busy || !token || inspecting}
+              className={s.primary}
+            >
+              {inspecting
+                ? "Checking invitation…"
+                : busy
+                  ? "Accepting invitation…"
+                  : "Accept invitation"}
               <ArrowRight size={16} aria-hidden="true" />
             </button>
           </form>

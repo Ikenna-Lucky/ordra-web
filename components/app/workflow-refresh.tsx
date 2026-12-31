@@ -71,7 +71,7 @@ export function useWorkflowRefresh() {
         <AlertTriangle
           size={20}
           aria-hidden="true"
-          className="mt-0.5 text-[var(--amber)]"
+          className="mt-0.5 text-[var(--amber-text)]"
         />
         <div className="min-w-0">
           <strong className="block">

@@ -36,7 +36,7 @@ export const metadata: import("next").Metadata = {
 
 export default function RequestAccessPage() {
   return (
-    <main className="relative isolate min-h-screen bg-[var(--deep)] text-[var(--ivory)]">
+    <main className="[--focus-ring:var(--acid)] relative isolate min-h-screen bg-[var(--deep)] text-[var(--ivory)]">
       <Image
         src="/landing/ordra-workspace-dashboard.png"
         alt="Ordra workspace setup preview with market profile, workflow checklist, and recent activity"
@@ -110,7 +110,7 @@ export default function RequestAccessPage() {
             </div>
           </div>
 
-          <aside className="min-w-0 rounded-[34px] border border-[rgb(255_246_223_/_28%)] bg-[rgb(255_250_240_/_92%)] p-5 text-[var(--ink)] shadow-[0_34px_120px_rgb(0_0_0_/_36%)] backdrop-blur-2xl max-[560px]:rounded-[22px] max-[560px]:p-4">
+          <aside className="min-w-0 [--focus-ring:var(--green-dark)] rounded-[34px] border border-[rgb(255_246_223_/_28%)] bg-[rgb(255_250_240_/_92%)] p-5 text-[var(--ink)] shadow-[0_34px_120px_rgb(0_0_0_/_36%)] backdrop-blur-2xl max-[560px]:rounded-[22px] max-[560px]:p-4">
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <p

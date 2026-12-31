@@ -19,7 +19,6 @@ import {
 import { AppShell } from "@/components/app/app-shell";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { Panel } from "@/components/app/panel";
-import { SparkBars } from "@/components/app/spark-bars";
 import {
   CurrentUserContext,
   InventoryAvailabilityRow,
@@ -148,7 +147,7 @@ export default function DashboardPage() {
   return (
     <AppShell active="dashboard">
       {loadState === "error" ? (
-        <section className="rounded-[14px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] p-4 text-sm font-semibold text-[var(--amber)]">
+        <section className="rounded-[14px] border border-[rgb(185_108_0_/_18%)] bg-[rgb(185_108_0_/_8%)] p-4 text-sm font-semibold text-[var(--amber-text)]">
           We couldn’t load your workspace. Please refresh the page to try again.
         </section>
       ) : null}
@@ -272,7 +271,7 @@ export default function DashboardPage() {
                 <span
                   className={`inline-flex size-8 items-center justify-center rounded-full ${
                     done
-                      ? "bg-[rgb(48_173_92_/_16%)] text-[#15934a]"
+                      ? "bg-[rgb(48_173_92_/_16%)] text-[var(--green-dark)]"
                       : "border-2 border-[rgb(16_20_15_/_46%)] text-transparent"
                   }`}
                 >
@@ -403,15 +402,12 @@ export default function DashboardPage() {
             key={label}
           >
             <p className="m-0 text-sm font-medium text-[var(--ink)]">{label}</p>
-            <div className="mt-2 flex min-w-0 flex-wrap items-end justify-between gap-3">
-              <strong className="block min-w-0 max-w-full break-all text-[2rem] leading-tight tabular-nums">
-                {value}
-              </strong>
-              <SparkBars muted={muted} />
-            </div>
+            <strong className="mt-2 block break-all text-[2rem] leading-tight tabular-nums">
+              {value}
+            </strong>
             <p
               className={`mt-3 mb-0 text-sm font-medium ${
-                muted ? "text-[var(--muted)]" : "text-[#0b8f43]"
+                muted ? "text-[var(--muted)]" : "text-[var(--green-dark)]"
               }`}
             >
               {note}

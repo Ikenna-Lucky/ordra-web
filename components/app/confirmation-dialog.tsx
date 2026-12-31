@@ -121,9 +121,11 @@ function ConfirmationDialog({
                   setNote(event.target.value);
                   pending.decisionNote?.onChange(event.target.value);
                 }}
-                className="w-full rounded-md border border-[var(--line)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)]"
+                className="w-full rounded-md border border-[var(--field-border)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)]"
               />
-              <span className="font-normal text-[var(--muted)]">Saved with your decision. {note.length}/500 characters.</span>
+              <span className="font-normal text-[var(--muted)]">
+                Saved with your decision. {note.length}/500 characters.
+              </span>
             </label>
           ) : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">

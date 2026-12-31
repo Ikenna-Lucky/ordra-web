@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -39,11 +39,40 @@ export default function AccessRequestReviewPage() {
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function restore() {
+      try {
+        const responses = await Promise.all([
+          fetch(`${API_BASE_URL}/platform/access-requests`, {
+            cache: "no-store",
+          }),
+          fetch(`${API_BASE_URL}/platform/access-requests/delivery-status`, {
+            cache: "no-store",
+          }),
+        ]);
+        if (!responses.every((response) => response.ok)) return;
+        const [requests, emails] = await Promise.all(
+          responses.map((response) => response.json()),
+        );
+        if (active) {
+          setRows(requests);
+          setDeliveries(emails);
+          setToken("cookie-session");
+        }
+      } catch {
+        /* The sign-in form remains available if verification fails. */
+      }
+    }
+    void restore();
+    return () => {
+      active = false;
+    };
+  }, []);
   async function request(path: string, accessToken: string, body?: unknown) {
     const response = await fetch(`${API_BASE_URL}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
-        Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

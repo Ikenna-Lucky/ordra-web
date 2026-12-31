@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api";
 const fieldClass =
-  "min-h-12 w-full rounded-full border border-[rgb(16_20_15_/_14%)] bg-[rgb(255_250_240_/_92%)] px-4 text-sm text-[var(--ink)] outline-none placeholder:text-[rgb(16_20_15_/_38%)] focus:border-[var(--green)]";
+  "min-h-12 w-full rounded-full border border-[var(--field-border)] bg-[rgb(255_250_240_/_92%)] px-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]";
 
 export function RequestAccessForm() {
   const [sending, setSending] = useState(false);
@@ -84,12 +84,12 @@ export function RequestAccessForm() {
       className="grid gap-4 max-[560px]:gap-3"
     >
       <label className="grid gap-2">
-        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
           Owner’s full name
         </span>
         <div className="relative">
           <UserRound
-            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
             size={18}
             aria-hidden="true"
           />
@@ -106,12 +106,12 @@ export function RequestAccessForm() {
         </div>
       </label>
       <label className="grid gap-2">
-        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
           Company
         </span>
         <div className="relative">
           <Building2
-            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
             size={18}
             aria-hidden="true"
           />
@@ -128,12 +128,12 @@ export function RequestAccessForm() {
       </label>
 
       <label className="grid gap-2">
-        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+        <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
           Work email
         </span>
         <div className="relative">
           <Mail
-            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
             size={18}
             aria-hidden="true"
           />
@@ -150,12 +150,12 @@ export function RequestAccessForm() {
 
       <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
         <label className="grid gap-2">
-          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
             Market
           </span>
           <div className="relative">
             <Globe2
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -173,12 +173,12 @@ export function RequestAccessForm() {
           </div>
         </label>
         <label className="grid gap-2">
-          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
             Locations
           </span>
           <div className="relative">
             <MapPinned
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -198,12 +198,12 @@ export function RequestAccessForm() {
 
       <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
         <label className="grid gap-2">
-          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
             Stock setup
           </span>
           <div className="relative">
             <PackageCheck
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />
@@ -222,12 +222,12 @@ export function RequestAccessForm() {
           </div>
         </label>
         <label className="grid gap-2">
-          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green)]">
+          <span className="text-[0.72rem] font-black uppercase tracking-[0.12em] text-[var(--green-dark)]">
             First workflow
           </span>
           <div className="relative">
             <Route
-              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[rgb(16_20_15_/_42%)]"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--muted)]"
               size={18}
               aria-hidden="true"
             />

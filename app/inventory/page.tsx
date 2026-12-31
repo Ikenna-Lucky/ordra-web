@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowRightLeft,
   Boxes,
   ClipboardList,
-  Filter,
   PackageCheck,
   Plus,
-  Search,
   ShieldAlert,
   Truck,
   Warehouse,
@@ -16,6 +14,13 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
+import {
+  ListFilters,
+  ListPager,
+  ListSearch,
+  NothingFound,
+  useListAddress,
+} from "@/components/app/list-controls";
 import { useConfirmationDialog } from "@/components/app/confirmation-dialog";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
@@ -30,6 +35,7 @@ import {
   TenantStructure,
   ordraApi,
 } from "@/lib/api";
+import { pageOf } from "@/lib/list-page";
 import { readSession } from "@/lib/session";
 import {
   errorFeedback,
@@ -53,6 +59,12 @@ type InventoryData = {
 };
 
 type StockFilter = "all" | "low" | "reserved";
+
+const stockFilters: Array<{ label: string; value: StockFilter }> = [
+  { label: "All", value: "all" },
+  { label: "Low stock", value: "low" },
+  { label: "Set aside for orders", value: "reserved" },
+];
 
 type AdjustmentForm = {
   productId: string;
@@ -87,6 +99,20 @@ type QuarantineForm = {
 };
 
 export default function InventoryPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell active="inventory">
+          <WorkspaceLoadingState label="Loading your inventory" />
+        </AppShell>
+      }
+    >
+      <Inventory />
+    </Suspense>
+  );
+}
+
+function Inventory() {
   const { confirm, confirmationDialog } = useConfirmationDialog();
   const workflow = useWorkflowRefresh();
   const [data, setData] = useState<InventoryData | null>(null);
@@ -119,7 +145,7 @@ export default function InventoryPage() {
     reason: "",
     warehouseId: "",
   });
-  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const list = useListAddress(stockFilters.map((item) => item.value));
   const [stockCountForm, setStockCountForm] = useState<StockCountForm>({
     lineId: "",
     physicalQty: "",
@@ -128,7 +154,6 @@ export default function InventoryPage() {
     reference: suggestedCountReference(),
     warehouseId: "",
   });
-  const [stockSearch, setStockSearch] = useState("");
   const [transferForm, setTransferForm] = useState<TransferForm>({
     destinationWarehouseId: "",
     note: "",
@@ -252,8 +277,8 @@ export default function InventoryPage() {
   }, []);
 
   const view = useMemo(
-    () => buildInventoryView(data, stockSearch, stockFilter),
-    [data, stockFilter, stockSearch],
+    () => buildInventoryView(data, list.search, list.filter, list.page),
+    [data, list.filter, list.page, list.search],
   );
 
   async function refreshInventory(accessToken: string) {
@@ -1223,8 +1248,8 @@ export default function InventoryPage() {
           )}
         </article>
 
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[760px]:grid-cols-1">
+        <article className="scroll-mt-28 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+          <div className="mb-4">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
                 Stock balances
@@ -1233,50 +1258,31 @@ export default function InventoryPage() {
                 {view.stockMeta}
               </p>
             </div>
-            <div className="flex flex-wrap justify-end gap-2 max-[760px]:justify-start">
-              <label className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--field-border)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  className="w-[190px] border-0 bg-transparent p-0 text-sm font-bold text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
-                  onChange={(event) => setStockSearch(event.target.value)}
-                  placeholder="Search product code (SKU)"
-                  value={stockSearch}
-                />
-              </label>
-              <span className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-sm font-bold text-[var(--muted)]">
-                <Filter size={16} aria-hidden="true" />
-                {(["all", "low", "reserved"] as const).map((filter) => (
-                  <button
-                    className={`rounded-full px-3 py-1 text-xs font-black capitalize ${
-                      stockFilter === filter
-                        ? "bg-[rgb(0_123_95_/_10%)] text-[var(--green-dark)]"
-                        : "text-[var(--muted)]"
-                    }`}
-                    key={filter}
-                    onClick={() => setStockFilter(filter)}
-                    type="button"
-                  >
-                    {filter}
-                  </button>
-                ))}
-              </span>
-            </div>
+          </div>
+          <div className="mb-4 grid gap-3">
+            <ListSearch
+              label="Search product, code or warehouse"
+              value={list.search}
+            />
+            <ListFilters filters={stockFilters} value={list.filter} />
           </div>
 
           {view.stockRows.length > 0 ? (
             <div className="grid gap-2">
               {view.stockRows.map((row) => (
                 <div
-                  className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_repeat(3,80px)_84px] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-1"
+                  className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_repeat(3,80px)_84px] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm max-[980px]:grid-cols-2 max-[560px]:grid-cols-3 max-[560px]:items-end"
                   key={row.id}
                 >
-                  <div>
+                  <div className="max-[560px]:col-span-full">
                     <strong className="block text-[var(--ink)]">
                       {row.name}
                     </strong>
                     <span className="text-[var(--muted)]">{row.sku}</span>
                   </div>
-                  <span className="text-[var(--muted)]">{row.location}</span>
+                  <span className="text-[var(--muted)] max-[560px]:col-span-full">
+                    {row.location}
+                  </span>
                   <MiniStat label="On hand" value={row.onHand} />
                   <MiniStat label="Set aside for orders" value={row.reserved} />
                   <MiniStat label="Available" value={row.available} />
@@ -1284,6 +1290,8 @@ export default function InventoryPage() {
                 </div>
               ))}
             </div>
+          ) : (data?.availability.length ?? 0) > 0 ? (
+            <NothingFound search={list.search} />
           ) : (
             <AppEmptyState
               title={data ? "No stock records yet" : "Not available yet"}
@@ -1294,6 +1302,7 @@ export default function InventoryPage() {
               }
             />
           )}
+          <ListPager {...view.stockPage} />
         </article>
       </section>
 
@@ -1621,6 +1630,7 @@ function buildInventoryView(
   data: InventoryData | null,
   searchQuery: string,
   filter: StockFilter,
+  page: number,
 ) {
   const permissions = data?.context.permissions ?? [];
   const canManageInventory = hasPermission(permissions, "inventory.manage");
@@ -1644,6 +1654,7 @@ function buildInventoryView(
   const lowRows = availability.filter((row) => stockState(row) === "warning");
   const watchRows = availability.filter((row) => stockState(row) === "neutral");
   const visibleStockRows = filterStockRows(availability, searchQuery, filter);
+  const stockPage = pageOf(visibleStockRows, page);
   const stockProductCount = new Set(availability.map((row) => row.productId))
     .size;
 
@@ -1782,7 +1793,8 @@ function buildInventoryView(
       data === null
         ? "Waiting for data"
         : `${visibleStockRows.length} of ${availability.length} balances`,
-    stockRows: visibleStockRows.map((row) => ({
+    stockPage,
+    stockRows: stockPage.rows.map((row) => ({
       available: formatQuantity(row.availableQty),
       id: row.id,
       location: `${row.warehouse.name} (${row.warehouse.code})`,
@@ -1794,7 +1806,7 @@ function buildInventoryView(
     })),
     warehouseMeta:
       availability.length > 0
-        ? `${warehouseCount(availability)} locations`
+        ? `${warehouseCount(availability)} ${warehouseCount(availability) === 1 ? "location" : "locations"}`
         : "No stock records",
     warehouseOptions: [
       { label: "Choose warehouse", value: "" },

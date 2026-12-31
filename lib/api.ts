@@ -1,3 +1,4 @@
+import type { ListAddress } from "./list-page";
 import { withMutationRecovery } from "./mutation-recovery";
 
 export const API_BASE_URL = "/api/backend";
@@ -164,6 +165,44 @@ export type PaginatedResponse<T> = {
   total: number;
   totalPages: number;
 };
+
+export type SalesOrderSearch = PaginatedResponse<
+  Pick<
+    SalesOrder,
+    | "id"
+    | "reference"
+    | "status"
+    | "approvalStatus"
+    | "reservationStatus"
+    | "currencyCode"
+    | "grandTotalMinor"
+    | "createdAt"
+  > & {
+    customer: { id: string; name: string };
+    warehouse: { id: string; name: string };
+  }
+> & {
+  counts: Record<
+    "all" | "approve" | "reserve" | "dispatch" | "invoice" | "payment",
+    number
+  >;
+};
+
+export type PurchaseOrderSearch = PaginatedResponse<
+  Pick<
+    PurchaseOrder,
+    | "id"
+    | "reference"
+    | "status"
+    | "approvalStatus"
+    | "currencyCode"
+    | "grandTotalMinor"
+    | "createdAt"
+  > & {
+    supplier: { id: string; name: string };
+    warehouse: { id: string; name: string };
+  }
+>;
 
 export type LoginRequest = {
   tenantSlug: string;
@@ -1962,6 +2001,10 @@ export type UsageSummary = {
   };
 };
 
+function listQuery({ filter, page, search }: ListAddress<string>) {
+  return new URLSearchParams({ page: String(page), search, view: filter });
+}
+
 export const ordraApi = {
   login: (body: LoginRequest) =>
     apiFetch<LoginResponse>("/auth/login", { method: "POST", body }),
@@ -2437,6 +2480,10 @@ export const ordraApi = {
     apiFetch<MonthlySales>("/sales/reports/monthly", { accessToken }),
   salesOrders: (accessToken: string) =>
     apiFetch<SalesOrder[]>("/sales/orders", { accessToken }),
+  searchSalesOrders: (accessToken: string, address: ListAddress<string>) =>
+    apiFetch<SalesOrderSearch>(`/sales/orders/search?${listQuery(address)}`, {
+      accessToken,
+    }),
   salesOrder: (accessToken: string, orderId: string) =>
     apiFetch<SalesOrder>(`/sales/orders/${orderId}`, { accessToken }),
   createSalesOrder: (accessToken: string, body: CreateSalesOrderRequest) =>
@@ -2643,6 +2690,11 @@ export const ordraApi = {
     }),
   purchaseOrders: (accessToken: string) =>
     apiFetch<PurchaseOrder[]>("/purchasing/orders", { accessToken }),
+  searchPurchaseOrders: (accessToken: string, address: ListAddress<string>) =>
+    apiFetch<PurchaseOrderSearch>(
+      `/purchasing/orders/search?${listQuery(address)}`,
+      { accessToken },
+    ),
   createPurchaseOrder: (
     accessToken: string,
     body: CreatePurchaseOrderRequest,

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   CircleDollarSign,
@@ -11,7 +11,6 @@ import {
   MailWarning,
   ReceiptText,
   Save,
-  Search,
   Truck,
   UserCheck,
 } from "lucide-react";
@@ -19,6 +18,13 @@ import type { LucideIcon } from "lucide-react";
 import { useWorkflowRefresh } from "@/components/app/workflow-refresh";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
+import {
+  ListFilters,
+  ListPager,
+  ListSearch,
+  NothingFound,
+  useListAddress,
+} from "@/components/app/list-controls";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
@@ -37,6 +43,7 @@ import {
   UsageSummary,
   ordraApi,
 } from "@/lib/api";
+import { pageOf } from "@/lib/list-page";
 import { readSession } from "@/lib/session";
 import {
   failureFeedback,
@@ -87,6 +94,20 @@ const supplierFilters: Array<{ label: string; value: SupplierFilter }> = [
 ];
 
 export default function SuppliersPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell active="suppliers">
+          <WorkspaceLoadingState label="Loading your suppliers" />
+        </AppShell>
+      }
+    >
+      <Suppliers />
+    </Suspense>
+  );
+}
+
+function Suppliers() {
   const workflow = useWorkflowRefresh();
   const [data, setData] = useState<SuppliersData | null>(null);
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(
@@ -111,9 +132,8 @@ export default function SuppliersPage() {
     state: "",
     taxIdentifier: "",
   });
-  const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>("all");
+  const list = useListAddress(supplierFilters.map((item) => item.value));
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [supplierQuery, setSupplierQuery] = useState("");
 
   function applySuppliersData(loadedData: SuppliersData) {
     setData(loadedData);
@@ -160,8 +180,8 @@ export default function SuppliersPage() {
   }, []);
 
   const view = useMemo(
-    () => buildSuppliersView(data, supplierQuery, supplierFilter),
-    [data, supplierFilter, supplierQuery],
+    () => buildSuppliersView(data, list.search, list.filter, list.page),
+    [data, list.filter, list.page, list.search],
   );
 
   if (loadState === "loading") {
@@ -527,7 +547,7 @@ export default function SuppliersPage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,1fr)_330px] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <article className="scroll-mt-28 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
@@ -537,38 +557,17 @@ export default function SuppliersPage() {
                 Supplier details, payment terms, currency and unpaid bills.
               </p>
             </div>
-            <span className="rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
-              {view.supplierRows.length} of {view.supplierTotal} visible
+            <span className="justify-self-start rounded-full border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 py-2 text-sm font-bold text-[var(--muted)]">
+              {view.supplierPage.total} of {view.supplierTotal} found
             </span>
           </div>
 
           <div className="mb-4 grid gap-3">
-            <label className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-2 rounded-[12px] border border-[var(--field-border)] bg-[#fffdf7] px-3 py-2 text-sm text-[var(--muted)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]">
-              <Search size={16} aria-hidden="true" />
-              <input
-                className="min-w-0 bg-transparent text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
-                onChange={(event) => setSupplierQuery(event.target.value)}
-                placeholder="Search supplier, code, contact, country, or currency"
-                type="search"
-                value={supplierQuery}
-              />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {supplierFilters.map((filter) => (
-                <button
-                  className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                    supplierFilter === filter.value
-                      ? "border-[var(--green)] bg-[rgb(0_123_95_/_10%)] text-[var(--green-dark)]"
-                      : "border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] text-[var(--muted)] hover:border-[rgb(0_123_95_/_30%)] hover:text-[var(--green-dark)]"
-                  }`}
-                  key={filter.value}
-                  onClick={() => setSupplierFilter(filter.value)}
-                  type="button"
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </div>
+            <ListSearch
+              label="Search name, code or contact"
+              value={list.search}
+            />
+            <ListFilters filters={supplierFilters} value={list.filter} />
           </div>
 
           {view.supplierRows.length > 0 ? (
@@ -617,6 +616,8 @@ export default function SuppliersPage() {
                 </div>
               ))}
             </RecordList>
+          ) : view.supplierTotal > 0 ? (
+            <NothingFound search={list.search} />
           ) : (
             <AppEmptyState
               title={data ? "No records yet" : "Not available yet"}
@@ -627,6 +628,7 @@ export default function SuppliersPage() {
               }
             />
           )}
+          <ListPager {...view.supplierPage} />
         </article>
 
         <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
@@ -677,6 +679,7 @@ function buildSuppliersView(
   data: SuppliersData | null,
   supplierQuery: string,
   supplierFilter: SupplierFilter,
+  page: number,
 ) {
   const suppliers = data?.suppliers ?? [];
   const activeSuppliers = suppliers.filter((supplier) => supplier.isActive);
@@ -708,6 +711,7 @@ function buildSuppliersView(
     exposureBySupplierId,
     procurementWorkSupplierNames,
   );
+  const supplierPage = pageOf(filteredSuppliers, page);
   const maxAge = Math.max(
     data?.aging.currentMinor ?? 0,
     data?.aging.days1To30Minor ?? 0,
@@ -851,7 +855,8 @@ function buildSuppliersView(
       },
     ],
     qualityScore,
-    supplierRows: filteredSuppliers.slice(0, 20).map((supplier) => {
+    supplierPage,
+    supplierRows: supplierPage.rows.map((supplier) => {
       const open = exposureBySupplierId.get(supplier.id);
 
       return {

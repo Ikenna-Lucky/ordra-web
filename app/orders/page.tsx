@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ClipboardCheck,
@@ -17,12 +17,19 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import {
+  ListPager,
+  ListSearch,
+  NothingFound,
+  updateList,
+  useListAddress,
+  useSearchResults,
+} from "@/components/app/list-controls";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   SalesControlSummary,
   SalesFulfilmentExceptions,
-  SalesInvoice,
-  SalesOrder,
+  SalesOrderSearch,
   SalesPayment,
   SalesReceivablesAging,
   ordraApi,
@@ -35,26 +42,44 @@ const displayFont =
 type OrdersData = {
   aging: SalesReceivablesAging;
   exceptions: SalesFulfilmentExceptions;
-  invoices: SalesInvoice[];
-  orders: SalesOrder[];
+  currency: string;
   payments: SalesPayment[];
   summary: SalesControlSummary;
 };
 
-type RailFilter =
-  | "all"
-  | "approve"
-  | "reserve"
-  | "dispatch"
-  | "invoice"
-  | "payment";
+const railFilters = [
+  "all",
+  "approve",
+  "reserve",
+  "dispatch",
+  "invoice",
+  "payment",
+] as const;
+type RailFilter = (typeof railFilters)[number];
+type ListedOrder = SalesOrderSearch["items"][number];
 
 export default function OrdersPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell active="orders">
+          <WorkspaceLoadingState label="Loading your sales orders" />
+        </AppShell>
+      }
+    >
+      <Orders />
+    </Suspense>
+  );
+}
+
+function Orders() {
   const [data, setData] = useState<OrdersData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
-  const [selectedFilter, setSelectedFilter] = useState<RailFilter>("all");
+  const list = useListAddress(railFilters);
+  const selectedFilter = list.filter;
+  const found = useSearchResults(list, ordraApi.searchSalesOrders);
 
   useEffect(() => {
     let isMounted = true;
@@ -70,19 +95,22 @@ export default function OrdersPage() {
     }
 
     Promise.all([
-      ordraApi.salesOrders(session.accessToken),
+      ordraApi.me(session.accessToken),
       ordraApi.salesControlSummary(session.accessToken),
       ordraApi.salesFulfilmentExceptions(session.accessToken),
       ordraApi.salesReceivablesAging(session.accessToken),
-      ordraApi.salesInvoices(session.accessToken),
       ordraApi.salesPayments(session.accessToken),
     ])
-      .then(([orders, summary, exceptions, aging, invoices, payments]) => {
+      .then(([context, summary, exceptions, aging, payments]) => {
         if (!isMounted) {
           return;
         }
 
-        setData({ aging, exceptions, invoices, orders, payments, summary });
+        const currency =
+          context.tenant.marketSettings?.baseCurrency ??
+          context.tenant.baseCurrency ??
+          "USD";
+        setData({ aging, currency, exceptions, payments, summary });
         setLoadState("ready");
       })
       .catch(() => {
@@ -97,14 +125,18 @@ export default function OrdersPage() {
   }, []);
 
   const view = useMemo(
-    () => buildOrdersView(data, selectedFilter),
-    [data, selectedFilter],
+    () => buildOrdersView(data, found.result, selectedFilter),
+    [data, found.result, selectedFilter],
   );
 
-  if (loadState === "loading") {
+  const isFirstLoad =
+    loadState === "loading" ||
+    (loadState === "ready" && !found.result && !found.failed);
+
+  if (isFirstLoad) {
     return (
       <AppShell active="orders">
-        <WorkspaceLoadingState label="Loading order control tower" />
+        <WorkspaceLoadingState label="Loading your sales orders" />
       </AppShell>
     );
   }
@@ -201,7 +233,9 @@ export default function OrdersPage() {
                         : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] hover:border-[rgb(0_123_95_/_20%)] hover:bg-[rgb(0_123_95_/_4%)]"
                     }`}
                     key={title}
-                    onClick={() => setSelectedFilter(filter)}
+                    onClick={() =>
+                      updateList({ filter: filter === "all" ? "" : filter })
+                    }
                     type="button"
                   >
                     <span
@@ -229,7 +263,7 @@ export default function OrdersPage() {
           </div>
         </article>
 
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <article className="scroll-mt-28 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[720px]:grid-cols-1">
             <div>
               <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
@@ -246,7 +280,7 @@ export default function OrdersPage() {
                     ? "border-[rgb(0_123_95_/_20%)] bg-[rgb(0_123_95_/_9%)] text-[var(--green-dark)]"
                     : "border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] text-[var(--muted)]"
                 }`}
-                onClick={() => setSelectedFilter("all")}
+                onClick={() => updateList({ filter: "" })}
                 type="button"
               >
                 All work
@@ -258,8 +292,20 @@ export default function OrdersPage() {
             </div>
           </div>
 
-          {view.orders.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 max-[880px]:grid-cols-1">
+          <div className="mb-4">
+            <ListSearch
+              label="Search order number or customer"
+              value={list.search}
+            />
+          </div>
+
+          {found.failed && !found.loading ? (
+            <Notice message="We couldn’t load this list. Please refresh the page to try again." />
+          ) : view.orders.length > 0 ? (
+            <div
+              aria-busy={found.loading}
+              className={`grid grid-cols-2 gap-3 max-[880px]:grid-cols-1 ${found.loading ? "opacity-60" : ""}`}
+            >
               {view.orders.map((order) => (
                 <Link
                   className="rounded-[13px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-4 text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)]"
@@ -283,6 +329,8 @@ export default function OrdersPage() {
                 </Link>
               ))}
             </div>
+          ) : view.orderCount > 0 ? (
+            <NothingFound search={list.search} />
           ) : (
             <AppEmptyState
               title={data ? "No records yet" : "Not available yet"}
@@ -293,6 +341,7 @@ export default function OrdersPage() {
               }
             />
           )}
+          {found.result ? <ListPager {...found.result} /> : null}
         </article>
       </section>
 
@@ -426,47 +475,23 @@ function StatusPill({
   );
 }
 
-function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
-  const orders = data?.orders ?? [];
-  const invoices = data?.invoices ?? [];
+function buildOrdersView(
+  data: OrdersData | null,
+  result: SalesOrderSearch | null,
+  filter: RailFilter,
+) {
+  const orders = result?.items ?? [];
+  const counts = result?.counts;
   const payments = data?.payments ?? [];
   const summary = data?.summary;
   const exceptions = data?.exceptions;
   const aging = data?.aging;
-  const currency =
-    orders[0]?.currencyCode ??
-    invoices[0]?.currencyCode ??
-    payments[0]?.currencyCode ??
-    "USD";
+  const currency = data?.currency ?? "USD";
   const pressureCount =
     (exceptions?.approvalQueue.length ?? 0) +
     (exceptions?.reservationQueue.length ?? 0) +
     (exceptions?.shippedNotInvoiced.length ?? 0) +
     (exceptions?.returnsAwaitingCredit.length ?? 0);
-  const openInvoiceOrderIds = new Set(
-    invoices
-      .filter((invoice) => invoice.outstandingMinor > 0)
-      .map((invoice) => invoice.salesOrder.id),
-  );
-  const queueCounts = {
-    all: orders.length,
-    approve: orders.filter((order) =>
-      orderMatchesFilter(order, "approve", openInvoiceOrderIds),
-    ).length,
-    dispatch: orders.filter((order) =>
-      orderMatchesFilter(order, "dispatch", openInvoiceOrderIds),
-    ).length,
-    invoice: orders.filter((order) =>
-      orderMatchesFilter(order, "invoice", openInvoiceOrderIds),
-    ).length,
-    payment: payments.length,
-    reserve: orders.filter((order) =>
-      orderMatchesFilter(order, "reserve", openInvoiceOrderIds),
-    ).length,
-  };
-  const filteredOrders = orders.filter((order) =>
-    orderMatchesFilter(order, filter, openInvoiceOrderIds),
-  );
   const approvalItems =
     exceptions?.approvalQueue.slice(0, 3).map((order) => ({
       detail: `${order.customerName} - ${order.warehouseName}`,
@@ -510,20 +535,14 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
     returnItems,
   });
   const cashItems = [
-    ...invoices
-      .filter((invoice) => invoice.outstandingMinor > 0)
-      .slice(0, 3)
-      .map((invoice) => ({
-        detail: `${invoice.customer.name} - ${humanize(invoice.paymentStatus)}`,
-        Icon: ReceiptText,
-        id: `invoice-${invoice.id}`,
-        meta: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
-        title: invoice.reference,
-        tone:
-          invoice.outstandingMinor > 0
-            ? ("warning" as const)
-            : ("good" as const),
-      })),
+    ...(aging?.invoices ?? []).slice(0, 3).map((invoice) => ({
+      detail: `${invoice.customerName} - ${humanize(invoice.paymentStatus)}`,
+      Icon: ReceiptText,
+      id: `invoice-${invoice.invoiceId}`,
+      meta: formatMoney(invoice.outstandingMinor, invoice.currencyCode),
+      title: invoice.reference,
+      tone: "warning" as const,
+    })),
     ...payments.slice(0, 3).map((payment) => ({
       detail: `${payment.customer.name} - ${humanize(payment.method)}`,
       Icon: CreditCard,
@@ -601,9 +620,10 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
       data === null
         ? "Waiting for data"
         : filter === "all"
-          ? `${orders.length} orders`
-          : `${filteredOrders.length} ${filterLabel(filter).toLowerCase()} orders`,
-    orders: filteredOrders.map((order) => ({
+          ? `${formatCount(result?.total)} orders`
+          : `${formatCount(result?.total)} ${filterLabel(filter).toLowerCase()} orders`,
+    orderCount: counts?.all ?? 0,
+    orders: orders.map((order) => ({
       customer: order.customer.name,
       id: order.id,
       reference: order.reference,
@@ -616,7 +636,7 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
     queueMeta: pressureCount > 0 ? "Needs attention" : "Clear",
     queueTabs: [
       {
-        count: formatCount(queueCounts.all),
+        count: formatCount(counts?.all),
         detail: "All customer order work in the current workspace.",
         filter: "all" as const,
         Icon: FileText,
@@ -624,40 +644,40 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
         tone: "good",
       },
       {
-        count: formatCount(queueCounts.approve),
+        count: formatCount(counts?.approve),
         detail: "Commercial checks before stock is promised.",
         filter: "approve" as const,
         Icon: ClipboardCheck,
         title: "Approval",
-        tone: queueCounts.approve > 0 ? "warning" : "good",
+        tone: (counts?.approve ?? 0) > 0 ? "warning" : "good",
       },
       {
-        count: formatCount(queueCounts.reserve),
+        count: formatCount(counts?.reserve),
         detail: "Approved orders waiting for warehouse commitment.",
         filter: "reserve" as const,
         Icon: PackageCheck,
         title: "Stock",
-        tone: queueCounts.reserve > 0 ? "warning" : "good",
+        tone: (counts?.reserve ?? 0) > 0 ? "warning" : "good",
       },
       {
-        count: formatCount(queueCounts.dispatch),
-        detail: "Orders released from warehouse in the period.",
+        count: formatCount(counts?.dispatch),
+        detail: "Stock is set aside and ready to send.",
         filter: "dispatch" as const,
         Icon: Truck,
         title: "Dispatch",
         tone: "good",
       },
       {
-        count: formatCount(queueCounts.invoice),
-        detail: "Customer invoices still open for collection.",
+        count: formatCount(counts?.invoice),
+        detail: "Goods sent, but the invoice is not posted yet.",
         filter: "invoice" as const,
         Icon: ReceiptText,
         title: "Invoice",
-        tone: queueCounts.invoice > 0 ? "warning" : "good",
+        tone: (counts?.invoice ?? 0) > 0 ? "warning" : "good",
       },
       {
-        count: formatCount(queueCounts.payment),
-        detail: "Payments recorded against customer invoices.",
+        count: formatCount(counts?.payment),
+        detail: "Posted invoices the customer still owes.",
         filter: "payment" as const,
         Icon: CreditCard,
         title: "Payment",
@@ -672,36 +692,6 @@ function buildOrdersView(data: OrdersData | null, filter: RailFilter) {
       tone: "good" | "warning";
     }>,
   };
-}
-
-function orderMatchesFilter(
-  order: SalesOrder,
-  filter: RailFilter,
-  openInvoiceOrderIds: Set<string>,
-) {
-  if (filter === "all") {
-    return true;
-  }
-
-  if (filter === "approve") {
-    return order.approvalStatus === "PENDING";
-  }
-
-  if (filter === "reserve") {
-    return ["PENDING", "PARTIALLY_RESERVED", "SHORTAGE"].includes(
-      order.reservationStatus,
-    );
-  }
-
-  if (filter === "dispatch") {
-    return order.status.includes("DISPATCH") || order.status.includes("SHIP");
-  }
-
-  if (filter === "invoice" || filter === "payment") {
-    return openInvoiceOrderIds.has(order.id);
-  }
-
-  return true;
 }
 
 function itemsForFilter(
@@ -768,7 +758,7 @@ function emptyForFilter(filter: RailFilter) {
   }[filter];
 }
 
-function orderStage(order: SalesOrder) {
+function orderStage(order: ListedOrder) {
   if (order.approvalStatus === "PENDING") {
     return "Approval";
   }
@@ -788,7 +778,7 @@ function orderStage(order: SalesOrder) {
   return humanize(order.status);
 }
 
-function orderTone(order: SalesOrder): "good" | "neutral" | "warning" {
+function orderTone(order: ListedOrder): "good" | "neutral" | "warning" {
   if (
     order.approvalStatus === "PENDING" ||
     order.reservationStatus === "SHORTAGE" ||

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ClipboardCheck,
@@ -13,10 +13,18 @@ import type { LucideIcon } from "lucide-react";
 import { AppShell } from "@/components/app/app-shell";
 import { AppEmptyState, AppNotice } from "@/components/app/app-state";
 import { WorkspaceLoadingState } from "@/components/app/loading-state";
+import {
+  ListFilters,
+  ListPager,
+  ListSearch,
+  NothingFound,
+  useListAddress,
+  useSearchResults,
+} from "@/components/app/list-controls";
 import { MetricSymbol } from "@/components/app/metric-symbol";
 import {
   PayablesAging,
-  PurchaseOrder,
+  PurchaseOrderSearch,
   PurchasingControlSummary,
   PurchasingExceptions,
   SupplierBill,
@@ -31,17 +39,42 @@ const displayFont =
 type PurchasesData = {
   aging: PayablesAging;
   bills: SupplierBill[];
+  currency: string;
   exceptions: PurchasingExceptions;
-  orders: PurchaseOrder[];
   payments: SupplierPayment[];
   summary: PurchasingControlSummary;
 };
 
+const orderFilters = [
+  { label: "All", value: "all" },
+  { label: "To approve", value: "approve" },
+  { label: "To receive", value: "receive" },
+  { label: "Received", value: "received" },
+  { label: "Cancelled or closed", value: "stopped" },
+] as const;
+type ListedOrder = PurchaseOrderSearch["items"][number];
+
 export default function PurchasesPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell active="purchases">
+          <WorkspaceLoadingState label="Loading your purchases" />
+        </AppShell>
+      }
+    >
+      <Purchases />
+    </Suspense>
+  );
+}
+
+function Purchases() {
   const [data, setData] = useState<PurchasesData | null>(null);
   const [loadState, setLoadState] = useState<
     "loading" | "ready" | "signed-out" | "error"
   >("loading");
+  const list = useListAddress(orderFilters.map((item) => item.value));
+  const found = useSearchResults(list, ordraApi.searchPurchaseOrders);
 
   useEffect(() => {
     let isMounted = true;
@@ -57,19 +90,23 @@ export default function PurchasesPage() {
     }
 
     Promise.all([
-      ordraApi.purchaseOrders(session.accessToken),
+      ordraApi.me(session.accessToken),
       ordraApi.purchasingControlSummary(session.accessToken),
       ordraApi.purchasingExceptions(session.accessToken),
       ordraApi.payablesAging(session.accessToken),
       ordraApi.supplierBills(session.accessToken),
       ordraApi.supplierPayments(session.accessToken),
     ])
-      .then(([orders, summary, exceptions, aging, bills, payments]) => {
+      .then(([context, summary, exceptions, aging, bills, payments]) => {
         if (!isMounted) {
           return;
         }
 
-        setData({ aging, bills, exceptions, orders, payments, summary });
+        const currency =
+          context.tenant.marketSettings?.baseCurrency ??
+          context.tenant.baseCurrency ??
+          "USD";
+        setData({ aging, bills, currency, exceptions, payments, summary });
         setLoadState("ready");
       })
       .catch(() => {
@@ -83,9 +120,16 @@ export default function PurchasesPage() {
     };
   }, []);
 
-  const view = useMemo(() => buildPurchasesView(data), [data]);
+  const view = useMemo(
+    () => buildPurchasesView(data, found.result),
+    [data, found.result],
+  );
 
-  if (loadState === "loading") {
+  const isFirstLoad =
+    loadState === "loading" ||
+    (loadState === "ready" && !found.result && !found.failed);
+
+  if (isFirstLoad) {
     return (
       <AppShell active="purchases">
         <WorkspaceLoadingState label="Loading your purchases" />
@@ -165,21 +209,34 @@ export default function PurchasesPage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(360px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
-        <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+        <article className="scroll-mt-28 rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-              Recent purchase orders
+              Purchase order list
             </h2>
             <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
               {view.orderMeta}
             </span>
           </div>
 
-          {view.orders.length > 0 ? (
-            <div className="grid gap-2">
+          <div className="mb-4 grid gap-3">
+            <ListSearch
+              label="Search order number or supplier"
+              value={list.search}
+            />
+            <ListFilters filters={orderFilters} value={list.filter} />
+          </div>
+
+          {found.failed && !found.loading ? (
+            <Notice message="We couldn’t load this list. Please refresh the page to try again." />
+          ) : view.orders.length > 0 ? (
+            <div
+              aria-busy={found.loading}
+              className={`grid grid-cols-[1fr_0.8fr_auto] gap-x-4 gap-y-2 max-[760px]:grid-cols-1 ${found.loading ? "opacity-60" : ""}`}
+            >
               {view.orders.map((order) => (
                 <Link
-                  className="grid grid-cols-[1fr_0.8fr_auto] items-center gap-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)] max-[760px]:grid-cols-1"
+                  className="col-span-full grid grid-cols-subgrid items-center gap-y-4 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm text-[var(--ink)] no-underline transition hover:border-[rgb(0_123_95_/_24%)] hover:shadow-[0_10px_26px_rgb(37_32_20_/_6%)] max-[760px]:grid-cols-1"
                   href={`/purchases/${order.id}`}
                   key={order.id}
                 >
@@ -202,6 +259,8 @@ export default function PurchasesPage() {
                 </Link>
               ))}
             </div>
+          ) : list.search || list.filter !== "all" ? (
+            <NothingFound search={list.search} />
           ) : (
             <AppEmptyState
               title={data ? "No records yet" : "Not available yet"}
@@ -212,6 +271,7 @@ export default function PurchasesPage() {
               }
             />
           )}
+          {found.result ? <ListPager {...found.result} /> : null}
         </article>
 
         <article className="rounded-[14px] border border-[rgb(81_61_30_/_12%)] bg-[#f4ead8] p-5 shadow-[0_14px_38px_rgb(37_32_20_/_5%)]">
@@ -344,18 +404,17 @@ function StatusPill({
   );
 }
 
-function buildPurchasesView(data: PurchasesData | null) {
-  const orders = data?.orders ?? [];
+function buildPurchasesView(
+  data: PurchasesData | null,
+  result: PurchaseOrderSearch | null,
+) {
+  const orders = result?.items ?? [];
   const bills = data?.bills ?? [];
   const payments = data?.payments ?? [];
   const summary = data?.summary;
   const exceptions = data?.exceptions;
   const aging = data?.aging;
-  const currency =
-    orders[0]?.currencyCode ??
-    bills[0]?.currencyCode ??
-    payments[0]?.currencyCode ??
-    "USD";
+  const currency = data?.currency ?? "USD";
 
   const approvalItems =
     exceptions?.approvalQueue.slice(0, 4).map((order) => ({
@@ -457,7 +516,10 @@ function buildPurchasesView(data: PurchasesData | null) {
         value: formatMoney(summary?.billOutstandingMinor, currency),
       },
     ],
-    orderMeta: data === null ? "Waiting for data" : `${orders.length} orders`,
+    orderMeta:
+      data === null
+        ? "Waiting for data"
+        : `${formatCount(result?.total)} orders`,
     orders: orders.map((order) => ({
       id: order.id,
       reference: order.reference,
@@ -492,7 +554,7 @@ function buildPurchasesView(data: PurchasesData | null) {
   };
 }
 
-function purchaseStateLabel(order: PurchaseOrder) {
+function purchaseStateLabel(order: ListedOrder) {
   if (order.approvalStatus === "PENDING") {
     return "Approval";
   }

@@ -869,6 +869,8 @@ export type SalesOrder = {
   subtotalMinor: number;
   taxTotalMinor: number;
   grandTotalMinor: number;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
   createdAt: string;
   updatedAt: string;
   createdByUser?: {
@@ -1181,6 +1183,8 @@ export type PurchaseOrder = {
   subtotalMinor: number;
   taxTotalMinor: number;
   grandTotalMinor: number;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
   createdAt: string;
   updatedAt: string;
   supplier: PurchasePartner;
@@ -2449,9 +2453,14 @@ export const ordraApi = {
       accessToken,
       method: "POST",
     }),
-  cancelSalesOrder: (accessToken: string, orderId: string) =>
+  cancelSalesOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { reason?: string },
+  ) =>
     apiFetch<SalesOrder>(`/sales/orders/${orderId}/cancel`, {
       accessToken,
+      body,
       method: "POST",
     }),
   approveSalesOrder: (
@@ -2644,9 +2653,14 @@ export const ordraApi = {
       accessToken,
       method: "POST",
     }),
-  cancelPurchaseOrder: (accessToken: string, orderId: string) =>
+  cancelPurchaseOrder: (
+    accessToken: string,
+    orderId: string,
+    body: { reason?: string },
+  ) =>
     apiFetch<PurchaseOrder>(`/purchasing/orders/${orderId}/cancel`, {
       accessToken,
+      body,
       method: "POST",
     }),
   approvePurchaseOrder: (

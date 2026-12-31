@@ -6,10 +6,18 @@ import { AlertDialog } from "radix-ui";
 
 type ConfirmationOptions = {
   confirmLabel?: string;
+  dismissLabel?: string;
   description: string;
+  details?: string[];
   title: string;
   tone?: "default" | "danger";
-  decisionNote?: { initialValue: string; onChange: (value: string) => void };
+  decisionNote?: {
+    initialValue: string;
+    onChange: (value: string) => void;
+    label?: string;
+    hint?: string;
+    required?: boolean;
+  };
 };
 
 type PendingConfirmation = ConfirmationOptions & {
@@ -77,6 +85,7 @@ function ConfirmationDialog({
 }) {
   const isDanger = pending.tone === "danger";
   const [note, setNote] = useState(pending.decisionNote?.initialValue ?? "");
+  const needsNote = Boolean(pending.decisionNote?.required) && !note.trim();
   const Icon = isDanger ? AlertTriangle : CheckCircle2;
 
   return (
@@ -108,14 +117,22 @@ function ConfirmationDialog({
               <AlertDialog.Description className="mt-2 mb-0 text-sm leading-[1.5] text-[var(--muted)]">
                 {pending.description}
               </AlertDialog.Description>
+              {pending.details?.length ? (
+                <ul className="mt-3 mb-0 grid list-none gap-1 p-0 text-sm font-semibold text-[var(--ink)]">
+                  {pending.details.map((detail, index) => (
+                    <li key={index}>{detail}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           </div>
           {pending.decisionNote ? (
             <label className="mt-4 grid gap-2 text-sm font-semibold text-[var(--ink)]">
-              Decision note (optional)
+              {pending.decisionNote.label ?? "Decision note (optional)"}
               <textarea
                 rows={3}
                 maxLength={500}
+                required={pending.decisionNote.required}
                 value={note}
                 onChange={(event) => {
                   setNote(event.target.value);
@@ -124,7 +141,8 @@ function ConfirmationDialog({
                 className="w-full rounded-md border border-[var(--field-border)] bg-white p-3 font-normal focus-visible:outline-2 focus-visible:outline-[var(--green-dark)]"
               />
               <span className="font-normal text-[var(--muted)]">
-                Saved with your decision. {note.length}/500 characters.
+                {pending.decisionNote.hint ?? "Saved with your decision."}{" "}
+                {note.length}/500 characters.
               </span>
             </label>
           ) : null}
@@ -135,12 +153,13 @@ function ConfirmationDialog({
                 onClick={() => onClose(false)}
                 type="button"
               >
-                Cancel
+                {pending.dismissLabel ?? "Cancel"}
               </button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
               <button
-                className={`min-h-11 max-w-full rounded-md px-4 py-2 text-sm font-bold break-words text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green-dark)] ${isDanger ? "bg-[var(--danger)]" : "bg-[var(--green-dark)]"}`}
+                className={`min-h-11 max-w-full rounded-md px-4 py-2 text-sm font-bold break-words text-white disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green-dark)] ${isDanger ? "bg-[var(--danger)]" : "bg-[var(--green-dark)]"}`}
+                disabled={needsNote}
                 onClick={() => onClose(true)}
                 type="button"
               >

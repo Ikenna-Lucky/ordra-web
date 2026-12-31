@@ -100,6 +100,7 @@ export default function OrderDetailPage() {
     label: string,
     action: (accessToken: string, note?: string) => Promise<unknown>,
     confirmation?: string,
+    doneMessage = `${label} completed.`,
   ) {
     const session = readSession();
 
@@ -125,7 +126,7 @@ export default function OrderDetailPage() {
             }
           : undefined,
         title: `${label} order`,
-        tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
+        tone: label === "Reject" ? "danger" : "default",
       }))
     ) {
       return;
@@ -140,13 +141,45 @@ export default function OrderDetailPage() {
       if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
       await workflow.refresh(() => loadOrder(true));
       setActionState("success");
-      setFeedback(successFeedback(`${label} completed.`));
+      setFeedback(successFeedback(doneMessage));
     } catch (error) {
       setActionState("error");
       setFeedback(failureFeedback(error, `${label} could not be completed.`));
     } finally {
       workflow.finish();
     }
+  }
+
+  async function cancelOrder() {
+    const { doneMessage, needsReason, ...dialog } = view.cancelDialog;
+    let reason = "";
+    const confirmed = await confirm({
+      ...dialog,
+      dismissLabel: "Keep order",
+      decisionNote: needsReason
+        ? {
+            hint: "Saved on the order.",
+            initialValue: "",
+            label: "Reason",
+            onChange: (value) => {
+              reason = value;
+            },
+            required: true,
+          }
+        : undefined,
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
+    await runAction(
+      dialog.confirmLabel,
+      (accessToken) =>
+        ordraApi.cancelSalesOrder(accessToken, orderId, {
+          reason: reason.trim() || undefined,
+        }),
+      undefined,
+      doneMessage,
+    );
   }
 
   if (loadState === "loading") {
@@ -223,16 +256,9 @@ export default function OrderDetailPage() {
             <ActionButton
               disabled={workflow.blocked || actionState === "running"}
               icon={Ban}
-              label="Cancel"
+              label={view.cancelDialog.confirmLabel}
               tone="warning"
-              onClick={() =>
-                runAction(
-                  "Cancel",
-                  (accessToken) =>
-                    ordraApi.cancelSalesOrder(accessToken, orderId),
-                  `Cancel ${view.reference}? This stops the order workflow.`,
-                )
-              }
+              onClick={() => void cancelOrder()}
             />
           ) : null}
           {view.canApprove ? (
@@ -375,11 +401,14 @@ export default function OrderDetailPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
+                    <tr className="border-y border-[rgb(16_20_15_/_10%)] whitespace-nowrap text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
                       <th className="py-3 pr-4">Product</th>
                       <th className="py-3 pr-4">Ordered</th>
                       <th className="py-3 pr-4">Reserved</th>
                       <th className="py-3 pr-4">Dispatched</th>
+                      {view.hasCancelledLines ? (
+                        <th className="py-3 pr-4">Cancelled</th>
+                      ) : null}
                       <th className="py-3 pr-4">Unit price</th>
                       <th className="py-3 pr-4">Tax</th>
                       <th className="py-3 pr-4">Line total</th>
@@ -404,6 +433,11 @@ export default function OrderDetailPage() {
                         <td className="py-4 pr-4 font-bold">
                           {line.dispatched}
                         </td>
+                        {view.hasCancelledLines ? (
+                          <td className="py-4 pr-4 font-bold">
+                            {line.cancelled}
+                          </td>
+                        ) : null}
                         <td className="py-4 pr-4 font-bold">
                           {line.unitPrice}
                         </td>
@@ -439,7 +473,7 @@ export default function OrderDetailPage() {
                   <span className="inline-flex size-9 items-center justify-center rounded-2xl bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
                     <Icon size={18} aria-hidden="true" />
                   </span>
-                  <div>
+                  <div className="min-w-0 break-words">
                     <span className="block text-xs font-black uppercase tracking-[0.08em] text-[var(--muted)]">
                       {label}
                     </span>
@@ -597,6 +631,20 @@ function buildOrderView(data: DetailData | null) {
   const canManageOrders = hasPermission(permissions, "sales.orders.manage");
   const currency = order?.currencyCode ?? "USD";
   const lines = order?.lines ?? [];
+  const partSent = lines.some((line) => Number(line.dispatchedQty) > 0);
+  const notSent = lines
+    .map((line) => ({
+      name: line.product.name,
+      quantity:
+        Number(line.orderedQty) -
+        Number(line.dispatchedQty) -
+        Number(line.cancelledQty),
+      unit: line.unit.code,
+    }))
+    .filter((line) => line.quantity > 0);
+  const isApproved = ["APPROVED", "PARTIALLY_FULFILLED"].includes(
+    order?.status ?? "",
+  );
   const approvalEvents = order?.approvalEvents ?? [];
   const invoicesForOrder =
     data?.invoices.filter((invoice) => invoice.salesOrder.id === order?.id) ??
@@ -628,7 +676,26 @@ function buildOrderView(data: DetailData | null) {
       order?.approvalStatus === "PENDING",
     canCancel:
       canManageOrders &&
-      (order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL"),
+      (isApproved ||
+        order?.status === "DRAFT" ||
+        order?.status === "AWAITING_APPROVAL"),
+    cancelDialog: {
+      confirmLabel: partSent ? "Cancel the rest" : "Cancel order",
+      description: isApproved
+        ? `This will not be sent, and any stock reserved for it becomes free again.${partSent ? " What was already sent and invoiced stays." : ""}`
+        : "This order will stop here. It cannot be opened again.",
+      details: isApproved
+        ? notSent.map(
+            (line) =>
+              `${line.name}: ${formatQuantity(line.quantity)} ${line.unit} not sent`,
+          )
+        : [],
+      doneMessage: partSent ? "The rest was cancelled." : "Order cancelled.",
+      needsReason: isApproved,
+      title: partSent
+        ? `Cancel the rest of ${order?.reference}?`
+        : `Cancel ${order?.reference}?`,
+    },
     canDispatch:
       canManageInventory &&
       order?.reservationStatus === "RESERVED" &&
@@ -673,7 +740,19 @@ function buildOrderView(data: DetailData | null) {
           order?.createdByUser?.email ??
           "Workspace user",
       },
+      ...(order?.cancelledAt
+        ? [
+            {
+              Icon: Ban,
+              label: partSent ? "Rest cancelled" : "Cancelled",
+              value: [formatDate(order.cancelledAt), order.cancelReason]
+                .filter(Boolean)
+                .join(" - "),
+            },
+          ]
+        : []),
     ],
+    hasCancelledLines: lines.some((line) => Number(line.cancelledQty) > 0),
     dispatchToInvoiceId: shippedNotInvoiced?.dispatchId ?? "",
     financeMeta:
       shippedNotInvoiced || invoiceToPost || invoiceToPay
@@ -717,6 +796,7 @@ function buildOrderView(data: DetailData | null) {
         ? "1 invoice"
         : `${invoicesForOrder.length} invoices`,
     lines: lines.map((line) => ({
+      cancelled: formatQuantity(line.cancelledQty),
       dispatched: formatQuantity(line.dispatchedQty),
       id: line.id,
       ordered: `${formatQuantity(line.orderedQty)} ${line.unit.code}`,

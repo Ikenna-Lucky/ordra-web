@@ -155,6 +155,7 @@ export default function PurchaseOrderDetailPage() {
     label: string,
     action: (accessToken: string, note?: string) => Promise<unknown>,
     confirmation?: string,
+    doneMessage = `${label} completed.`,
   ) {
     const session = readSession();
 
@@ -182,7 +183,7 @@ export default function PurchaseOrderDetailPage() {
             }
           : undefined,
         title: `${label} purchase order`,
-        tone: ["Cancel", "Reject"].includes(label) ? "danger" : "default",
+        tone: label === "Reject" ? "danger" : "default",
       }))
     ) {
       return;
@@ -197,13 +198,45 @@ export default function PurchaseOrderDetailPage() {
       if (["Approve", "Return", "Reject"].includes(label)) setDecisionNote("");
       await workflow.refresh(() => loadOrder(true));
       setActionState("success");
-      setFeedback(successFeedback(`${label} completed.`));
+      setFeedback(successFeedback(doneMessage));
     } catch (error) {
       setActionState("error");
       setFeedback(failureFeedback(error, `${label} could not be completed.`));
     } finally {
       workflow.finish();
     }
+  }
+
+  async function cancelOrder() {
+    const { doneMessage, needsReason, ...dialog } = view.cancelDialog;
+    let reason = "";
+    const confirmed = await confirm({
+      ...dialog,
+      dismissLabel: "Keep order",
+      decisionNote: needsReason
+        ? {
+            hint: "Saved on the order.",
+            initialValue: "",
+            label: "Reason",
+            onChange: (value) => {
+              reason = value;
+            },
+            required: true,
+          }
+        : undefined,
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
+    await runAction(
+      dialog.confirmLabel,
+      (accessToken) =>
+        ordraApi.cancelPurchaseOrder(accessToken, orderId, {
+          reason: reason.trim() || undefined,
+        }),
+      undefined,
+      doneMessage,
+    );
   }
 
   if (loadState === "loading") {
@@ -276,16 +309,9 @@ export default function PurchaseOrderDetailPage() {
             <ActionButton
               disabled={workflow.blocked || actionState === "running"}
               icon={Ban}
-              label="Cancel"
+              label={view.cancelDialog.confirmLabel}
               tone="warning"
-              onClick={() =>
-                runAction(
-                  "Cancel",
-                  (accessToken) =>
-                    ordraApi.cancelPurchaseOrder(accessToken, orderId),
-                  `Cancel ${view.reference}? This stops the purchase workflow.`,
-                )
-              }
+              onClick={() => void cancelOrder()}
             />
           ) : null}
           {view.canApprove ? (
@@ -514,7 +540,7 @@ export default function PurchaseOrderDetailPage() {
             {view.facts.map(({ Icon, label, value }) => (
               <div className="grid grid-cols-[36px_1fr] gap-3" key={label}>
                 <Icon size={20} className="text-[var(--muted)]" />
-                <div>
+                <div className="min-w-0 break-words">
                   <span className="block text-xs font-black uppercase tracking-[0.08em] text-[var(--muted)]">
                     {label}
                   </span>
@@ -527,7 +553,14 @@ export default function PurchaseOrderDetailPage() {
       </section>
 
       <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.42fr)] gap-4 pb-4 max-[1180px]:grid-cols-1">
-        <Panel title="Order lines" meta={`${view.lines.length} products`}>
+        <Panel
+          title="Order lines"
+          meta={
+            view.lines.length === 1
+              ? "1 product"
+              : `${view.lines.length} products`
+          }
+        >
           {view.lines.length > 0 ? (
             <>
               <div className="overflow-x-auto">
@@ -538,6 +571,9 @@ export default function PurchaseOrderDetailPage() {
                       <th className="py-3 pr-4">Ordered</th>
                       <th className="py-3 pr-4">Received</th>
                       <th className="py-3 pr-4">Remaining</th>
+                      {view.hasCancelledLines ? (
+                        <th className="py-3 pr-4">Cancelled</th>
+                      ) : null}
                       <th className="py-3 pr-4">Tax</th>
                       <th className="py-3 pr-4">Total</th>
                     </tr>
@@ -559,6 +595,11 @@ export default function PurchaseOrderDetailPage() {
                         <td className="py-4 pr-4 font-bold">
                           {line.remaining}
                         </td>
+                        {view.hasCancelledLines ? (
+                          <td className="py-4 pr-4 font-bold">
+                            {line.cancelled}
+                          </td>
+                        ) : null}
                         <td className="py-4 pr-4 font-bold">{line.tax}</td>
                         <td className="py-4 pr-4 font-bold">{line.total}</td>
                       </tr>
@@ -698,6 +739,12 @@ function buildPurchaseOrderView(data: DetailData | null) {
           toNumber(line.cancelledQty),
       }))
       .filter((line) => line.receivedQty > 0) ?? [];
+  const partArrived = Boolean(
+    order?.lines.some((line) => toNumber(line.receivedQty) > 0),
+  );
+  const isApproved = ["APPROVED", "PARTIALLY_RECEIVED"].includes(
+    order?.status ?? "",
+  );
   const receiptToBill = receipts.find((receipt) => !receipt.supplierBill);
   const billToPay = bills.find(
     (bill) => bill.status === "POSTED" && bill.outstandingMinor > 0,
@@ -710,7 +757,28 @@ function buildPurchaseOrderView(data: DetailData | null) {
       order.approvalStatus === "PENDING",
     canCancel:
       canManageOrders &&
-      (order?.status === "DRAFT" || order?.status === "AWAITING_APPROVAL"),
+      (isApproved ||
+        order?.status === "DRAFT" ||
+        order?.status === "AWAITING_APPROVAL"),
+    cancelDialog: {
+      confirmLabel: partArrived ? "Close the rest" : "Cancel order",
+      description: isApproved
+        ? `You will not be able to receive this any more.${partArrived ? " What already arrived stays in stock and can still be billed." : ""}`
+        : "This order will stop here. It cannot be opened again.",
+      details: isApproved
+        ? receiveLines.map((line) => {
+            const product = order?.lines.find(
+              (item) => item.id === line.purchaseOrderLineId,
+            );
+            return `${product?.product.name}: ${formatQuantity(line.receivedQty)} ${product?.unit.code} not arrived`;
+          })
+        : [],
+      doneMessage: partArrived ? "The rest was closed." : "Order cancelled.",
+      needsReason: isApproved,
+      title: partArrived
+        ? `Close the rest of ${order?.reference}?`
+        : `Cancel ${order?.reference}?`,
+    },
     canEdit: canManageOrders && order?.status === "DRAFT",
     canReceive:
       canManageInventory &&
@@ -752,7 +820,21 @@ function buildPurchaseOrderView(data: DetailData | null) {
             ? formatMoney(billToPay.outstandingMinor, billToPay.currencyCode)
             : "No open payable",
       },
+      ...(order?.cancelledAt
+        ? [
+            {
+              Icon: Ban,
+              label: partArrived ? "Rest closed" : "Cancelled",
+              value: [formatDate(order.cancelledAt), order.cancelReason]
+                .filter(Boolean)
+                .join(" - "),
+            },
+          ]
+        : []),
     ],
+    hasCancelledLines: Boolean(
+      order?.lines.some((line) => toNumber(line.cancelledQty) > 0),
+    ),
     lines:
       order?.lines.map((line) => {
         const remaining = Math.max(
@@ -763,6 +845,7 @@ function buildPurchaseOrderView(data: DetailData | null) {
         );
 
         return {
+          cancelled: `${formatQuantity(line.cancelledQty)} ${line.unit.code}`,
           id: line.id,
           ordered: `${formatQuantity(line.orderedQty)} ${line.unit.code}`,
           product: line.product.name,
@@ -824,7 +907,7 @@ function buildPurchaseOrderView(data: DetailData | null) {
     receiptMeta: receipts.length > 0 ? `${receipts.length} posted` : "None",
     receiptToBillId: receiptToBill?.id ?? "",
     receipts: receipts.map((receipt) => ({
-      detail: `${receipt.warehouse?.name ?? "Warehouse details unavailable"} - ${receipt.lines?.length ?? 0} products`,
+      detail: `${receipt.warehouse?.name ?? "Warehouse details unavailable"} - ${receipt.lines?.length === 1 ? "1 product" : `${receipt.lines?.length ?? 0} products`}`,
       id: receipt.id,
       meta: humanize(receipt.status),
       title: receipt.reference,
@@ -871,6 +954,14 @@ function buildPurchaseOrderView(data: DetailData | null) {
 
 function suggestedReceiptReference(reference: string) {
   return `GRN-${reference}-${Date.now().toString().slice(-5)}`.toUpperCase();
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
 }
 
 function hasPermission(permissions: string[], permission: string) {

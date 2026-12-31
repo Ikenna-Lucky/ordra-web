@@ -280,7 +280,7 @@ function Lane({ lane }: { lane: LaneView }) {
     <article className="grid min-h-[360px] grid-rows-[auto_1fr] rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
       <header className="flex items-center justify-between gap-3 border-b border-[rgb(16_20_15_/_8%)] px-4 py-4">
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
+          <span className="inline-flex shrink-0 size-10 items-center justify-center rounded-[12px] bg-[rgb(0_123_95_/_8%)] text-[var(--green)]">
             <Icon size={19} aria-hidden="true" />
           </span>
           <h2 className="m-0 text-sm font-black uppercase tracking-[0.08em]">
@@ -336,7 +336,9 @@ function StatusPill({
   }[state];
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-black ${classes}`}>
+    <span
+      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-black ${classes}`}
+    >
       {children}
     </span>
   );
@@ -422,7 +424,7 @@ function buildPurchasesView(data: PurchasesData | null) {
         empty: "No overdue supplier balances right now.",
         Icon: AlertTriangle,
         items: riskItems,
-        title: "Supplier bills needing attention",
+        title: "Overdue bills",
       },
     ] satisfies LaneView[],
     metrics: [
@@ -450,7 +452,7 @@ function buildPurchasesView(data: PurchasesData | null) {
       {
         danger: (summary?.overdueBillCount ?? 0) > 0,
         Icon: AlertTriangle,
-        label: "Unpaid supplier billss",
+        label: "Unpaid supplier bills",
         note: `${summary?.overdueBillCount ?? 0} overdue bills`,
         value: formatMoney(summary?.billOutstandingMinor, currency),
       },

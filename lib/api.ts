@@ -970,7 +970,13 @@ export type SalesPayment = {
   currencyCode: string;
   amountMinor: number;
   unappliedMinor: number;
+  voidReason?: string | null;
   customer: SalesPartner;
+  allocations?: Array<{
+    id: string;
+    amountMinor: number;
+    invoice: { id: string; reference: string; outstandingMinor: number };
+  }>;
 };
 
 export type SalesReturn = {
@@ -1282,6 +1288,7 @@ export type SupplierPayment = {
   currencyCode: string;
   amountMinor: number;
   unappliedMinor: number;
+  voidReason?: string | null;
   supplier: PurchasePartner;
   allocations?: Array<{
     id: string;
@@ -2558,6 +2565,15 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  reverseCustomerPayment: (
+    accessToken: string,
+    paymentId: string,
+    body: { reason: string },
+  ) =>
+    apiFetch<{ payment: SalesPayment }>(
+      `/sales/payments/${paymentId}/reverse`,
+      { accessToken, body, method: "POST" },
+    ),
   salesPayments: (accessToken: string) =>
     apiFetch<SalesPayment[]>("/sales/payments", { accessToken }),
   salesReturns: (accessToken: string) =>
@@ -2740,6 +2756,15 @@ export const ordraApi = {
       body,
       method: "POST",
     }),
+  reverseSupplierPayment: (
+    accessToken: string,
+    paymentId: string,
+    body: { reason: string },
+  ) =>
+    apiFetch<{ payment: SupplierPayment }>(
+      `/purchasing/payments/${paymentId}/reverse`,
+      { accessToken, body, method: "POST" },
+    ),
   supplierPayments: (accessToken: string) =>
     apiFetch<SupplierPayment[]>("/purchasing/payments", { accessToken }),
   purchasingExceptions: (

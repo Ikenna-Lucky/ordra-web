@@ -815,7 +815,8 @@ function buildCustomersView(
       amount: formatMoney(payment.amountMinor, payment.currencyCode),
       meta: `${payment.customer.name} - ${formatDate(payment.paymentDate)}`,
       reference: payment.reference,
-      state: humanize(payment.status),
+      state:
+        payment.status === "VOIDED" ? "Reversed" : humanize(payment.status),
     })),
     qualityRows: [
       {

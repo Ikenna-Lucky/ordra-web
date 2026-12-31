@@ -373,7 +373,7 @@ function buildSalesView(data: SalesData | null) {
         Icon: ReceiptText,
         danger: false,
         label: "Payments received",
-        note: `${data?.payments.length ?? 0} payments`,
+        note: `${data?.payments.filter((payment) => payment.status !== "VOIDED").length ?? 0} payments`,
         value: formatCompactMoney(paid, currency),
       },
       {

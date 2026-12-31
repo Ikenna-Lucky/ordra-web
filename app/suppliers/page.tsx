@@ -785,7 +785,8 @@ function buildSuppliersView(
       href: undefined,
       meta: `${payment.supplier.name} - ${formatDate(payment.paymentDate)}`,
       reference: payment.reference,
-      state: humanize(payment.status),
+      state:
+        payment.status === "VOIDED" ? "Reversed" : humanize(payment.status),
     })),
     procurementWork: [
       ...(data?.exceptions.approvalQueue ?? []).map((item) => ({

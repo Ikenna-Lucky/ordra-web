@@ -898,7 +898,7 @@ function buildPurchaseOrderView(data: DetailData | null) {
         title: bill.reference,
       })),
       ...payments.map((payment) => ({
-        detail: `${payment.supplier.name} - ${humanize(payment.method)}`,
+        detail: `${payment.supplier.name} - ${payment.status === "VOIDED" ? "Reversed" : humanize(payment.method)}`,
         id: `payment-${payment.id}`,
         meta: formatMoney(payment.amountMinor, payment.currencyCode),
         title: payment.reference,

@@ -479,7 +479,7 @@ function buildPurchasesView(data: PurchasesData | null) {
           title: bill.reference,
         })),
       ...payments.slice(0, 2).map((payment) => ({
-        detail: `${payment.supplier.name} - ${payment.method.toLowerCase()}`,
+        detail: `${payment.supplier.name} - ${payment.status === "VOIDED" ? "reversed" : payment.method.toLowerCase()}`,
         id: `payment-${payment.id}`,
         meta: formatMoney(payment.amountMinor, payment.currencyCode),
         title: payment.reference,

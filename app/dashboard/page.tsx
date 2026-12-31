@@ -437,6 +437,9 @@ function buildDashboardView(data: DashboardData | null) {
     data?.me.membership.roles[0]?.name ??
     "Role";
   const inventoryOnHand = sumQuantity(data?.availability, "onHandQty");
+  const paymentsReceived = data?.salesPayments.filter(
+    (payment) => payment.status !== "VOIDED",
+  ).length;
   const paymentRouteCount =
     data?.marketSettings.enabledPaymentProviders?.length ?? 0;
   const checklist = [
@@ -564,8 +567,8 @@ function buildDashboardView(data: DashboardData | null) {
       },
       {
         Icon: CheckCircle2,
-        active: (data?.salesPayments.length ?? 0) > 0,
-        count: formatCount(data?.salesPayments.length),
+        active: (paymentsReceived ?? 0) > 0,
+        count: formatCount(paymentsReceived),
         label: "Payments received",
       },
     ],
@@ -610,7 +613,7 @@ function recentActivity(data: DashboardData | null) {
       kind: "Customer payment",
       reference: payment.reference,
       timestamp: payment.paymentDate,
-      title: `Payment ${payment.reference}`,
+      title: `Payment ${payment.reference}${payment.status === "VOIDED" ? " (reversed)" : ""}`,
     })),
     ...data.purchaseOrders.map((order) => ({
       Icon: Package,
@@ -640,7 +643,7 @@ function recentActivity(data: DashboardData | null) {
       kind: "Supplier payment",
       reference: payment.reference,
       timestamp: payment.paymentDate,
-      title: `Supplier payment ${payment.reference}`,
+      title: `Supplier payment ${payment.reference}${payment.status === "VOIDED" ? " (reversed)" : ""}`,
     })),
   ]
     .sort(

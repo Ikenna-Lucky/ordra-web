@@ -153,6 +153,7 @@ export default function FinancePage() {
     | "recording-payment"
     | "reversing-bank-match"
     | "reversing-journal"
+    | "reversing-payment"
   >("idle");
   const today = new Date().toISOString().slice(0, 10);
   const monthStart = new Date();
@@ -520,6 +521,69 @@ export default function FinancePage() {
       setFeedback(
         failureFeedback(error, "Journal action could not be completed."),
       );
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function reversePayment(paymentId: string) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    const payment = view.payments.find((row) => row.paymentId === paymentId);
+    if (!payment?.canReverse) return;
+
+    let reason = "";
+    if (
+      !(await confirm({
+        confirmLabel: "Reverse payment",
+        decisionNote: {
+          hint: "Saved on the payment.",
+          initialValue: "",
+          label: "Reason",
+          onChange: (value) => {
+            reason = value;
+          },
+          required: true,
+        },
+        description: `Use this when ${payment.amount} was recorded by mistake. The payment stays in your records, marked as reversed. No real money is moved.`,
+        details: payment.balances,
+        dismissLabel: "Keep payment",
+        title: `Reverse ${payment.reference}?`,
+        tone: "danger",
+      }))
+    )
+      return;
+
+    if (!workflow.begin()) return;
+    setFormState("reversing-payment");
+    setFeedback(null);
+
+    try {
+      const body = { reason: reason.trim() };
+      if (payment.tone === "in")
+        await ordraApi.reverseCustomerPayment(
+          session.accessToken,
+          paymentId,
+          body,
+        );
+      else
+        await ordraApi.reverseSupplierPayment(
+          session.accessToken,
+          paymentId,
+          body,
+        );
+      // An open payment form would still show the old balance.
+      setSelectedPaymentItem(null);
+      await workflow.refresh(() => refreshFinance(session.accessToken));
+      setFeedback(successFeedback("Payment reversed."));
+    } catch (error) {
+      setFeedback(failureFeedback(error, "Payment could not be reversed."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -1353,187 +1417,201 @@ export default function FinancePage() {
 
       {(financeSection === "overview" || financeSection === "payments") && (
         <section className="grid grid-cols-[minmax(0,0.62fr)_minmax(300px,0.38fr)] gap-4 max-[1120px]:grid-cols-1">
-          <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                Invoices, bills and payments to review
-              </h2>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
-                {view.queue.length} items
-              </span>
-            </div>
-
-            {view.queue.length > 0 ? (
-              <div className="grid gap-3">
-                <div
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Finance work queue"
-                  className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2"
-                >
-                  {view.queue.map((item) => (
-                    <div
-                      className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
-                        selectedPaymentItem?.id === item.id
-                          ? "border-[rgb(0_123_95_/_34%)] bg-[rgb(0_123_95_/_5%)]"
-                          : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
-                      }`}
-                      key={`${item.type}-${item.reference}`}
-                    >
-                      <div>
-                        <strong className="block">{item.reference}</strong>
-                        <span className="text-[var(--muted)]">{item.type}</span>
-                      </div>
-                      <Link
-                        className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
-                        href={item.href}
-                      >
-                        <strong className="block font-semibold">
-                          {item.partner}
-                        </strong>
-                        <span className="text-[var(--muted)]">
-                          {item.detail}
-                        </span>
-                      </Link>
-                      <strong>{item.amount}</strong>
-                      <button
-                        className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
-                        disabled={
-                          workflow.blocked ||
-                          formState !== "idle" ||
-                          !view.canManageFinance
-                        }
-                        onClick={() => runFinanceQueueAction(item)}
-                        type="button"
-                      >
-                        {item.action.includes("payment")
-                          ? "Prepare payment"
-                          : item.actionLabel}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                {selectedPaymentItem ? (
-                  <div className="grid gap-4 rounded-[12px] border border-[rgb(0_123_95_/_20%)] bg-[#fffdf7] p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <strong className="block">Record payment</strong>
-                        <span className="text-sm text-[var(--muted)]">
-                          {selectedPaymentItem.reference} -{" "}
-                          {selectedPaymentItem.partner}
-                        </span>
-                      </div>
-                      <strong className="text-sm">
-                        {selectedPaymentItem.amount}
-                      </strong>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-                      <FormField
-                        label="Amount"
-                        onChange={(value) =>
-                          setPaymentForm((current) => ({
-                            ...current,
-                            amount: value,
-                          }))
-                        }
-                        type="number"
-                        value={paymentForm.amount}
-                      />
-                      <FormField
-                        label="Reference"
-                        onChange={(value) =>
-                          setPaymentForm((current) => ({
-                            ...current,
-                            reference: value,
-                          }))
-                        }
-                        value={paymentForm.reference}
-                      />
-                      <FormField
-                        label="Payment date"
-                        onChange={(value) =>
-                          setPaymentForm((current) => ({
-                            ...current,
-                            paymentDate: value,
-                          }))
-                        }
-                        type="date"
-                        value={paymentForm.paymentDate}
-                      />
-                      <FormSelect
-                        label="Payment method"
-                        onChange={(value) =>
-                          setPaymentForm((current) => ({
-                            ...current,
-                            method: value,
-                          }))
-                        }
-                        options={paymentMethodOptions}
-                        value={paymentForm.method}
-                      />
-                      <FormSelect
-                        label="Bank account"
-                        onChange={(value) =>
-                          setPaymentForm((current) => ({
-                            ...current,
-                            bankAccountId: value,
-                          }))
-                        }
-                        options={view.bankAccountOptions}
-                        value={paymentForm.bankAccountId}
-                      />
-                      <FormField
-                        label="Note"
-                        onChange={(value) =>
-                          setPaymentForm((current) => ({
-                            ...current,
-                            note: value,
-                          }))
-                        }
-                        value={paymentForm.note}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
-                        disabled={
-                          workflow.blocked ||
-                          formState !== "idle" ||
-                          !view.canManageFinance
-                        }
-                        onClick={recordSelectedPayment}
-                        type="button"
-                      >
-                        {formState === "recording-payment"
-                          ? "Recording"
-                          : "Record payment"}
-                      </button>
-                      <button
-                        className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
-                        disabled={workflow.blocked || formState !== "idle"}
-                        onClick={() => setSelectedPaymentItem(null)}
-                        type="button"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
+          <div
+            className={`grid min-w-0 gap-4 ${financeSection === "payments" ? "content-start" : ""}`}
+          >
+            <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
+                  Invoices, bills and payments to review
+                </h2>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[rgb(0_123_95_/_8%)] px-3 py-1 text-xs font-bold text-[var(--green-dark)]">
+                  {view.queue.length} items
+                </span>
               </div>
-            ) : (
-              <AppEmptyState
-                title={data ? "No records yet" : "Not available yet"}
-                message={
-                  data
-                    ? "No invoices, bills or payments need review right now."
-                    : "Your financial records will appear when your workspace is connected."
-                }
+
+              {view.queue.length > 0 ? (
+                <div className="grid gap-3">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Finance work queue"
+                    className="grid max-h-[640px] gap-2 overflow-y-auto p-1 focus-visible:outline-2"
+                  >
+                    {view.queue.map((item) => (
+                      <div
+                        className={`grid grid-cols-[minmax(150px,0.8fr)_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[12px] border px-4 py-3 text-sm text-[var(--ink)] max-[860px]:grid-cols-1 ${
+                          selectedPaymentItem?.id === item.id
+                            ? "border-[rgb(0_123_95_/_34%)] bg-[rgb(0_123_95_/_5%)]"
+                            : "border-[rgb(16_20_15_/_8%)] bg-[#fffdf7]"
+                        }`}
+                        key={`${item.type}-${item.reference}`}
+                      >
+                        <div>
+                          <strong className="block">{item.reference}</strong>
+                          <span className="text-[var(--muted)]">
+                            {item.type}
+                          </span>
+                        </div>
+                        <Link
+                          className="text-[var(--ink)] no-underline transition hover:text-[var(--green-dark)]"
+                          href={item.href}
+                        >
+                          <strong className="block font-semibold">
+                            {item.partner}
+                          </strong>
+                          <span className="text-[var(--muted)]">
+                            {item.detail}
+                          </span>
+                        </Link>
+                        <strong>{item.amount}</strong>
+                        <button
+                          className="min-h-9 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={
+                            workflow.blocked ||
+                            formState !== "idle" ||
+                            !view.canManageFinance
+                          }
+                          onClick={() => runFinanceQueueAction(item)}
+                          type="button"
+                        >
+                          {item.action.includes("payment")
+                            ? "Prepare payment"
+                            : item.actionLabel}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {selectedPaymentItem ? (
+                    <div className="grid gap-4 rounded-[12px] border border-[rgb(0_123_95_/_20%)] bg-[#fffdf7] p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <strong className="block">Record payment</strong>
+                          <span className="text-sm text-[var(--muted)]">
+                            {selectedPaymentItem.reference} -{" "}
+                            {selectedPaymentItem.partner}
+                          </span>
+                        </div>
+                        <strong className="text-sm">
+                          {selectedPaymentItem.amount}
+                        </strong>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                        <FormField
+                          label="Amount"
+                          onChange={(value) =>
+                            setPaymentForm((current) => ({
+                              ...current,
+                              amount: value,
+                            }))
+                          }
+                          type="number"
+                          value={paymentForm.amount}
+                        />
+                        <FormField
+                          label="Reference"
+                          onChange={(value) =>
+                            setPaymentForm((current) => ({
+                              ...current,
+                              reference: value,
+                            }))
+                          }
+                          value={paymentForm.reference}
+                        />
+                        <FormField
+                          label="Payment date"
+                          onChange={(value) =>
+                            setPaymentForm((current) => ({
+                              ...current,
+                              paymentDate: value,
+                            }))
+                          }
+                          type="date"
+                          value={paymentForm.paymentDate}
+                        />
+                        <FormSelect
+                          label="Payment method"
+                          onChange={(value) =>
+                            setPaymentForm((current) => ({
+                              ...current,
+                              method: value,
+                            }))
+                          }
+                          options={paymentMethodOptions}
+                          value={paymentForm.method}
+                        />
+                        <FormSelect
+                          label="Bank account"
+                          onChange={(value) =>
+                            setPaymentForm((current) => ({
+                              ...current,
+                              bankAccountId: value,
+                            }))
+                          }
+                          options={view.bankAccountOptions}
+                          value={paymentForm.bankAccountId}
+                        />
+                        <FormField
+                          label="Note"
+                          onChange={(value) =>
+                            setPaymentForm((current) => ({
+                              ...current,
+                              note: value,
+                            }))
+                          }
+                          value={paymentForm.note}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          className="min-h-10 cursor-pointer rounded-md border border-[var(--green-dark)] bg-[var(--green-dark)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={
+                            workflow.blocked ||
+                            formState !== "idle" ||
+                            !view.canManageFinance
+                          }
+                          onClick={recordSelectedPayment}
+                          type="button"
+                        >
+                          {formState === "recording-payment"
+                            ? "Recording"
+                            : "Record payment"}
+                        </button>
+                        <button
+                          className="min-h-10 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffaf0] px-4 text-sm font-bold text-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-55"
+                          disabled={workflow.blocked || formState !== "idle"}
+                          onClick={() => setSelectedPaymentItem(null)}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <AppEmptyState
+                  title={data ? "No records yet" : "Not available yet"}
+                  message={
+                    data
+                      ? "No invoices, bills or payments need review right now."
+                      : "Your financial records will appear when your workspace is connected."
+                  }
+                />
+              )}
+            </article>
+            {financeSection === "payments" && (
+              <ActivityPanel
+                onPaymentReverse={reversePayment}
+                rows={view.payments}
+                running={workflow.blocked || formState !== "idle"}
+                title="Recorded payments"
               />
             )}
-          </article>
+          </div>
 
           <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
             <div className="mb-5 grid min-w-0 gap-2">
@@ -1900,11 +1978,49 @@ export default function FinancePage() {
             }
             title="Recent ledger activity"
           />
-          <ActivityPanel title="Recent payments" rows={view.cashRows} />
+          <ActivityPanel
+            onPaymentReverse={reversePayment}
+            rows={
+              financeSection === "overview"
+                ? view.payments.slice(0, 5)
+                : view.payments
+            }
+            running={workflow.blocked || formState !== "idle"}
+            title={
+              financeSection === "overview" ? "Recent payments" : "Payments"
+            }
+          />
         </section>
       )}
     </AppShell>
   );
+}
+
+function paymentRow(
+  payment: SalesPayment | SupplierPayment,
+  partner: string,
+  canManageFinance: boolean,
+) {
+  const reversed = payment.status === "VOIDED";
+  return {
+    amount: formatMoney(payment.amountMinor, payment.currencyCode),
+    canReverse: canManageFinance && !reversed,
+    meta: `${partner} - ${formatDate(payment.paymentDate)}`,
+    note: reversed ? `Reversed: ${payment.voidReason}` : undefined,
+    paymentDate: payment.paymentDate,
+    paymentId: payment.id,
+    reference: payment.reference,
+  };
+}
+
+function balanceChange(
+  document: { outstandingMinor: number; reference: string },
+  amountMinor: number,
+  currency: string,
+) {
+  const now = formatMoney(document.outstandingMinor, currency);
+  const after = formatMoney(document.outstandingMinor + amountMinor, currency);
+  return `${document.reference}: ${now} owed now, ${after} after`;
 }
 
 function buildFinanceView(data: FinanceData | null) {
@@ -2058,22 +2174,23 @@ function buildFinanceView(data: FinanceData | null) {
             })),
         })),
     })),
-    cashRows: [
+    payments: [
       ...(data?.salesPayments ?? []).map((payment) => ({
-        amount: formatMoney(payment.amountMinor, payment.currencyCode),
-        meta: `${payment.customer.name} - ${formatDate(payment.paymentDate)}`,
-        reference: payment.reference,
+        ...paymentRow(payment, payment.customer.name, canManageFinance),
+        balances: (payment.allocations ?? []).map(({ amountMinor, invoice }) =>
+          balanceChange(invoice, amountMinor, payment.currencyCode),
+        ),
         tone: "in" as const,
       })),
       ...(data?.supplierPayments ?? []).map((payment) => ({
-        amount: formatMoney(payment.amountMinor, payment.currencyCode),
-        meta: `${payment.supplier.name} - ${formatDate(payment.paymentDate)}`,
-        reference: payment.reference,
+        ...paymentRow(payment, payment.supplier.name, canManageFinance),
+        balances: (payment.allocations ?? []).map(
+          ({ amountMinor, supplierBill }) =>
+            balanceChange(supplierBill, amountMinor, payment.currencyCode),
+        ),
         tone: "out" as const,
       })),
-    ]
-      .sort((a, b) => (a.meta < b.meta ? 1 : -1))
-      .slice(0, 5),
+    ].sort((a, b) => b.paymentDate.localeCompare(a.paymentDate)),
     closeBlockers,
     closeControls,
     closeMeta:
@@ -2274,16 +2391,21 @@ function AgingPanel({
 
 function ActivityPanel({
   onJournalAction,
+  onPaymentReverse,
   rows,
   running = false,
   title,
 }: {
   onJournalAction?: (journalId: string, action: "post" | "reverse") => void;
+  onPaymentReverse?: (paymentId: string) => void;
   rows: Array<{
     action?: "post" | "reverse";
     amount: string;
+    canReverse?: boolean;
     journalId?: string;
     meta: string;
+    note?: string;
+    paymentId?: string;
     reference: string;
     tone: "in" | "out";
   }>;
@@ -2304,8 +2426,8 @@ function ActivityPanel({
         >
           {rows.map((row) => (
             <div
-              className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
-              key={`${row.reference}-${row.meta}`}
+              className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 max-[560px]:grid-cols-[32px_minmax(0,1fr)] rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] px-4 py-3 text-sm"
+              key={row.paymentId ?? `${row.reference}-${row.meta}`}
             >
               <span
                 className={`inline-flex size-8 items-center justify-center rounded-full ${
@@ -2320,12 +2442,34 @@ function ActivityPanel({
                   <Landmark size={16} aria-hidden="true" />
                 )}
               </span>
-              <div>
+              <div className="min-w-0 break-words">
                 <strong className="block">{row.reference}</strong>
-                <span className="text-[var(--muted)]">{row.meta}</span>
+                <span className="block text-[var(--muted)]">{row.meta}</span>
+                {row.note ? (
+                  <span className="block text-[var(--amber-text)]">
+                    {row.note}
+                  </span>
+                ) : null}
               </div>
-              <div className="flex items-center justify-end gap-2">
-                <strong>{row.amount}</strong>
+              <div className="flex flex-wrap items-center justify-end gap-2 max-[560px]:col-start-2 max-[560px]:justify-between">
+                <strong
+                  className={
+                    row.note ? "text-[var(--muted)] line-through" : undefined
+                  }
+                >
+                  {row.amount}
+                </strong>
+                {row.canReverse && row.paymentId && onPaymentReverse ? (
+                  <button
+                    aria-label={`Reverse payment ${row.reference}`}
+                    className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"
+                    disabled={running}
+                    onClick={() => onPaymentReverse(row.paymentId!)}
+                    type="button"
+                  >
+                    Reverse
+                  </button>
+                ) : null}
                 {row.action && row.journalId && onJournalAction ? (
                   <button
                     className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--green-dark)] disabled:cursor-not-allowed disabled:opacity-55"

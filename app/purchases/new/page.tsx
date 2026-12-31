@@ -26,6 +26,7 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import { taxCodesFor, taxMinor, taxOptionLabel } from "@/lib/tax";
 import {
   failureFeedback,
   successFeedback,
@@ -151,7 +152,7 @@ export default function NewPurchaseOrderPage() {
             orderToEdit.lines.map((line) => ({
               productId: line.productId,
               quantity: Number(line.orderedQty),
-              taxCodeId: "",
+              taxCodeId: line.taxCodeId ?? "",
               unitCostMinor: line.unitCostMinor,
             })),
           );
@@ -459,8 +460,8 @@ export default function NewPurchaseOrderPage() {
               value={formatMoney(view.subtotalMinor, view.currency)}
             />
             <SummaryRow
-              label="Products with tax selected"
-              value={String(view.taxedLineCount)}
+              label="Tax"
+              value={formatMoney(view.taxMinor, view.currency)}
             />
             <div className="border-t border-[rgb(16_20_15_/_10%)] pt-3">
               <SummaryRow
@@ -490,7 +491,7 @@ export default function NewPurchaseOrderPage() {
                 {
                   productId: view.products[0]?.id ?? "",
                   quantity: 1,
-                  taxCodeId: "",
+                  taxCodeId: current.at(-1)?.taxCodeId ?? "",
                   unitCostMinor: view.products[0]?.sellingPriceMinor ?? 0,
                 },
               ])
@@ -507,7 +508,7 @@ export default function NewPurchaseOrderPage() {
           <div className="grid gap-3">
             {lines.map((line, index) => (
               <div
-                className="grid grid-cols-[minmax(220px,1.3fr)_110px_140px_130px_42px] items-end gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3 max-[980px]:grid-cols-2 max-[620px]:grid-cols-1"
+                className="grid grid-cols-[minmax(220px,1.3fr)_110px_140px_190px_42px] items-end gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3 max-[980px]:grid-cols-2 max-[620px]:grid-cols-1"
                 key={`${index}-${line.productId}`}
               >
                 <Field label="Product" icon={Package}>
@@ -578,7 +579,7 @@ export default function NewPurchaseOrderPage() {
                     <option value="">None</option>
                     {view.taxCodes.map((taxCode) => (
                       <option key={taxCode.id} value={taxCode.id}>
-                        {taxCode.code}
+                        {taxOptionLabel(taxCode)}
                       </option>
                     ))}
                   </select>
@@ -684,19 +685,33 @@ function buildPurchaseFormView(
     (total, line) => total + Math.round(line.quantity * line.unitCostMinor),
     0,
   );
+  const taxTotalMinor = lines.reduce(
+    (total, line) =>
+      total +
+      taxMinor(
+        Math.round(line.quantity * line.unitCostMinor),
+        data?.taxCodes.find(({ id }) => id === line.taxCodeId)?.ratePercent ??
+          0,
+      ),
+    0,
+  );
 
   return {
     branches:
       data?.structure.branches.filter((branch) => branch.isActive) ?? [],
     currency: form.currencyCode || "USD",
-    grandTotalMinor: Math.max(0, subtotalMinor),
+    grandTotalMinor: Math.max(0, subtotalMinor) + taxTotalMinor,
     lineCount: lines.filter((line) => line.productId && line.quantity > 0)
       .length,
     products,
     subtotalMinor: Math.max(0, subtotalMinor),
     suppliers: data?.suppliers.filter((supplier) => supplier.isActive) ?? [],
-    taxedLineCount: lines.filter((line) => line.taxCodeId).length,
-    taxCodes: data?.taxCodes.filter((taxCode) => taxCode.isActive) ?? [],
+    taxCodes: taxCodesFor(
+      data?.taxCodes ?? [],
+      form.orderDate,
+      lines.map((line) => line.taxCodeId),
+    ),
+    taxMinor: taxTotalMinor,
     warehouses:
       data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ??
       [],
@@ -710,7 +725,7 @@ function minorToMajor(value: number) {
 function formatMoney(valueMinor: number, currencyCode: string) {
   return new Intl.NumberFormat("en", {
     currency: currencyCode,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format(valueMinor / 100);
 }

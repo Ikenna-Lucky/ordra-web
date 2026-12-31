@@ -61,6 +61,7 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import { formatRate } from "@/lib/tax";
 import {
   errorFeedback,
   failureFeedback,
@@ -261,7 +262,7 @@ const emptyFinanceSetupForm: FinanceSetupForm = {
   taxEffectiveFrom: new Date().toISOString().slice(0, 10),
   taxName: "",
   taxRatePercent: "",
-  taxType: "VAT",
+  taxType: "SALES_TAX",
 };
 
 const emptyDocumentTemplateForm: DocumentTemplateForm = {
@@ -404,6 +405,7 @@ export default function SettingsPage() {
     | "creating-bank-account"
     | "creating-role"
     | "creating-tax-code"
+    | "updating-tax-code"
     | "creating-branch"
     | "creating-document-template"
     | "creating-warehouse"
@@ -1288,6 +1290,18 @@ export default function SettingsPage() {
       return;
     }
 
+    const isExempt = financeSetupForm.taxType === "EXEMPT";
+    const rate = financeSetupForm.taxRatePercent.trim();
+    if (
+      !isExempt &&
+      (!/^\d{1,3}(\.\d{1,6})?$/.test(rate) || Number(rate) > 100)
+    ) {
+      setFeedback(
+        warningFeedback("Enter a tax rate from 0 to 100, such as 8.875."),
+      );
+      return;
+    }
+
     if (!workflow.begin()) return;
     setFormState("creating-tax-code");
     setFeedback(null);
@@ -1297,9 +1311,7 @@ export default function SettingsPage() {
         code: financeSetupForm.taxCode.trim().toUpperCase(),
         effectiveFrom: financeSetupForm.taxEffectiveFrom,
         name: financeSetupForm.taxName.trim(),
-        rateBasisPoints: Math.round(
-          Number(financeSetupForm.taxRatePercent || 0) * 100,
-        ),
+        ratePercent: isExempt ? undefined : Number(rate),
         taxType: financeSetupForm.taxType,
       });
       await workflow.refresh(() => refreshSettings(session.accessToken));
@@ -1312,6 +1324,36 @@ export default function SettingsPage() {
       setFeedback(successFeedback("Tax code created."));
     } catch (error) {
       setFeedback(failureFeedback(error, "Tax code could not be created."));
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function toggleTaxCode(taxCodeId: string, isActive: boolean) {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    if (!workflow.begin()) return;
+    setFormState("updating-tax-code");
+    setFeedback(null);
+
+    try {
+      await ordraApi.updateMasterDataTaxCode(session.accessToken, taxCodeId, {
+        isActive,
+      });
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setFeedback(
+        successFeedback(
+          isActive ? "Tax code turned on." : "Tax code turned off.",
+        ),
+      );
+    } catch (error) {
+      setFeedback(failureFeedback(error, "Tax code could not be changed."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -3155,6 +3197,7 @@ export default function SettingsPage() {
                   createBankAccount={createBankAccount}
                   createChartAccount={createChartAccount}
                   createTaxCode={createTaxCode}
+                  toggleTaxCode={toggleTaxCode}
                   financeSetupForm={financeSetupForm}
                   formState={
                     workflow.blocked && formState === "idle"
@@ -4176,6 +4219,7 @@ function FinanceSetupPanel({
   createBankAccount,
   createChartAccount,
   createTaxCode,
+  toggleTaxCode,
   financeSetupForm,
   formState,
   postingSelections,
@@ -4188,6 +4232,7 @@ function FinanceSetupPanel({
   createBankAccount: () => void;
   createChartAccount: () => void;
   createTaxCode: () => void;
+  toggleTaxCode: (taxCodeId: string, isActive: boolean) => void;
   financeSetupForm: FinanceSetupForm;
   formState: string;
   postingSelections: Record<string, string>;
@@ -4448,18 +4493,21 @@ function FinanceSetupPanel({
                 options={view.taxTypeOptions}
                 value={financeSetupForm.taxType}
               />
-              <FormField
-                label="Rate %"
-                onChange={(value) =>
-                  setFinanceSetupForm((current) => ({
-                    ...current,
-                    taxRatePercent: value,
-                  }))
-                }
-                value={financeSetupForm.taxRatePercent}
-              />
+              {financeSetupForm.taxType === "EXEMPT" ? null : (
+                <FormField
+                  label="Rate %"
+                  onChange={(value) =>
+                    setFinanceSetupForm((current) => ({
+                      ...current,
+                      taxRatePercent: value,
+                    }))
+                  }
+                  value={financeSetupForm.taxRatePercent}
+                />
+              )}
               <FormField
                 label="Effective from"
+                type="date"
                 onChange={(value) =>
                   setFinanceSetupForm((current) => ({
                     ...current,
@@ -4469,6 +4517,10 @@ function FinanceSetupPanel({
                 value={financeSetupForm.taxEffectiveFrom}
               />
             </div>
+            <p className="mt-3 mb-0 text-sm text-[var(--muted)]">
+              A rate can&apos;t be edited later. When it changes, add a new code
+              and turn the old one off.
+            </p>
           </div>
         </details>
 
@@ -4571,12 +4623,31 @@ function FinanceSetupPanel({
           <SettingGroup title="Tax codes">
             {view.taxCodeRows.length > 0 ? (
               view.taxCodeRows.map((row) => (
-                <SettingRow
-                  detail={row.detail}
-                  key={row.code}
-                  label={row.code}
-                  value={row.rate}
-                />
+                <div
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 text-sm"
+                  key={row.id}
+                >
+                  <div className="min-w-0">
+                    <strong className="block">{row.code}</strong>
+                    <span className="text-[var(--muted)]">{row.detail}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full border border-[rgb(16_20_15_/_9%)] bg-[#fffaf0] px-3 py-1 text-xs font-bold text-[var(--muted)]">
+                      {row.rate}
+                    </span>
+                    {view.canManageMasterData ? (
+                      <button
+                        aria-label={`Turn ${row.isActive ? "off" : "on"} ${row.code}`}
+                        className="min-h-8 cursor-pointer rounded-md border border-[rgb(16_20_15_/_10%)] bg-[#fffdf7] px-3 text-xs font-bold text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-55"
+                        disabled={formState !== "idle"}
+                        onClick={() => toggleTaxCode(row.id, !row.isActive)}
+                        type="button"
+                      >
+                        {row.isActive ? "Turn off" : "Turn on"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               ))
             ) : (
               <EmptyState message="Tax codes will appear after setup." />
@@ -6024,6 +6095,14 @@ function SettingRow({
   );
 }
 
+const taxTypeLabels: Record<string, string> = {
+  EXEMPT: "Exempt",
+  OTHER: "Other tax",
+  SALES_TAX: "Sales tax",
+  VAT: "VAT",
+  WITHHOLDING: "Withholding tax",
+};
+
 function buildSettingsView(data: SettingsData | null) {
   const userPermissions = data?.context.permissions ?? [];
   const canReadRoles = hasPermission(userPermissions, "access.roles.read");
@@ -6584,13 +6663,14 @@ function buildSettingsView(data: SettingsData | null) {
     ],
     taxCodeRows: (data?.taxCodes ?? []).map((taxCode) => ({
       code: taxCode.code,
-      detail: `${taxCode.name} / ${taxCode.taxType}`,
-      rate: `${((taxCode.rateBasisPoints ?? 0) / 100).toLocaleString("en", {
-        maximumFractionDigits: 2,
-      })}%`,
+      detail: `${taxCode.name} · ${taxTypeLabels[taxCode.taxType] ?? taxCode.taxType}${taxCode.isActive ? "" : " · Off"}`,
+      id: taxCode.id,
+      isActive: taxCode.isActive,
+      rate: formatRate(taxCode.ratePercent),
     })),
-    taxTypeOptions: ["VAT", "WITHHOLDING", "EXEMPT", "OTHER"].map((value) => ({
-      label: value,
+    // Withholding tax can't be used on orders yet, so it is not offered.
+    taxTypeOptions: ["SALES_TAX", "VAT", "EXEMPT", "OTHER"].map((value) => ({
+      label: taxTypeLabels[value],
       value,
     })),
     warehouseOptionsWithAny: [
@@ -6975,10 +7055,12 @@ function marketFormFromSettings(settings: SettingsData): MarketForm {
 function FormField({
   label,
   onChange,
+  type = "text",
   value,
 }: {
   label: string;
   onChange: (value: string) => void;
+  type?: "date" | "text";
   value: string;
 }) {
   return (
@@ -6987,6 +7069,7 @@ function FormField({
       <input
         className="min-h-10 rounded-[10px] border border-[var(--field-border)] bg-[#fffaf0] px-3 font-semibold text-[var(--ink)]"
         onChange={(event) => onChange(event.target.value)}
+        type={type}
         value={value}
       />
     </label>
@@ -7143,7 +7226,7 @@ function formatDateTime(value: string) {
 function formatMoney(amountMinor: number, currency: string) {
   return new Intl.NumberFormat("en", {
     currency,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format(amountMinor / 100);
 }

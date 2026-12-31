@@ -536,7 +536,7 @@ function humanize(value: string) {
 function formatMoney(valueMinor: number | undefined, currencyCode: string) {
   return new Intl.NumberFormat("en", {
     currency: currencyCode,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format((valueMinor ?? 0) / 100);
 }

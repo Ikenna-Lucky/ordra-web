@@ -206,6 +206,9 @@
 .editorBody > div:first-child {
   align-items: center;
 }
+.editorBody > div:first-child:has(> h3 + button) {
+  grid-template-columns: 1fr;
+}
 .panel input,
 .panel select,
 .panel textarea {

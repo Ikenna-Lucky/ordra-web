@@ -25,6 +25,7 @@ import {
   ordraApi,
 } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import { taxCodesFor, taxMinor, taxOptionLabel } from "@/lib/tax";
 import {
   failureFeedback,
   successFeedback,
@@ -148,10 +149,10 @@ export default function NewOrderPage() {
         if (orderToEdit) {
           setLines(
             orderToEdit.lines.map((line) => ({
-              discountMinor: 0,
+              discountMinor: line.discountMinor,
               productId: line.productId,
               quantity: Number(line.orderedQty),
-              taxCodeId: "",
+              taxCodeId: line.taxCodeId ?? "",
               unitPriceMinor: line.unitPriceMinor,
             })),
           );
@@ -457,6 +458,10 @@ export default function NewOrderPage() {
               label="Discount"
               value={formatMoney(view.discountMinor, view.currency)}
             />
+            <SummaryRow
+              label="Tax"
+              value={formatMoney(view.taxMinor, view.currency)}
+            />
             <div className="border-t border-[rgb(16_20_15_/_10%)] pt-3">
               <SummaryRow
                 label="Draft total"
@@ -466,9 +471,7 @@ export default function NewOrderPage() {
             </div>
           </div>
           <p className="mt-5 mb-0 text-sm leading-[1.55] text-[var(--muted)]">
-            Taxes are accepted by the backend but current order totals use line
-            price and discount. Posting documents will handle the finance
-            controls later in the workflow.
+            Tax is added to each line after its discount.
           </p>
         </aside>
       </section>
@@ -487,7 +490,7 @@ export default function NewOrderPage() {
                   discountMinor: 0,
                   productId: view.products[0]?.id ?? "",
                   quantity: 1,
-                  taxCodeId: "",
+                  taxCodeId: current.at(-1)?.taxCodeId ?? "",
                   unitPriceMinor: view.products[0]?.sellingPriceMinor ?? 0,
                 },
               ])
@@ -504,7 +507,7 @@ export default function NewOrderPage() {
           <div className="grid gap-3">
             {lines.map((line, index) => (
               <div
-                className="grid grid-cols-[minmax(220px,1.3fr)_110px_130px_130px_130px_42px] items-end gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1"
+                className="grid grid-cols-[minmax(200px,1.3fr)_100px_120px_120px_190px_42px] items-end gap-3 rounded-[12px] border border-[rgb(16_20_15_/_8%)] bg-[#fffdf7] p-3 max-[1080px]:grid-cols-2 max-[620px]:grid-cols-1"
                 key={`${index}-${line.productId}`}
               >
                 <Field label="Product" icon={Package}>
@@ -591,7 +594,7 @@ export default function NewOrderPage() {
                     <option value="">None</option>
                     {view.taxCodes.map((taxCode) => (
                       <option key={taxCode.id} value={taxCode.id}>
-                        {taxCode.code}
+                        {taxOptionLabel(taxCode)}
                       </option>
                     ))}
                   </select>
@@ -708,11 +711,20 @@ function buildOrderFormView(
   lines: OrderLineDraft[],
 ) {
   const products = data?.products.filter((product) => product.isActive) ?? [];
+  const lineTotal = (line: OrderLineDraft) =>
+    Math.round(line.quantity * line.unitPriceMinor) - line.discountMinor;
   const subtotalMinor = lines.reduce(
+    (total, line) => total + lineTotal(line),
+    0,
+  );
+  const taxTotalMinor = lines.reduce(
     (total, line) =>
       total +
-      Math.round(line.quantity * line.unitPriceMinor) -
-      line.discountMinor,
+      taxMinor(
+        lineTotal(line),
+        data?.taxCodes.find(({ id }) => id === line.taxCodeId)?.ratePercent ??
+          0,
+      ),
     0,
   );
   const discountMinor = lines.reduce(
@@ -726,12 +738,17 @@ function buildOrderFormView(
     currency: form.currencyCode || "USD",
     customers: data?.customers.filter((customer) => customer.isActive) ?? [],
     discountMinor,
-    grandTotalMinor: Math.max(0, subtotalMinor),
+    grandTotalMinor: Math.max(0, subtotalMinor) + taxTotalMinor,
     lineCount: lines.filter((line) => line.productId && line.quantity > 0)
       .length,
     products,
     subtotalMinor: Math.max(0, subtotalMinor + discountMinor),
-    taxCodes: data?.taxCodes.filter((taxCode) => taxCode.isActive) ?? [],
+    taxCodes: taxCodesFor(
+      data?.taxCodes ?? [],
+      form.orderDate,
+      lines.map((line) => line.taxCodeId),
+    ),
+    taxMinor: taxTotalMinor,
     warehouses:
       data?.structure.warehouses.filter((warehouse) => warehouse.isActive) ??
       [],
@@ -745,7 +762,7 @@ function minorToMajor(value: number) {
 function formatMoney(valueMinor: number, currencyCode: string) {
   return new Intl.NumberFormat("en", {
     currency: currencyCode,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format(valueMinor / 100);
 }

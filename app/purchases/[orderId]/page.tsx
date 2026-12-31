@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -529,36 +529,52 @@ export default function PurchaseOrderDetailPage() {
       <section className="grid grid-cols-[minmax(0,1fr)_minmax(340px,0.42fr)] gap-4 pb-4 max-[1180px]:grid-cols-1">
         <Panel title="Order lines" meta={`${view.lines.length} products`}>
           {view.lines.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
-                    <th className="py-3 pr-4">Product</th>
-                    <th className="py-3 pr-4">Ordered</th>
-                    <th className="py-3 pr-4">Received</th>
-                    <th className="py-3 pr-4">Remaining</th>
-                    <th className="py-3 pr-4">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.lines.map((line) => (
-                    <tr
-                      className="border-b border-[rgb(16_20_15_/_8%)]"
-                      key={line.id}
-                    >
-                      <td className="py-4 pr-4">
-                        <strong className="block">{line.product}</strong>
-                        <span className="text-[var(--muted)]">{line.sku}</span>
-                      </td>
-                      <td className="py-4 pr-4 font-bold">{line.ordered}</td>
-                      <td className="py-4 pr-4 font-bold">{line.received}</td>
-                      <td className="py-4 pr-4 font-bold">{line.remaining}</td>
-                      <td className="py-4 pr-4 font-bold">{line.total}</td>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-y border-[rgb(16_20_15_/_10%)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]">
+                      <th className="py-3 pr-4">Product</th>
+                      <th className="py-3 pr-4">Ordered</th>
+                      <th className="py-3 pr-4">Received</th>
+                      <th className="py-3 pr-4">Remaining</th>
+                      <th className="py-3 pr-4">Tax</th>
+                      <th className="py-3 pr-4">Total</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {view.lines.map((line) => (
+                      <tr
+                        className="border-b border-[rgb(16_20_15_/_8%)]"
+                        key={line.id}
+                      >
+                        <td className="py-4 pr-4">
+                          <strong className="block">{line.product}</strong>
+                          <span className="text-[var(--muted)]">
+                            {line.sku}
+                          </span>
+                        </td>
+                        <td className="py-4 pr-4 font-bold">{line.ordered}</td>
+                        <td className="py-4 pr-4 font-bold">{line.received}</td>
+                        <td className="py-4 pr-4 font-bold">
+                          {line.remaining}
+                        </td>
+                        <td className="py-4 pr-4 font-bold">{line.tax}</td>
+                        <td className="py-4 pr-4 font-bold">{line.total}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <dl className="mt-4 mb-0 ml-auto grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-2 text-sm">
+                {view.totals.map((row) => (
+                  <Fragment key={row.label}>
+                    <dt className="text-[var(--muted)]">{row.label}</dt>
+                    <dd className="m-0 text-right font-bold">{row.value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </>
           ) : (
             <EmptyState message="This order has no products yet." />
           )}
@@ -753,9 +769,21 @@ function buildPurchaseOrderView(data: DetailData | null) {
           received: `${formatQuantity(line.receivedQty)} ${line.unit.code}`,
           remaining: `${formatQuantity(remaining)} ${line.unit.code}`,
           sku: line.product.sku,
+          tax: formatMoney(line.taxTotalMinor, currency),
           total: formatMoney(line.lineTotalMinor, currency),
         };
       }) ?? [],
+    totals: [
+      {
+        label: "Subtotal",
+        value: formatMoney(order?.subtotalMinor ?? 0, currency),
+      },
+      { label: "Tax", value: formatMoney(order?.taxTotalMinor ?? 0, currency) },
+      {
+        label: "Total",
+        value: formatMoney(order?.grandTotalMinor ?? 0, currency),
+      },
+    ],
     metrics: [
       {
         label: "Order total",
@@ -864,7 +892,7 @@ function humanize(value: string) {
 function formatMoney(valueMinor: number | undefined, currencyCode: string) {
   return new Intl.NumberFormat("en", {
     currency: currencyCode,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format((valueMinor ?? 0) / 100);
 }

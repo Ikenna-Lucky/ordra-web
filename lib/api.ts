@@ -532,7 +532,7 @@ export type MasterDataTaxCode = {
   code: string;
   name: string;
   taxType: string;
-  rateBasisPoints?: number | null;
+  ratePercent?: string | null;
   effectiveFrom: string;
   effectiveTo?: string | null;
   isActive: boolean;
@@ -590,7 +590,7 @@ export type CreateMasterDataTaxCodeRequest = {
   effectiveFrom: string;
   effectiveTo?: string;
   name: string;
-  rateBasisPoints?: number;
+  ratePercent?: number;
   taxType: string;
 };
 
@@ -888,6 +888,9 @@ export type SalesOrder = {
     dispatchedQty: string | number;
     cancelledQty: string | number;
     unitPriceMinor: number;
+    discountMinor: number;
+    taxCodeId?: string | null;
+    taxTotalMinor: number;
     lineTotalMinor: number;
     product: {
       id: string;
@@ -1191,6 +1194,8 @@ export type PurchaseOrder = {
     receivedQty: string | number;
     cancelledQty: string | number;
     unitCostMinor: number;
+    taxCodeId?: string | null;
+    taxTotalMinor: number;
     lineTotalMinor: number;
     product: {
       id: string;
@@ -2279,6 +2284,16 @@ export const ordraApi = {
     ),
   masterDataTaxCodes: (accessToken: string) =>
     apiFetch<MasterDataTaxCode[]>("/master-data/tax-codes", { accessToken }),
+  updateMasterDataTaxCode: (
+    accessToken: string,
+    taxCodeId: string,
+    body: { isActive: boolean },
+  ) =>
+    apiFetch<MasterDataTaxCode>(`/master-data/tax-codes/${taxCodeId}`, {
+      accessToken,
+      body,
+      method: "PATCH",
+    }),
   createMasterDataTaxCode: (
     accessToken: string,
     body: CreateMasterDataTaxCodeRequest,

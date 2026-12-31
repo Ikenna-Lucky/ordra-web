@@ -2585,7 +2585,7 @@ function resolveCurrency(data: FinanceData | null) {
 function formatMoney(amountMinor: number, currency: string) {
   return new Intl.NumberFormat("en", {
     currency,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format(amountMinor / 100);
 }

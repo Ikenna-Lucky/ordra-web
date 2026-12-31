@@ -664,7 +664,7 @@ function formatCount(value: number | undefined) {
 function formatMoney(valueMinor: number | undefined, currencyCode: string) {
   return new Intl.NumberFormat("en", {
     currency: currencyCode,
-    maximumFractionDigits: 0,
+    trailingZeroDisplay: "stripIfInteger",
     style: "currency",
   }).format((valueMinor ?? 0) / 100);
 }

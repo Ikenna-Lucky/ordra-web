@@ -479,6 +479,22 @@ function buildDashboardView(data: DashboardData | null) {
       title: "Payment route",
       href: "/settings#market",
     },
+    {
+      detail: data?.usage.finance.accountsReady
+        ? "Connected to invoices, bills and payments"
+        : "Add your accounts",
+      done: Boolean(data?.usage.finance.accountsReady),
+      title: "Accounts",
+      href: "/settings#finance",
+    },
+    {
+      detail: data?.usage.finance.currentPeriodOpen
+        ? "This month is open"
+        : "Choose your financial year",
+      done: Boolean(data?.usage.finance.currentPeriodOpen),
+      title: "Accounting periods",
+      href: "/finance/accounting",
+    },
   ];
   const completedChecklistItems = checklist.filter((item) => item.done).length;
 

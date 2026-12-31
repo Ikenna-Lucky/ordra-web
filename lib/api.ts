@@ -1930,6 +1930,8 @@ export type UsageSummary = {
     openAccountingPeriods: number;
     lockedAccountingPeriods: number;
     postedJournals: number;
+    accountsReady: boolean;
+    currentPeriodOpen: boolean;
   };
   workload: {
     backgroundJobs: Record<string, number>;
@@ -2728,6 +2730,11 @@ export const ordraApi = {
     apiFetch<PostingAccountReadiness[]>("/finance/setup/posting-accounts", {
       accessToken,
     }),
+  addStandardAccounts: (accessToken: string) =>
+    apiFetch<{ accountsAdded: number; rolesConnected: number }>(
+      "/finance/setup/standard-accounts",
+      { accessToken, method: "POST" },
+    ),
   setPostingAccount: (accessToken: string, role: string, accountId: string) =>
     apiFetch<unknown>(
       `/finance/setup/posting-accounts/${encodeURIComponent(role)}`,
@@ -2744,6 +2751,12 @@ export const ordraApi = {
     body: CreateAccountingPeriodRequest,
   ) =>
     apiFetch<AccountingPeriod>("/finance/periods", {
+      accessToken,
+      body,
+      method: "POST",
+    }),
+  createAccountingYear: (accessToken: string, body: { startMonth?: number }) =>
+    apiFetch<{ periodsAdded: number }>("/finance/periods/year", {
       accessToken,
       body,
       method: "POST",

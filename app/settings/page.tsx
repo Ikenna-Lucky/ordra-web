@@ -420,6 +420,7 @@ export default function SettingsPage() {
     | "revoking-support-grant"
     | "saving-retention-policy"
     | "marking-notification"
+    | "adding-standard-accounts"
     | "mapping-posting-account"
     | "removing-member-role"
     | "revoking-role-permission"
@@ -1185,6 +1186,36 @@ export default function SettingsPage() {
     } catch (error) {
       setFeedback(
         failureFeedback(error, "Chart account could not be created."),
+      );
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function addStandardAccounts() {
+    const session = readSession();
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    if (!workflow.begin()) return;
+    setFormState("adding-standard-accounts");
+    setFeedback(null);
+    try {
+      const { accountsAdded } = await ordraApi.addStandardAccounts(
+        session.accessToken,
+      );
+      await workflow.refresh(() => refreshSettings(session.accessToken));
+      setFeedback(
+        successFeedback(
+          `${accountsAdded} standard ${accountsAdded === 1 ? "account" : "accounts"} added.`,
+        ),
+      );
+    } catch (error) {
+      setFeedback(
+        failureFeedback(error, "The standard accounts could not be added."),
       );
     } finally {
       workflow.finish();
@@ -3120,6 +3151,7 @@ export default function SettingsPage() {
 
               {activePanel === "finance" ? (
                 <FinanceSetupPanel
+                  addStandardAccounts={addStandardAccounts}
                   createBankAccount={createBankAccount}
                   createChartAccount={createChartAccount}
                   createTaxCode={createTaxCode}
@@ -4140,6 +4172,7 @@ function AccessPanel({
 }
 
 function FinanceSetupPanel({
+  addStandardAccounts,
   createBankAccount,
   createChartAccount,
   createTaxCode,
@@ -4151,6 +4184,7 @@ function FinanceSetupPanel({
   setPostingSelections,
   view,
 }: {
+  addStandardAccounts: () => void;
   createBankAccount: () => void;
   createChartAccount: () => void;
   createTaxCode: () => void;
@@ -4177,6 +4211,29 @@ function FinanceSetupPanel({
             that workflow. Suggested codes are optional; postings use the
             account you save here.
           </p>
+          {view.canManageFinancePosting &&
+          view.postingAccountRows.some(
+            (account) => account.status === "UNMAPPED",
+          ) ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_6%)] p-3">
+              <p className="m-0 min-w-0 flex-1 basis-[260px] text-sm leading-relaxed">
+                <strong className="block">Start with standard accounts</strong>
+                Ordra adds the usual accounts and connects them for you. Any
+                accounts you already have stay the same. Ask your accountant to
+                check them.
+              </p>
+              <button
+                className="min-h-10 cursor-pointer rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={formState !== "idle"}
+                onClick={addStandardAccounts}
+                type="button"
+              >
+                {formState === "adding-standard-accounts"
+                  ? "Adding…"
+                  : "Add standard accounts"}
+              </button>
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 gap-2 max-[860px]:grid-cols-1">
             {view.postingAccountRows.map((account) => (
               <div
@@ -4246,7 +4303,7 @@ function FinanceSetupPanel({
                 </div>
                 {account.status === "UNMAPPED" && view.canManageMasterData ? (
                   <button
-                    className="min-h-9 justify-self-start rounded-md px-2 text-xs font-bold text-[var(--green-dark)] underline underline-offset-2"
+                    className="min-h-9 justify-self-start rounded-md text-left text-xs font-bold text-[var(--green-dark)] underline underline-offset-2"
                     disabled={formState !== "idle"}
                     onClick={() => {
                       setFinanceSetupForm((current) => ({

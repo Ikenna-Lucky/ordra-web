@@ -49,6 +49,21 @@ import {
   type Feedback,
 } from "@/lib/feedback";
 
+const monthOptions = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+].map((label, index) => ({ label, value: String(index + 1) }));
+
 const displayFont =
   "font-['Segoe_UI_Variable_Display','Aptos_Display','Segoe_UI',system-ui,sans-serif]";
 
@@ -128,6 +143,7 @@ export default function FinancePage() {
   const [formState, setFormState] = useState<
     | "creating-journal"
     | "creating-period"
+    | "creating-year"
     | "importing-bank-statement"
     | "idle"
     | "locking-period"
@@ -182,6 +198,7 @@ export default function FinancePage() {
     periodEnd: "",
     periodStart: "",
   });
+  const [startMonth, setStartMonth] = useState("1");
   const [selectedPaymentItem, setSelectedPaymentItem] =
     useState<FinanceQueueItem | null>(null);
   const [suggestionLineKey, setSuggestionLineKey] = useState("");
@@ -284,6 +301,44 @@ export default function FinancePage() {
       setFeedback(
         failureFeedback(error, "Accounting period could not be opened."),
       );
+    } finally {
+      workflow.finish();
+      setFormState("idle");
+    }
+  }
+
+  async function createYear() {
+    const session = readSession();
+
+    if (!session) {
+      setLoadState("signed-out");
+      return;
+    }
+
+    const firstYear = !view.lastPeriodEnd;
+    if (
+      firstYear &&
+      !(await confirm({
+        confirmLabel: "Create periods",
+        description: `Your financial year will start in ${monthOptions[Number(startMonth) - 1].label}. Ordra will create 12 monthly periods for the year that includes today. You can’t change the starting month later.`,
+        title: "Create your financial year",
+      }))
+    )
+      return;
+
+    if (!workflow.begin()) return;
+    setFormState("creating-year");
+    setFeedback(null);
+
+    try {
+      await ordraApi.createAccountingYear(
+        session.accessToken,
+        firstYear ? { startMonth: Number(startMonth) } : {},
+      );
+      await workflow.refresh(() => refreshFinance(session.accessToken));
+      setFeedback(successFeedback("12 monthly periods added."));
+    } catch (error) {
+      setFeedback(failureFeedback(error, "The periods could not be added."));
     } finally {
       workflow.finish();
       setFormState("idle");
@@ -979,10 +1034,10 @@ export default function FinancePage() {
       {(financeSection === "overview" || financeSection === "accounting") && (
         <section className="grid grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] gap-4 max-[1120px]:grid-cols-1">
           <article className="rounded-[14px] border border-[rgb(16_20_15_/_9%)] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgb(37_32_20_/_5%)]">
-            <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[760px]:grid-cols-1">
+            <div className="mb-4">
               <div>
                 <h2 className={`${displayFont} m-0 text-[1.14rem] font-[520]`}>
-                  Accounting period
+                  Accounting periods
                 </h2>
                 <p className="mt-1 mb-0 text-sm text-[var(--muted)]">
                   An accounting period is the date range for recording
@@ -990,51 +1045,94 @@ export default function FinancePage() {
                   further posting.
                 </p>
               </div>
-              <button
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  workflow.blocked ||
-                  formState !== "idle" ||
-                  !view.canManageFinance ||
-                  !periodForm.name.trim() ||
-                  !periodForm.periodStart ||
-                  !periodForm.periodEnd
-                }
-                onClick={createPeriod}
-                type="button"
-              >
-                {formState === "creating-period" ? "Opening" : "Open period"}
-              </button>
             </div>
-            <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
-              <FormField
-                label="Period name"
-                onChange={(value) =>
-                  setPeriodForm((current) => ({ ...current, name: value }))
-                }
-                value={periodForm.name}
-              />
-              <FormField
-                label="Start date"
-                onChange={(value) =>
-                  setPeriodForm((current) => ({
-                    ...current,
-                    periodStart: value,
-                  }))
-                }
-                type="date"
-                value={periodForm.periodStart}
-              />
-              <FormField
-                label="End date"
-                onChange={(value) =>
-                  setPeriodForm((current) => ({ ...current, periodEnd: value }))
-                }
-                type="date"
-                value={periodForm.periodEnd}
-              />
-            </div>
-            <div className="mt-4 grid gap-2">
+            {view.canManageFinance ? (
+              <div className="grid gap-3 rounded-[12px] border border-[rgb(0_123_95_/_18%)] bg-[rgb(0_123_95_/_6%)] p-4">
+                {view.lastPeriodEnd ? (
+                  <p className="m-0 text-sm leading-relaxed">
+                    Your periods run to{" "}
+                    <strong>{formatPeriodDate(view.lastPeriodEnd)}</strong>.
+                  </p>
+                ) : (
+                  <FormSelect
+                    label="Financial year starts in"
+                    onChange={setStartMonth}
+                    options={monthOptions}
+                    value={startMonth}
+                  />
+                )}
+                <button
+                  className="inline-flex min-h-10 w-fit cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    workflow.blocked ||
+                    formState !== "idle" ||
+                    !view.canAddPeriods
+                  }
+                  onClick={createYear}
+                  type="button"
+                >
+                  {formState === "creating-year"
+                    ? "Adding…"
+                    : view.lastPeriodEnd
+                      ? "Add the next 12 months"
+                      : "Create 12 monthly periods"}
+                </button>
+              </div>
+            ) : null}
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm font-semibold text-[var(--green-dark)]">
+                Add a period with your own dates
+              </summary>
+              <div className="mt-3 grid gap-3">
+                <div className="grid grid-cols-1 gap-3 max-[760px]:grid-cols-1">
+                  <FormField
+                    label="Period name"
+                    onChange={(value) =>
+                      setPeriodForm((current) => ({ ...current, name: value }))
+                    }
+                    value={periodForm.name}
+                  />
+                  <FormField
+                    label="Start date"
+                    onChange={(value) =>
+                      setPeriodForm((current) => ({
+                        ...current,
+                        periodStart: value,
+                      }))
+                    }
+                    type="date"
+                    value={periodForm.periodStart}
+                  />
+                  <FormField
+                    label="End date"
+                    onChange={(value) =>
+                      setPeriodForm((current) => ({
+                        ...current,
+                        periodEnd: value,
+                      }))
+                    }
+                    type="date"
+                    value={periodForm.periodEnd}
+                  />
+                </div>
+                <button
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md bg-[var(--green-dark)] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    workflow.blocked ||
+                    formState !== "idle" ||
+                    !view.canManageFinance ||
+                    !periodForm.name.trim() ||
+                    !periodForm.periodStart ||
+                    !periodForm.periodEnd
+                  }
+                  onClick={createPeriod}
+                  type="button"
+                >
+                  {formState === "creating-period" ? "Opening" : "Open period"}
+                </button>
+              </div>
+            </details>
+            <div className="mt-4 grid max-h-[430px] gap-2 overflow-y-auto">
               {view.openPeriodRows.length > 0 ? (
                 view.openPeriodRows.map((period) => (
                   <div
@@ -1813,6 +1911,14 @@ function buildFinanceView(data: FinanceData | null) {
   const permissions = data?.context.permissions ?? [];
   const canManageFinance = hasPermission(permissions, "finance.ledger.manage");
   const currency = resolveCurrency(data);
+  const lastPeriodEnd = (data?.periods ?? [])
+    .map((period) => period.periodEnd)
+    .sort()
+    .at(-1);
+  const oneYearAhead = new Date();
+  oneYearAhead.setUTCFullYear(oneYearAhead.getUTCFullYear() + 1);
+  const coversNextYear =
+    lastPeriodEnd !== undefined && new Date(lastPeriodEnd) > oneYearAhead;
   const openPeriods =
     data?.periods.filter((period) =>
       ["OPEN", "REOPENED"].includes(period.status),
@@ -2035,12 +2141,15 @@ function buildFinanceView(data: FinanceData | null) {
       value: string;
     }>,
     payableBuckets: agingBuckets(data?.payables, currency),
+    canAddPeriods: data !== null && (!lastPeriodEnd || !coversNextYear),
+    lastPeriodEnd,
     openPeriodRows: (data?.periods ?? [])
       .filter((period) => ["OPEN", "REOPENED"].includes(period.status))
+      .sort((left, right) => left.periodStart.localeCompare(right.periodStart))
       .map((period) => ({
         id: period.id,
         name: period.name,
-        range: `${formatDate(period.periodStart)} - ${formatDate(period.periodEnd)}`,
+        range: `${formatPeriodDate(period.periodStart)} - ${formatPeriodDate(period.periodEnd)}`,
       })),
     queue: [
       ...(data?.salesInvoices ?? [])
@@ -2496,6 +2605,16 @@ function moneyToMinor(value: string) {
 
 function optionalMoneyToMinor(value: string) {
   return value.trim() ? moneyToMinor(value) : undefined;
+}
+
+// Period dates have no time zone, so everyone sees the same day.
+function formatPeriodDate(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    year: "numeric",
+  }).format(new Date(value));
 }
 
 function formatDate(value: string) {
